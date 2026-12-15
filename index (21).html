@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tflanks.io — Render Host</title>
+  <style>
+    body {
+      margin: 0;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: Arial, sans-serif;
+      display: flex;
+      min-height: 100vh;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .card {
+      padding: 24px 32px;
+      border-radius: 12px;
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+    .status {
+      margin-top: 12px;
+      color: #38bdf0;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Tflanks.io</h1>
+    <div>Render WebSocket Auto-Connect Ready</div>
+    <div id="ws-status" class="status">Connecting...</div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const customWs = params.get('ws') || window.TFLANKS_WS_URL;
+    const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = customWs || (isLocal ? 'ws://localhost:8080' : `${proto}//${location.host}`);
+
+    const statusEl = document.getElementById('ws-status');
+    const socket = new WebSocket(wsUrl);
+
+    socket.addEventListener('open', () => {
+      statusEl.textContent = `Connected: ${wsUrl}`;
+    });
+
+    socket.addEventListener('close', () => {
+      statusEl.textContent = `Disconnected (${wsUrl})`;
+    });
+
+    socket.addEventListener('error', () => {
+      statusEl.textContent = `Connection error (${wsUrl})`;
+    });
+  </script>
+</body>
+</html>
