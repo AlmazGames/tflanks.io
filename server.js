@@ -6,7 +6,8 @@ const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 8080;
 const INDEX_PATH = path.join(__dirname, 'index.html');
 const WORLD_SIZE = 2400;
-const TICK_RATE = 60;
+const TICK_RATE = 20;
+const STEP_SCALE = 60 / TICK_RATE;
 
 const SHAPE_TYPES = [
   { sides: 4, radius: 22,  color: '#ffe869', hp: 30,   scoreMin: 20,    scoreMax: 55,    mass: 4.0,   weight: 0.4225 },
@@ -479,8 +480,8 @@ function spawnBullet(ownerId, ownerType, x, y, angle, speed, radius, damage, pen
     penetration: pen,
     pierceHits: 0,
     hitCooldowns: new Map(),
-    life,
-    maxLife: life,
+    life: Math.max(1, Math.round(life * STEP_SCALE)),
+    maxLife: Math.max(1, Math.round(life * STEP_SCALE)),
     color
   });
 }
@@ -495,7 +496,7 @@ function spawnPlayerClassBullet(p, angle, speedMult, radius, life, damageMult, p
   const bx = p.x + cosA * (muzzleDist * gs) + perpX * (sideOffset * gs);
   const by = p.y + sinA * (muzzleDist * gs) + perpY * (sideOffset * gs);
 
-  const rangeLife = Math.round(life * 2.25);
+  const rangeLife = Math.round(life * 2.25 * STEP_SCALE);
   const bSpeed = 2.9 * (1 + (p.stats.bulletSpeed || 0) * 0.033) * speedMult * 1.28;
   const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * damageMult;
   const bPen = (1 + (p.stats.bulletPenetration || 0) * 0.08) * penMult;
@@ -600,7 +601,7 @@ function firePlayerRocketRearBarrel(p, idx, baseAngle = p.angle) {
   const tipX = p.x + cosB * (rb.len * gs);
   const tipY = p.y + sinB * (rb.len * gs);
 
-  const rangeLife = Math.round(30 * 1.95);
+  const rangeLife = Math.round(30 * 1.95 * STEP_SCALE);
   const bSpeed = 2.9 * (1 + (p.stats.bulletSpeed || 0) * 0.033) * 1.18 * 1.25;
   const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * 0.56;
   const bPen = (1 + (p.stats.bulletPenetration || 0) * 0.08) * 0.78;
@@ -646,7 +647,7 @@ function processPlayerDelayedShots(p) {
   if (!Array.isArray(p.pendingShots) || p.pendingShots.length === 0) return;
   for (let i = p.pendingShots.length - 1; i >= 0; i--) {
     const item = p.pendingShots[i];
-    item.delay--;
+    item.delay -= STEP_SCALE;
     if (item.delay <= 0) {
       const baseA = typeof item.baseAngle === 'number' ? item.baseAngle : p.angle;
       if (item.kind === 'twinFlankBarrel') {
@@ -888,7 +889,7 @@ function stepPhysics() {
     p.angle = typeof p.input.angle === 'number' ? p.input.angle : p.angle;
     applySoftBoundary(p);
 
-    if (p.reload > 0) p.reload--;
+    if (p.reload > 0) p.reload = Math.max(0, p.reload - STEP_SCALE);
     if (p.input.shooting && p.reload <= 0) {
       firePlayerClass(p);
     }
@@ -896,7 +897,7 @@ function stepPhysics() {
     updatePlayerBarrelSprings(p);
 
     if (p.hp < p.maxHp) {
-      const regen = 0.04 * (1 + (p.stats.healthRegen || 0) * 0.15);
+      const regen = 0.04 * STEP_SCALE * (1 + (p.stats.healthRegen || 0) * 0.15);
       p.hp = Math.min(p.maxHp, p.hp + regen);
     }
   }
@@ -908,7 +909,7 @@ function stepPhysics() {
     bot.tankClass = lvl >= 15 ? bot.preferredClass : 'tank';
 
     if (bot.respawnTimer > 0) {
-      bot.respawnTimer--;
+      bot.respawnTimer = Math.max(0, bot.respawnTimer - STEP_SCALE);
       if (bot.respawnTimer <= 0) {
         const ang = Math.random() * Math.PI * 2;
         bot.x = Math.max(80, Math.min(WORLD_SIZE - 80, WORLD_SIZE * 0.5 + Math.cos(ang) * 450));
@@ -923,11 +924,11 @@ function stepPhysics() {
     }
 
     if (bot.aggroTimer > 0) {
-      bot.aggroTimer--;
+      bot.aggroTimer = Math.max(0, bot.aggroTimer - STEP_SCALE);
       if (bot.aggroTimer <= 0) bot.aggroTargetId = null;
     }
 
-    bot.decisionTimer--;
+    bot.decisionTimer -= STEP_SCALE;
     if (bot.decisionTimer <= 0) {
       bot.decisionTimer = 10 + (i % 7);
       if (Math.random() < 0.22) bot.orbitDir *= -1;
@@ -1015,8 +1016,8 @@ function stepPhysics() {
     while (diff < -Math.PI) diff += Math.PI * 2;
     bot.angle += diff * 0.12;
 
-    if (bot.reload > 0) bot.reload--;
-    if (bot.recoil > 0) bot.recoil *= 0.86;
+    if (bot.reload > 0) bot.reload = Math.max(0, bot.reload - STEP_SCALE);
+    if (bot.recoil > 0) bot.recoil *= Math.pow(0.86, STEP_SCALE);
     if (wantsFire && bot.reload <= 0) {
       const shotAng = bot.angle + (Math.random() - 0.5) * bot.aimJitter;
       spawnBullet(bot.id, 'bot', bot.x + Math.cos(shotAng) * 42, bot.y + Math.sin(shotAng) * 42, shotAng, 3.25, 9.6, 12.5, 1.0, 68, bot.color, bot.vx, bot.vy);
@@ -1025,7 +1026,7 @@ function stepPhysics() {
     }
 
     if (bot.hp < bot.maxHp) {
-      bot.hp = Math.min(bot.maxHp, bot.hp + 0.035);
+      bot.hp = Math.min(bot.maxHp, bot.hp + 0.035 * STEP_SCALE);
     }
   }
 
@@ -1047,19 +1048,19 @@ function stepPhysics() {
         a.y -= ny * overlap;
         b.x += nx * overlap;
         b.y += ny * overlap;
-        a.hp = Math.max(0, a.hp - 0.18);
-        b.hp = Math.max(0, b.hp - 0.18);
+        a.hp = Math.max(0, a.hp - 0.18 * STEP_SCALE);
+        b.hp = Math.max(0, b.hp - 0.18 * STEP_SCALE);
         a.aggroTargetId = b.id;
-        a.aggroTimer = 180;
+        a.aggroTimer = Math.round(180 * STEP_SCALE);
         b.aggroTargetId = a.id;
-        b.aggroTimer = 180;
+        b.aggroTimer = Math.round(180 * STEP_SCALE);
         if (a.hp <= 0) {
           b.score += Math.max(80, Math.round(a.score * 0.25));
-          a.respawnTimer = 240;
+          a.respawnTimer = Math.round(240 * STEP_SCALE);
         }
         if (b.hp <= 0) {
           a.score += Math.max(80, Math.round(b.score * 0.25));
-          b.respawnTimer = 240;
+          b.respawnTimer = Math.round(240 * STEP_SCALE);
         }
       }
     }
@@ -1097,7 +1098,7 @@ function stepPhysics() {
     stepServerShapeEvolution(s);
     s.x += s.vx;
     s.y += s.vy;
-    const drag = Math.max(0.84, 0.965 - s.mass * 0.0008);
+    const drag = Math.pow(Math.max(0.84, 0.965 - s.mass * 0.0008), STEP_SCALE);
     s.vx *= drag;
     s.vy *= drag;
     s.angle += s.rotSpeed;
@@ -1140,10 +1141,10 @@ function stepPhysics() {
         s.vx -= nx * (overlap * 0.065 * shapeShare + approachSpeed * 0.14 * shapeShare) / Math.pow(s.mass, 0.35);
         s.vy -= ny * (overlap * 0.065 * shapeShare + approachSpeed * 0.14 * shapeShare) / Math.pow(s.mass, 0.35);
 
-        const botRamDmg = 0.78 * ramPower;
+        const botRamDmg = 0.78 * ramPower * STEP_SCALE;
         recordServerShapeDamage(s, bot.id, botRamDmg);
         s.hp -= botRamDmg;
-        bot.hp -= (0.14 + s.mass * 0.018) * (0.75 + 0.25 * ramPower);
+        bot.hp -= (0.14 + s.mass * 0.018) * (0.75 + 0.25 * ramPower) * STEP_SCALE;
 
         if (s.hp <= 0) {
           awardServerShapeScoreByDamage(s, bot.id, 'bot');
@@ -1152,7 +1153,7 @@ function stepPhysics() {
         if (bot.hp <= 0) {
           absorbServerTankXpIntoShape(s, bot.score);
           bot.hp = 0;
-          bot.respawnTimer = 240;
+          bot.respawnTimer = Math.round(240 * STEP_SCALE);
           break;
         }
       }
@@ -1183,10 +1184,10 @@ function stepPhysics() {
         s.vy -= ny * overlap * 0.035 * heavyRamResist;
 
         const spdBonus = 0.85 + Math.min(1.1, Math.hypot(p.vx + p.recoilVx, p.vy + p.recoilVy) * 0.5);
-        const ramDmg = 0.75 * bodyDmgMult * spdBonus;
+        const ramDmg = 0.75 * bodyDmgMult * spdBonus * STEP_SCALE;
         recordServerShapeDamage(s, p.id, ramDmg);
         s.hp -= ramDmg;
-        p.hp -= (0.16 + s.mass * 0.02) / Math.max(1, bodyDmgMult * 0.65);
+        p.hp -= ((0.16 + s.mass * 0.02) / Math.max(1, bodyDmgMult * 0.65)) * STEP_SCALE;
 
         if (s.hp <= 0) {
           awardServerShapeScoreByDamage(s, p.id, 'player');
@@ -1219,14 +1220,14 @@ function stepPhysics() {
         bot.recoilVy -= ny * overlap * 0.035;
 
         const spdBonus = 0.85 + Math.min(1.1, Math.hypot(p.vx + p.recoilVx, p.vy + p.recoilVy) * 0.5);
-        bot.hp -= 0.72 * bodyDmgMult * spdBonus;
+        bot.hp -= 0.72 * bodyDmgMult * spdBonus * STEP_SCALE;
         bot.aggroTargetId = p.id;
-        bot.aggroTimer = 210;
-        p.hp -= 0.22 / Math.max(1, bodyDmgMult * 0.65);
+        bot.aggroTimer = Math.round(210 * STEP_SCALE);
+        p.hp -= (0.22 / Math.max(1, bodyDmgMult * 0.65)) * STEP_SCALE;
 
         if (bot.hp <= 0) {
           p.score += Math.max(150, Math.round(bot.score * 0.35));
-          bot.respawnTimer = 240;
+          bot.respawnTimer = Math.round(240 * STEP_SCALE);
         }
         if (p.hp <= 0) {
           p.hp = 0;
@@ -1258,8 +1259,8 @@ function stepPhysics() {
         other.recoilVy -= ny * 0.45;
 
         const otherBodyMult = 1 + (other.stats.bodyDamage || 0) * 0.14;
-        other.hp -= 0.65 * bodyDmgMult;
-        p.hp -= 0.65 * otherBodyMult;
+        other.hp -= 0.65 * bodyDmgMult * STEP_SCALE;
+        p.hp -= 0.65 * otherBodyMult * STEP_SCALE;
 
         if (other.hp <= 0) {
           other.hp = 0;
@@ -1282,9 +1283,9 @@ function stepPhysics() {
     const b = bullets[i];
     b.x += b.vx;
     b.y += b.vy;
-    b.vx *= 0.968;
-    b.vy *= 0.968;
-    b.life--;
+    b.vx *= Math.pow(0.968, STEP_SCALE);
+    b.vy *= Math.pow(0.968, STEP_SCALE);
+    b.life -= STEP_SCALE;
     if (b.life <= 0 || b.damage <= 0.4) {
       bullets.splice(i, 1);
       continue;
@@ -1294,8 +1295,8 @@ function stepPhysics() {
 
     if (b.hitCooldowns) {
       for (const [k, cd] of b.hitCooldowns.entries()) {
-        if (cd <= 1) b.hitCooldowns.delete(k);
-        else b.hitCooldowns.set(k, cd - 1);
+        if (cd <= STEP_SCALE) b.hitCooldowns.delete(k);
+        else b.hitCooldowns.set(k, cd - STEP_SCALE);
       }
     }
 
@@ -1305,18 +1306,18 @@ function stepPhysics() {
       if (b.hitCooldowns && b.hitCooldowns.has(sKey)) continue;
       if (Math.hypot(b.x - s.x, b.y - s.y) < b.radius + s.radius) {
         const penFactor = Math.max(1, b.penetration || 1);
-        const dealt = b.damage * Math.sqrt(penFactor) * (b.pierceHits > 0 ? 0.32 : 0.55);
+        const dealt = b.damage * Math.sqrt(penFactor) * (b.pierceHits > 0 ? 0.32 : 0.55) * STEP_SCALE;
         recordServerShapeDamage(s, b.ownerId, dealt);
         s.hp -= dealt;
         const heavyResist = 1 / Math.pow(s.mass, 1.05);
         s.vx += b.vx * 0.032 * heavyResist;
         s.vy += b.vy * 0.032 * heavyResist;
         b.pierceHits++;
-        b.damage *= Math.min(0.94, 0.72 + (penFactor - 1) * 0.14);
-        b.vx *= Math.min(0.985, 0.94 + (penFactor - 1) * 0.025);
-        b.vy *= Math.min(0.985, 0.94 + (penFactor - 1) * 0.025);
-        b.life = Math.max(0, b.life - Math.max(1, Math.round(4 / Math.sqrt(penFactor))));
-        if (b.hitCooldowns) b.hitCooldowns.set(sKey, 6);
+        b.damage *= Math.pow(Math.min(0.94, 0.72 + (penFactor - 1) * 0.14), STEP_SCALE);
+        b.vx *= Math.pow(Math.min(0.985, 0.94 + (penFactor - 1) * 0.025), STEP_SCALE);
+        b.vy *= Math.pow(Math.min(0.985, 0.94 + (penFactor - 1) * 0.025), STEP_SCALE);
+        b.life = Math.max(0, b.life - Math.max(1, Math.round(4 / Math.sqrt(penFactor))) * STEP_SCALE);
+        if (b.hitCooldowns) b.hitCooldowns.set(sKey, 6 * STEP_SCALE);
 
         if (s.hp <= 0) {
           awardServerShapeScoreByDamage(s, b.ownerId, b.ownerType);
@@ -1337,18 +1338,18 @@ function stepPhysics() {
       const botKey = 'bot_' + bot.id;
       if (b.hitCooldowns && b.hitCooldowns.has(botKey)) continue;
       if (Math.hypot(b.x - bot.x, b.y - bot.y) < b.radius + bot.radius) {
-        const dealt = b.damage * (b.penetration || 1) * (b.pierceHits > 0 ? 0.22 : 0.42);
+        const dealt = b.damage * (b.penetration || 1) * (b.pierceHits > 0 ? 0.22 : 0.42) * STEP_SCALE;
         bot.hp -= dealt;
         bot.aggroTargetId = b.ownerId;
-        bot.aggroTimer = 210;
+        bot.aggroTimer = Math.round(210 * STEP_SCALE);
         bot.recoilVx += b.vx * 0.06;
         bot.recoilVy += b.vy * 0.06;
         b.pierceHits++;
-        b.damage *= 0.74;
-        b.vx *= 0.94;
-        b.vy *= 0.94;
-        b.life = Math.max(0, b.life - 4);
-        if (b.hitCooldowns) b.hitCooldowns.set(botKey, 6);
+        b.damage *= Math.pow(0.74, STEP_SCALE);
+        b.vx *= Math.pow(0.94, STEP_SCALE);
+        b.vy *= Math.pow(0.94, STEP_SCALE);
+        b.life = Math.max(0, b.life - 4 * STEP_SCALE);
+        if (b.hitCooldowns) b.hitCooldowns.set(botKey, 6 * STEP_SCALE);
 
         if (bot.hp <= 0) {
           if (b.ownerType === 'player') {
@@ -1358,7 +1359,7 @@ function stepPhysics() {
             const ownerBot = bots.find(w => w.id === b.ownerId);
             if (ownerBot) ownerBot.score += Math.max(100, Math.round(bot.score * 0.3));
           }
-          bot.respawnTimer = 240;
+          bot.respawnTimer = Math.round(240 * STEP_SCALE);
         }
         if (b.damage <= 0.4 || b.life <= 0) {
           bullets.splice(i, 1);
@@ -1374,16 +1375,16 @@ function stepPhysics() {
       const pKey = 'p_' + p.id;
       if (b.hitCooldowns && b.hitCooldowns.has(pKey)) continue;
       if (Math.hypot(b.x - p.x, b.y - p.y) < b.radius + p.radius) {
-        const dealt = b.damage * (b.penetration || 1) * (b.pierceHits > 0 ? 0.22 : 0.42);
+        const dealt = b.damage * (b.penetration || 1) * (b.pierceHits > 0 ? 0.22 : 0.42) * STEP_SCALE;
         p.hp -= dealt;
         p.recoilVx += b.vx * 0.06;
         p.recoilVy += b.vy * 0.06;
         b.pierceHits++;
-        b.damage *= 0.74;
-        b.vx *= 0.94;
-        b.vy *= 0.94;
-        b.life = Math.max(0, b.life - 4);
-        if (b.hitCooldowns) b.hitCooldowns.set(pKey, 6);
+        b.damage *= Math.pow(0.74, STEP_SCALE);
+        b.vx *= Math.pow(0.94, STEP_SCALE);
+        b.vy *= Math.pow(0.94, STEP_SCALE);
+        b.life = Math.max(0, b.life - 4 * STEP_SCALE);
+        if (b.hitCooldowns) b.hitCooldowns.set(pKey, 6 * STEP_SCALE);
 
         if (p.hp <= 0) {
           p.hp = 0;
@@ -1396,7 +1397,7 @@ function stepPhysics() {
             if (ownerBot) {
               ownerBot.score += Math.max(150, Math.round(p.score * 0.35));
               ownerBot.aggroTargetId = p.id;
-              ownerBot.aggroTimer = 210;
+              ownerBot.aggroTimer = Math.round(210 * STEP_SCALE);
             }
           }
           try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score })); } catch {}
