@@ -48,6 +48,17 @@ function getLevelFromScore(sc) {
   return lvl;
 }
 
+function killPlayer(p) {
+  p.hp = 0;
+  p.alive = false;
+  p.lastDeathScore = Math.floor(p.score);
+  const respawnScore = Math.floor(p.lastDeathScore * 0.5);
+  const respawnLevel = getLevelFromScore(respawnScore);
+  try {
+    p.ws.send(JSON.stringify({ type: 'dead', score: p.score, respawnScore, respawnLevel }));
+  } catch {}
+}
+
 function randInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
@@ -228,7 +239,7 @@ const BOT_CONFIGS = [
     preferredClass: 'sniper',
     evolutionPath: { 15: 'sniper', 30: 'longshot', 45: 'deadeye' },
     statBuild: ['bulletSpeed', 'bulletDamage', 'bulletPenetration', 'reload', 'movementSpeed', 'maxHealth', 'healthRegen', 'bodyDamage'],
-    statWeights: { bulletSpeed: 10, bulletDamage: 10, bulletPenetration: 10, reload: 8, movementSpeed: 7, maxHealth: 4, healthRegen: 4, bodyDamage: 0 },
+    statWeights: { bulletSpeed: 10, bulletDamage: 10, bulletPenetration: 10, reload: 8, bulletSpeed: 7, maxHealth: 4, healthRegen: 4, bodyDamage: 0 },
     baseSpeed: 1.78,
     aimJitter: 0.04,
     style: 'sniper'
@@ -1461,7 +1472,7 @@ function stepPhysics() {
     const cls = bot.tankClass || 'tank';
 
     if (lowHp) {
-      // При отступлении (HP < 35%) разворачиваемся спиной к направлению побега и стреляем назад для ускорения отдачей!
+      // Отступление от врага с небольшим зигзагом/стрейфом
       const escapeAngle = Math.hypot(steerX, steerY) > 0.05
         ? Math.atan2(steerY, steerX)
         : (targetEnemy ? Math.atan2(bot.y - targetEnemy.y, bot.x - targetEnemy.x) : bot.wanderAngle);
@@ -1700,12 +1711,7 @@ function stepPhysics() {
           }
           if (p.hp <= 0) {
             absorbServerTankXpIntoShape(s, p.score);
-            p.hp = 0;
-            p.alive = false;
-            p.lastDeathScore = Math.floor(p.score);
-            const nextRespawnScore = Math.floor(p.lastDeathScore * 0.5);
-            const nextRespawnLevel = getLevelFromScore(nextRespawnScore);
-            try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score, respawnScore: nextRespawnScore, respawnLevel: nextRespawnLevel })); } catch {}
+            killPlayer(p);
             break;
           }
         }
@@ -1740,12 +1746,7 @@ function stepPhysics() {
           bot.respawnTimer = Math.round(240 * STEP_SCALE);
         }
         if (p.hp <= 0) {
-          p.hp = 0;
-          p.alive = false;
-          p.lastDeathScore = Math.floor(p.score);
-          const nextRespawnScore = Math.floor(p.lastDeathScore * 0.5);
-          const nextRespawnLevel = getLevelFromScore(nextRespawnScore);
-          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score, respawnScore: nextRespawnScore, respawnLevel: nextRespawnLevel })); } catch {}
+          killPlayer(p);
           break;
         }
       }
@@ -1776,22 +1777,12 @@ function stepPhysics() {
         p.hp -= 0.65 * otherBodyMult * STEP_SCALE;
 
         if (other.hp <= 0) {
-          other.hp = 0;
-          other.alive = false;
           p.score += Math.max(200, Math.round(other.score * 0.4));
-          other.lastDeathScore = Math.floor(other.score);
-          const nextRespawnScore = Math.floor(other.lastDeathScore * 0.5);
-          const nextRespawnLevel = getLevelFromScore(nextRespawnScore);
-          try { other.ws.send(JSON.stringify({ type: 'dead', score: other.score, respawnScore: nextRespawnScore, respawnLevel: nextRespawnLevel })); } catch {}
+          killPlayer(other);
         }
         if (p.hp <= 0) {
-          p.hp = 0;
-          p.alive = false;
           other.score += Math.max(200, Math.round(p.score * 0.4));
-          p.lastDeathScore = Math.floor(p.score);
-          const nextRespawnScore = Math.floor(p.lastDeathScore * 0.5);
-          const nextRespawnLevel = getLevelFromScore(nextRespawnScore);
-          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score, respawnScore: nextRespawnScore, respawnLevel: nextRespawnLevel })); } catch {}
+          killPlayer(p);
           break;
         }
       }
@@ -1906,8 +1897,6 @@ function stepPhysics() {
         if (b.hitCooldowns) b.hitCooldowns.set(pKey, 6 * STEP_SCALE);
 
         if (p.hp <= 0) {
-          p.hp = 0;
-          p.alive = false;
           if (b.ownerType === 'player') {
             const owner = players.get(b.ownerId);
             if (owner) owner.score += Math.max(200, Math.round(p.score * 0.4));
@@ -1919,10 +1908,7 @@ function stepPhysics() {
               ownerBot.aggroTimer = Math.round(210 * STEP_SCALE);
             }
           }
-          p.lastDeathScore = Math.floor(p.score);
-          const nextRespawnScore = Math.floor(p.lastDeathScore * 0.5);
-          const nextRespawnLevel = getLevelFromScore(nextRespawnScore);
-          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score, respawnScore: nextRespawnScore, respawnLevel: nextRespawnLevel })); } catch {}
+          killPlayer(p);
         }
         if (b.damage <= 0.4 || b.life <= 0) {
           bullets.splice(i, 1);
