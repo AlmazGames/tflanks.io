@@ -196,7 +196,7 @@ const BOT_CONFIGS = [
     evolutionPath: { 15: 'twin', 30: 'crossfire', 45: 'star' },
     statBuild: ['reload', 'bulletSpeed', 'bulletDamage', 'bulletPenetration', 'movementSpeed', 'maxHealth', 'healthRegen', 'bodyDamage'],
     statWeights: { reload: 10, bulletDamage: 10, bulletPenetration: 10, bulletSpeed: 8, movementSpeed: 6, maxHealth: 5, healthRegen: 4, bodyDamage: 0 },
-    baseSpeed: 1.62,
+    baseSpeed: 1.88,
     aimJitter: 0.06,
     style: 'strafer'
   },
@@ -207,7 +207,7 @@ const BOT_CONFIGS = [
     evolutionPath: { 15: 'flank_guard', 30: 'jet', 45: 'rocket' },
     statBuild: ['movementSpeed', 'reload', 'bulletSpeed', 'bulletDamage', 'bulletPenetration', 'maxHealth', 'healthRegen', 'bodyDamage'],
     statWeights: { movementSpeed: 10, reload: 10, bulletSpeed: 9, bulletDamage: 8, bulletPenetration: 8, maxHealth: 5, healthRegen: 5, bodyDamage: 2 },
-    baseSpeed: 1.78,
+    baseSpeed: 2.05,
     aimJitter: 0.11,
     style: 'flanker'
   },
@@ -218,7 +218,7 @@ const BOT_CONFIGS = [
     evolutionPath: { 15: 'heavy', 30: 'big', 45: 'mega' },
     statBuild: ['bulletDamage', 'bulletPenetration', 'reload', 'maxHealth', 'healthRegen', 'bulletSpeed', 'movementSpeed', 'bodyDamage'],
     statWeights: { bulletDamage: 10, bulletPenetration: 10, reload: 9, maxHealth: 8, healthRegen: 6, bulletSpeed: 6, movementSpeed: 5, bodyDamage: 3 },
-    baseSpeed: 1.62,
+    baseSpeed: 1.88,
     aimJitter: 0.09,
     style: 'brawler'
   },
@@ -229,7 +229,7 @@ const BOT_CONFIGS = [
     evolutionPath: { 15: 'sniper', 30: 'longshot', 45: 'deadeye' },
     statBuild: ['bulletSpeed', 'bulletDamage', 'bulletPenetration', 'reload', 'movementSpeed', 'maxHealth', 'healthRegen', 'bodyDamage'],
     statWeights: { bulletSpeed: 10, bulletDamage: 10, bulletPenetration: 10, reload: 8, movementSpeed: 7, maxHealth: 4, healthRegen: 4, bodyDamage: 0 },
-    baseSpeed: 1.54,
+    baseSpeed: 1.78,
     aimJitter: 0.04,
     style: 'sniper'
   }
@@ -558,8 +558,8 @@ function spawnPlayerClassBullet(p, angle, speedMult, radius, life, damageMult, p
   const bx = p.x + cosA * (muzzleDist * gs) + perpX * (sideOffset * gs);
   const by = p.y + sinA * (muzzleDist * gs) + perpY * (sideOffset * gs);
 
-  const rangeLife = Math.max(4, Math.round(life * 0.90 * STEP_SCALE));
-  const bSpeed = 2.9 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.033) * speedMult * 1.02;
+  const rangeLife = Math.max(4, Math.round(life * 1.12 * STEP_SCALE));
+  const bSpeed = 3.45 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.036) * speedMult * 1.02;
   const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * damageMult;
   const bPen = (1 + (p.stats.bulletPenetration || 0) * 0.08) * penMult;
 
@@ -663,8 +663,8 @@ function firePlayerRocketRearBarrel(p, idx, baseAngle = p.angle, ownerType = 'pl
   const tipX = p.x + cosB * (rb.len * gs);
   const tipY = p.y + sinB * (rb.len * gs);
 
-  const rangeLife = Math.max(4, Math.round(30 * 0.78 * STEP_SCALE));
-  const bSpeed = 2.9 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.033) * 1.18 * 1.02;
+  const rangeLife = Math.max(4, Math.round(30 * 0.95 * STEP_SCALE));
+  const bSpeed = 3.45 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.036) * 1.18 * 1.02;
   const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * 0.56;
   const bPen = (1 + (p.stats.bulletPenetration || 0) * 0.08) * 0.78;
 
@@ -951,7 +951,7 @@ function getBotBulletSpeed(bot) {
   else if (cls === 'jet') speedMult = 1.04;
   else if (cls === 'rocket') speedMult = 1.12;
   else if (cls === 'wing') speedMult = 1.10;
-  return 2.9 * SPEED_MULT * (1 + (bot.stats.bulletSpeed || 0) * 0.033) * speedMult * 1.02;
+  return 3.45 * SPEED_MULT * (1 + (bot.stats.bulletSpeed || 0) * 0.036) * speedMult * 1.02;
 }
 
 function getBotPreferredCombatRange(bot) {
@@ -1244,13 +1244,13 @@ function stepPhysics() {
     }
     p.radius = lvl >= 45 ? 30.2 : (lvl >= 30 ? 28.8 : 26);
 
-    const moveSpeed = 1.55 * SPEED_MULT * (1 + (p.stats.movementSpeed || 0) * 0.04);
+    const moveSpeed = 1.85 * SPEED_MULT * (1 + (p.stats.movementSpeed || 0) * 0.045);
     let mx = p.input.moveX || 0;
     let my = p.input.moveY || 0;
     const mag = Math.hypot(mx, my);
     if (mag > 1) { mx /= mag; my /= mag; }
 
-    const accelFactor = Math.min(0.45, 0.065 * SPEED_MULT);
+    const accelFactor = Math.min(0.58, 0.115 * SPEED_MULT);
     p.vx += (mx * moveSpeed - p.vx) * accelFactor;
     p.vy += (my * moveSpeed - p.vy) * accelFactor;
     p.recoilVx *= 0.972;
