@@ -128,6 +128,179 @@ const bullets = [];
 let nextBulletId = 1;
 let nextPlayerId = 1;
 
+const WING_BACK_SPREAD_ANGLES = [-65 * Math.PI / 180, -35 * Math.PI / 180, 35 * Math.PI / 180, 65 * Math.PI / 180];
+const TRIAD_BRANCH_ANGLES = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
+
+const CLASS_RELOAD_MULTS = {
+  tank: 1.0,
+  twin: 0.62,
+  sniper: 1.32,
+  heavy: 1.12,
+  flank_guard: 0.60,
+  crossfire: 0.96,
+  twin_flank: 0.95,
+  big: 1.24,
+  jet: 0.88,
+  longshot: 1.56,
+  repeater: 1.42,
+  star: 0.56,
+  rocket: 0.62,
+  wing: 0.78,
+  triad: 0.68,
+  mega: 2.05,
+  deadeye: 1.78
+};
+
+function initPlayerBarrelState(p) {
+  p.recoilOffset = 0;
+  p.recoilVel = 0;
+  p.twinSideToggle = 0;
+  p.twinRecoilTop = 0;
+  p.twinRecoilTopVel = 0;
+  p.twinRecoilBot = 0;
+  p.twinRecoilBotVel = 0;
+  p.flankRecoilBack = 0;
+  p.flankRecoilBackVel = 0;
+  p.flankSideToggle = 0;
+  p.twinFlankRecoilBackTop = 0;
+  p.twinFlankRecoilBackTopVel = 0;
+  p.twinFlankRecoilBackBot = 0;
+  p.twinFlankRecoilBackBotVel = 0;
+  p.triadBranchToggles = [0, 0, 0];
+  p.triadRecoilTop = [0, 0, 0];
+  p.triadRecoilTopVel = [0, 0, 0];
+  p.triadRecoilBot = [0, 0, 0];
+  p.triadRecoilBotVel = [0, 0, 0];
+  p.starPhaseToggle = 0;
+  p.starStraightRecoil = 0;
+  p.starStraightRecoilVel = 0;
+  p.starDiagRecoil = 0;
+  p.starDiagRecoilVel = 0;
+  p.rocketRearRecoil = [0, 0, 0, 0];
+  p.rocketRearRecoilVel = [0, 0, 0, 0];
+  p.rocketRearToggle = 0;
+  p.wingRearRecoil = [0, 0, 0, 0];
+  p.wingRearRecoilVel = [0, 0, 0, 0];
+  p.wingRearToggle = 0;
+  p.jetBackRecoilTop = 0;
+  p.jetBackRecoilTopVel = 0;
+  p.jetBackRecoilBot = 0;
+  p.jetBackRecoilBotVel = 0;
+  p.repeaterSubRecoil = 0;
+  p.repeaterSubRecoilVel = 0;
+  p.pendingShots = [];
+  p.recoil = 0;
+}
+
+function getGunScaleForPlayer(p) {
+  const lvl = getLevelFromScore(p.score);
+  if (lvl >= 45) return 1.135;
+  if (lvl >= 30) return 1.09;
+  return 1.0;
+}
+
+function stepBarrelSpring(val, vel, maxVal = 13) {
+  let v = val + vel;
+  let sp = vel;
+  if (v > maxVal) {
+    v = maxVal;
+    sp = 0;
+  }
+  sp += -v * 0.014;
+  sp *= 0.90;
+  v *= 0.962;
+  if (v < 0.01 && Math.abs(sp) < 0.01) {
+    v = 0;
+    sp = 0;
+  }
+  return [v, sp];
+}
+
+function updatePlayerBarrelSprings(p) {
+  // Main barrel spring (matches sandbox: max 13, -0.012, *0.91, *0.965)
+  p.recoilOffset += p.recoilVel;
+  if (p.recoilOffset > 13) {
+    p.recoilOffset = 13;
+    p.recoilVel = 0;
+  }
+  p.recoilVel += -p.recoilOffset * 0.012;
+  p.recoilVel *= 0.91;
+  p.recoilOffset *= 0.965;
+  if (p.recoilOffset < 0.01 && Math.abs(p.recoilVel) < 0.01) {
+    p.recoilOffset = 0;
+    p.recoilVel = 0;
+  }
+
+  [p.twinRecoilTop, p.twinRecoilTopVel] = stepBarrelSpring(p.twinRecoilTop, p.twinRecoilTopVel, 12);
+  [p.twinRecoilBot, p.twinRecoilBotVel] = stepBarrelSpring(p.twinRecoilBot, p.twinRecoilBotVel, 12);
+  [p.flankRecoilBack, p.flankRecoilBackVel] = stepBarrelSpring(p.flankRecoilBack, p.flankRecoilBackVel, 12);
+  [p.twinFlankRecoilBackTop, p.twinFlankRecoilBackTopVel] = stepBarrelSpring(p.twinFlankRecoilBackTop, p.twinFlankRecoilBackTopVel, 12);
+  [p.twinFlankRecoilBackBot, p.twinFlankRecoilBackBotVel] = stepBarrelSpring(p.twinFlankRecoilBackBot, p.twinFlankRecoilBackBotVel, 12);
+  [p.jetBackRecoilTop, p.jetBackRecoilTopVel] = stepBarrelSpring(p.jetBackRecoilTop, p.jetBackRecoilTopVel, 13);
+  [p.jetBackRecoilBot, p.jetBackRecoilBotVel] = stepBarrelSpring(p.jetBackRecoilBot, p.jetBackRecoilBotVel, 13);
+  [p.repeaterSubRecoil, p.repeaterSubRecoilVel] = stepBarrelSpring(p.repeaterSubRecoil, p.repeaterSubRecoilVel, 14);
+  [p.starStraightRecoil, p.starStraightRecoilVel] = stepBarrelSpring(p.starStraightRecoil, p.starStraightRecoilVel, 13);
+  [p.starDiagRecoil, p.starDiagRecoilVel] = stepBarrelSpring(p.starDiagRecoil, p.starDiagRecoilVel, 13);
+
+  for (let i = 0; i < 3; i++) {
+    [p.triadRecoilTop[i], p.triadRecoilTopVel[i]] = stepBarrelSpring(p.triadRecoilTop[i], p.triadRecoilTopVel[i], 12);
+    [p.triadRecoilBot[i], p.triadRecoilBotVel[i]] = stepBarrelSpring(p.triadRecoilBot[i], p.triadRecoilBotVel[i], 12);
+  }
+  for (let i = 0; i < 4; i++) {
+    [p.rocketRearRecoil[i], p.rocketRearRecoilVel[i]] = stepBarrelSpring(p.rocketRearRecoil[i], p.rocketRearRecoilVel[i], 6.5);
+    [p.wingRearRecoil[i], p.wingRearRecoilVel[i]] = stepBarrelSpring(p.wingRearRecoil[i], p.wingRearRecoilVel[i], 13);
+  }
+
+  let maxSpring = p.recoilOffset;
+  const candidates = [
+    p.twinRecoilTop, p.twinRecoilBot, p.flankRecoilBack,
+    p.twinFlankRecoilBackTop, p.twinFlankRecoilBackBot,
+    p.jetBackRecoilTop, p.jetBackRecoilBot, p.repeaterSubRecoil,
+    p.starStraightRecoil, p.starDiagRecoil,
+    ...p.triadRecoilTop, ...p.triadRecoilBot,
+    ...p.rocketRearRecoil, ...p.wingRearRecoil
+  ];
+  for (const val of candidates) {
+    if (val > maxSpring) maxSpring = val;
+  }
+  p.recoil = Math.round(maxSpring * 10) / 10;
+}
+
+function buildBarrelStateSnapshot(p) {
+  return {
+    recoilOffset: Math.round(p.recoilOffset * 100) / 100,
+    recoilVel: Math.round(p.recoilVel * 100) / 100,
+    twinRecoilTop: Math.round(p.twinRecoilTop * 100) / 100,
+    twinRecoilTopVel: Math.round(p.twinRecoilTopVel * 100) / 100,
+    twinRecoilBot: Math.round(p.twinRecoilBot * 100) / 100,
+    twinRecoilBotVel: Math.round(p.twinRecoilBotVel * 100) / 100,
+    flankRecoilBack: Math.round(p.flankRecoilBack * 100) / 100,
+    flankRecoilBackVel: Math.round(p.flankRecoilBackVel * 100) / 100,
+    twinFlankRecoilBackTop: Math.round(p.twinFlankRecoilBackTop * 100) / 100,
+    twinFlankRecoilBackTopVel: Math.round(p.twinFlankRecoilBackTopVel * 100) / 100,
+    twinFlankRecoilBackBot: Math.round(p.twinFlankRecoilBackBot * 100) / 100,
+    twinFlankRecoilBackBotVel: Math.round(p.twinFlankRecoilBackBotVel * 100) / 100,
+    triadRecoilTop: p.triadRecoilTop.map(v => Math.round(v * 100) / 100),
+    triadRecoilTopVel: p.triadRecoilTopVel.map(v => Math.round(v * 100) / 100),
+    triadRecoilBot: p.triadRecoilBot.map(v => Math.round(v * 100) / 100),
+    triadRecoilBotVel: p.triadRecoilBotVel.map(v => Math.round(v * 100) / 100),
+    jetBackRecoilTop: Math.round(p.jetBackRecoilTop * 100) / 100,
+    jetBackRecoilTopVel: Math.round(p.jetBackRecoilTopVel * 100) / 100,
+    jetBackRecoilBot: Math.round(p.jetBackRecoilBot * 100) / 100,
+    jetBackRecoilBotVel: Math.round(p.jetBackRecoilBotVel * 100) / 100,
+    repeaterSubRecoil: Math.round(p.repeaterSubRecoil * 100) / 100,
+    repeaterSubRecoilVel: Math.round(p.repeaterSubRecoilVel * 100) / 100,
+    starStraightRecoil: Math.round(p.starStraightRecoil * 100) / 100,
+    starStraightRecoilVel: Math.round(p.starStraightRecoilVel * 100) / 100,
+    starDiagRecoil: Math.round(p.starDiagRecoil * 100) / 100,
+    starDiagRecoilVel: Math.round(p.starDiagRecoilVel * 100) / 100,
+    rocketRearRecoil: p.rocketRearRecoil.map(v => Math.round(v * 100) / 100),
+    rocketRearRecoilVel: p.rocketRearRecoilVel.map(v => Math.round(v * 100) / 100),
+    wingRearRecoil: p.wingRearRecoil.map(v => Math.round(v * 100) / 100),
+    wingRearRecoilVel: p.wingRearRecoilVel.map(v => Math.round(v * 100) / 100)
+  };
+}
+
 function applySoftBoundary(ent) {
   const maxOvershoot = ent.radius * 1.15;
   const outPushBase = 0.24;
@@ -191,6 +364,203 @@ function spawnBullet(ownerId, ownerType, x, y, angle, speed, radius, damage, pen
   });
 }
 
+function spawnPlayerClassBullet(p, angle, speedMult, radius, life, damageMult, penMult, muzzleDist, sideOffset = 0, vxInheritMult = 0.12) {
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  const perpX = -sinA;
+  const perpY = cosA;
+  const gs = getGunScaleForPlayer(p);
+
+  const bx = p.x + cosA * (muzzleDist * gs) + perpX * (sideOffset * gs);
+  const by = p.y + sinA * (muzzleDist * gs) + perpY * (sideOffset * gs);
+
+  const rangeLife = Math.round(life * 2.25);
+  const bSpeed = 2.9 * (1 + (p.stats.bulletSpeed || 0) * 0.033) * speedMult * 1.28;
+  const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * damageMult;
+  const bPen = (1 + (p.stats.bulletPenetration || 0) * 0.08) * penMult;
+
+  bullets.push({
+    id: 'b_' + (nextBulletId++),
+    ownerId: p.id,
+    ownerType: 'player',
+    x: bx,
+    y: by,
+    vx: cosA * bSpeed + p.vx * vxInheritMult,
+    vy: sinA * bSpeed + p.vy * vxInheritMult,
+    radius: radius * gs,
+    damage: bDamage,
+    initialDamage: bDamage,
+    penetration: bPen,
+    pierceHits: 0,
+    hitCooldowns: new Map(),
+    life: rangeLife,
+    maxLife: rangeLife,
+    color: p.color
+  });
+}
+
+function firePlayerTwinFlankBarrel(p, barrelCode, baseAngle = p.angle) {
+  const cosA = Math.cos(baseAngle);
+  const sinA = Math.sin(baseAngle);
+  if (barrelCode === 'frontTop') {
+    spawnPlayerClassBullet(p, baseAngle, 0.98, 7.6, 35, 0.68, 0.84, 42, -6.25);
+    p.twinRecoilTopVel = Math.max(p.twinRecoilTopVel, 1.45);
+    p.twinRecoilTop = Math.min(12, Math.max(p.twinRecoilTop, 3.8));
+    p.recoilVx -= cosA * 0.38;
+    p.recoilVy -= sinA * 0.38;
+  } else if (barrelCode === 'frontBot') {
+    spawnPlayerClassBullet(p, baseAngle, 0.98, 7.6, 35, 0.68, 0.84, 42, 6.25);
+    p.twinRecoilBotVel = Math.max(p.twinRecoilBotVel, 1.45);
+    p.twinRecoilBot = Math.min(12, Math.max(p.twinRecoilBot, 3.8));
+    p.recoilVx -= cosA * 0.38;
+    p.recoilVy -= sinA * 0.38;
+  } else if (barrelCode === 'backBoth') {
+    const backA = baseAngle + Math.PI;
+    const bCos = Math.cos(backA);
+    const bSin = Math.sin(backA);
+    spawnPlayerClassBullet(p, backA, 0.96, 7.6, 34, 0.66, 0.82, 42, -6.25);
+    spawnPlayerClassBullet(p, backA, 0.96, 7.6, 34, 0.66, 0.82, 42, 6.25);
+    p.twinFlankRecoilBackTopVel = Math.max(p.twinFlankRecoilBackTopVel, 1.45);
+    p.twinFlankRecoilBackTop = Math.min(12, Math.max(p.twinFlankRecoilBackTop, 3.8));
+    p.twinFlankRecoilBackBotVel = Math.max(p.twinFlankRecoilBackBotVel, 1.45);
+    p.twinFlankRecoilBackBot = Math.min(12, Math.max(p.twinFlankRecoilBackBot, 3.8));
+    p.recoilVx -= bCos * 0.72;
+    p.recoilVy -= bSin * 0.72;
+  }
+}
+
+function firePlayerTriadAllBranchesStep(p, shotBaseAngle = p.angle) {
+  for (let bIdx = 0; bIdx < TRIAD_BRANCH_ANGLES.length; bIdx++) {
+    const dir = shotBaseAngle + TRIAD_BRANCH_ANGLES[bIdx];
+    const isTop = p.triadBranchToggles[bIdx] === 0;
+    p.triadBranchToggles[bIdx] = 1 - p.triadBranchToggles[bIdx];
+    const sideOffset = isTop ? -6.25 : 6.25;
+
+    spawnPlayerClassBullet(p, dir, 1.06, 8.6, 39, 0.84, 0.96, 42, sideOffset);
+
+    if (isTop) {
+      p.triadRecoilTopVel[bIdx] = Math.max(p.triadRecoilTopVel[bIdx], 1.5);
+      p.triadRecoilTop[bIdx] = Math.min(12, Math.max(p.triadRecoilTop[bIdx], 3.8));
+    } else {
+      p.triadRecoilBotVel[bIdx] = Math.max(p.triadRecoilBotVel[bIdx], 1.5);
+      p.triadRecoilBot[bIdx] = Math.min(12, Math.max(p.triadRecoilBot[bIdx], 3.8));
+    }
+
+    p.recoilVx -= Math.cos(dir) * 0.24;
+    p.recoilVy -= Math.sin(dir) * 0.24;
+  }
+}
+
+function firePlayerJetThrusters(p, baseAngle = p.angle) {
+  const cosA = Math.cos(baseAngle);
+  const sinA = Math.sin(baseAngle);
+  const jetSpread = 0.42;
+  const backAngle1 = baseAngle + Math.PI - jetSpread;
+  const backAngle2 = baseAngle + Math.PI + jetSpread;
+
+  spawnPlayerClassBullet(p, backAngle1, 1.05, 7.2, 31, 0.62, 0.78, 40, 0);
+  spawnPlayerClassBullet(p, backAngle2, 1.05, 7.2, 31, 0.62, 0.78, 40, 0);
+
+  p.jetBackRecoilTopVel = Math.max(p.jetBackRecoilTopVel, 1.65);
+  p.jetBackRecoilTop = Math.min(13, Math.max(p.jetBackRecoilTop, 4.4));
+  p.jetBackRecoilBotVel = Math.max(p.jetBackRecoilBotVel, 1.65);
+  p.jetBackRecoilBot = Math.min(13, Math.max(p.jetBackRecoilBot, 4.4));
+
+  p.recoilVx += cosA * 1.45;
+  p.recoilVy += sinA * 1.45;
+}
+
+function firePlayerRocketRearBarrel(p, idx, baseAngle = p.angle) {
+  const frontGunLen = 43;
+  const rocketBarrels = [
+    { angleOffset: 132 * Math.PI / 180, len: frontGunLen * 0.90 },
+    { angleOffset: -132 * Math.PI / 180, len: frontGunLen * 0.90 },
+    { angleOffset: 150 * Math.PI / 180, len: frontGunLen * 0.98 },
+    { angleOffset: -150 * Math.PI / 180, len: frontGunLen * 0.98 }
+  ];
+  const rb = rocketBarrels[idx] || rocketBarrels[0];
+  const barrelAngle = baseAngle + rb.angleOffset;
+  const cosB = Math.cos(barrelAngle);
+  const sinB = Math.sin(barrelAngle);
+  const gs = getGunScaleForPlayer(p);
+
+  const tipX = p.x + cosB * (rb.len * gs);
+  const tipY = p.y + sinB * (rb.len * gs);
+
+  const rangeLife = Math.round(30 * 1.95);
+  const bSpeed = 2.9 * (1 + (p.stats.bulletSpeed || 0) * 0.033) * 1.18 * 1.25;
+  const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * 0.56;
+  const bPen = (1 + (p.stats.bulletPenetration || 0) * 0.08) * 0.78;
+
+  bullets.push({
+    id: 'b_' + (nextBulletId++),
+    ownerId: p.id,
+    ownerType: 'player',
+    x: tipX,
+    y: tipY,
+    vx: cosB * bSpeed + p.vx * 0.1,
+    vy: sinB * bSpeed + p.vy * 0.1,
+    radius: 9.2 * gs,
+    damage: bDamage,
+    initialDamage: bDamage,
+    penetration: bPen,
+    pierceHits: 0,
+    hitCooldowns: new Map(),
+    life: rangeLife,
+    maxLife: rangeLife,
+    color: p.color
+  });
+
+  p.rocketRearRecoilVel[idx] = Math.max(p.rocketRearRecoilVel[idx], 1.25);
+  p.rocketRearRecoil[idx] = Math.min(6.5, Math.max(p.rocketRearRecoil[idx], 3.2));
+
+  p.recoilVx += Math.cos(baseAngle) * 0.92;
+  p.recoilVy += Math.sin(baseAngle) * 0.92;
+}
+
+function firePlayerWingRearPair(p, pairIdx, shotBaseAngle = p.angle) {
+  const worldAngles = WING_BACK_SPREAD_ANGLES.map(offset => shotBaseAngle + Math.PI + offset);
+  const indices = pairIdx === 0 ? [1, 2] : [0, 3];
+  for (const idx of indices) {
+    const dir = worldAngles[idx];
+    spawnPlayerClassBullet(p, dir, 1.06, 9.2, 39, 0.94, 0.98, 42, 0);
+    p.wingRearRecoilVel[idx] = Math.max(p.wingRearRecoilVel[idx], 1.65);
+    p.wingRearRecoil[idx] = Math.min(13, Math.max(p.wingRearRecoil[idx], 4.2));
+    p.recoilVx -= Math.cos(dir) * 0.62;
+    p.recoilVy -= Math.sin(dir) * 0.62;
+  }
+}
+
+function processPlayerDelayedShots(p) {
+  if (!Array.isArray(p.pendingShots) || p.pendingShots.length === 0) return;
+  for (let i = p.pendingShots.length - 1; i >= 0; i--) {
+    const item = p.pendingShots[i];
+    item.delay--;
+    if (item.delay <= 0) {
+      const baseA = typeof item.baseAngle === 'number' ? item.baseAngle : p.angle;
+      if (item.kind === 'twinFlankBarrel') {
+        firePlayerTwinFlankBarrel(p, item.barrel, baseA);
+      } else if (item.kind === 'triadNextPair') {
+        firePlayerTriadAllBranchesStep(p, baseA);
+      } else if (item.kind === 'jetThrusters') {
+        firePlayerJetThrusters(p, baseA);
+      } else if (item.kind === 'rocketRear') {
+        firePlayerRocketRearBarrel(p, item.idx || 0, baseA);
+      } else if (item.kind === 'wingRearB') {
+        firePlayerWingRearPair(p, 1, baseA);
+      } else if (item.kind === 'repeaterSub') {
+        const rCos = Math.cos(baseA);
+        const rSin = Math.sin(baseA);
+        spawnPlayerClassBullet(p, baseA, 1.26, 8.2, 47, 1.05, 0.98, 59, 0);
+        p.repeaterSubRecoilVel = Math.max(p.repeaterSubRecoilVel, 1.65);
+        p.repeaterSubRecoil = Math.min(14, Math.max(p.repeaterSubRecoil, 4.2));
+        p.recoilVx -= rCos * 1.1;
+        p.recoilVy -= rSin * 1.1;
+      }
+      p.pendingShots.splice(i, 1);
+    }
+  }
+}
 
 const CLASS_EVOLUTIONS = {
   tank: ['twin', 'sniper', 'heavy', 'flank_guard'],
@@ -249,101 +619,152 @@ function firePlayerClass(p) {
   const a = p.angle;
   const cosA = Math.cos(a);
   const sinA = Math.sin(a);
-  const bSpd = 2.9 * (1 + (p.stats.bulletSpeed || 0) * 0.033) * 1.25;
-  const bDmg = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05);
-  const bPen = 1 + (p.stats.bulletPenetration || 0) * 0.08;
   const baseReload = Math.max(32, Math.round(58 * (1 - (p.stats.reload || 0) * 0.045)));
   const cls = p.tankClass || 'tank';
+  if (!Array.isArray(p.pendingShots)) p.pendingShots = [];
 
-  if (cls === 'twin' || cls === 'twin_flank') {
-    const isTop = p.barrelToggle === 0;
-    p.barrelToggle = 1 - p.barrelToggle;
-    const off = isTop ? -6.25 : 6.25;
-    const perpX = -sinA * off;
-    const perpY = cosA * off;
-    spawnBullet(p.id, 'player', p.x + cosA * 42 + perpX, p.y + sinA * 42 + perpY, a, bSpd * 0.98, 7.6, bDmg * 0.72, bPen * 0.86, 68, p.color, p.vx, p.vy);
-    if (cls === 'twin_flank') {
-      spawnBullet(p.id, 'player', p.x - cosA * 42 - perpX, p.y - sinA * 42 - perpY, a + Math.PI, bSpd * 0.96, 7.6, bDmg * 0.66, bPen * 0.82, 66, p.color, p.vx, p.vy);
+  if (cls === 'twin') {
+    const isTop = p.twinSideToggle === 0;
+    p.twinSideToggle = 1 - p.twinSideToggle;
+    const sideOffset = isTop ? -6.25 : 6.25;
+    spawnPlayerClassBullet(p, a, 0.98, 7.6, 35, 0.72, 0.86, 42, sideOffset);
+    if (isTop) {
+      p.twinRecoilTopVel = Math.max(p.twinRecoilTopVel, 1.45);
+      p.twinRecoilTop = Math.min(12, Math.max(p.twinRecoilTop, 3.8));
+    } else {
+      p.twinRecoilBotVel = Math.max(p.twinRecoilBotVel, 1.45);
+      p.twinRecoilBot = Math.min(12, Math.max(p.twinRecoilBot, 3.8));
     }
     p.recoilVx -= cosA * 0.52;
     p.recoilVy -= sinA * 0.52;
-    p.recoil = 8;
-    p.reload = Math.max(16, Math.round(baseReload * 0.62));
-  } else if (cls === 'sniper' || cls === 'longshot' || cls === 'repeater' || cls === 'deadeye') {
-    const mult = cls === 'deadeye' ? 1.72 : (cls === 'longshot' ? 1.22 : 1.12);
-    const spdMult = cls === 'deadeye' ? 1.8 : (cls === 'longshot' ? 1.48 : 1.26);
-    spawnBullet(p.id, 'player', p.x + cosA * 56, p.y + sinA * 56, a, bSpd * spdMult, 9.2, bDmg * mult, bPen * 1.1, 105, p.color, p.vx, p.vy);
-    p.recoilVx -= cosA * 1.35;
-    p.recoilVy -= sinA * 1.35;
-    p.recoil = 10;
-    p.reload = Math.max(20, Math.round(baseReload * 1.35));
-  } else if (cls === 'heavy' || cls === 'big' || cls === 'mega') {
-    const dmgMult = cls === 'mega' ? 2.35 : (cls === 'big' ? 1.45 : 1.24);
-    const rad = cls === 'mega' ? 17.5 : (cls === 'big' ? 13.6 : 11.6);
-    const kick = cls === 'mega' ? 2.55 : (cls === 'big' ? 1.45 : 1.32);
-    spawnBullet(p.id, 'player', p.x + cosA * 46, p.y + sinA * 46, a, bSpd * 0.9, rad, bDmg * dmgMult, bPen * 1.35, 78, p.color, p.vx, p.vy);
-    p.recoilVx -= cosA * kick;
-    p.recoilVy -= sinA * kick;
-    p.recoil = 11;
-    p.reload = Math.max(22, Math.round(baseReload * (cls === 'mega' ? 2.0 : 1.2)));
+  } else if (cls === 'sniper') {
+    spawnPlayerClassBullet(p, a, 1.26, 8.6, 48, 1.12, 1.02, 54, 0);
+    p.recoilVx -= cosA * 1.25;
+    p.recoilVy -= sinA * 1.25;
+    p.recoilVel = Math.max(p.recoilVel, 1.75);
+    p.recoilOffset = Math.min(15, Math.max(p.recoilOffset, 4.5));
+  } else if (cls === 'longshot') {
+    spawnPlayerClassBullet(p, a, 1.48, 9.4, 64, 1.22, 1.12, 63, 0);
+    p.recoilVx -= cosA * 1.45;
+    p.recoilVy -= sinA * 1.45;
+    p.recoilVel = Math.max(p.recoilVel, 1.9);
+    p.recoilOffset = Math.min(16, Math.max(p.recoilOffset, 5.0));
+  } else if (cls === 'repeater') {
+    spawnPlayerClassBullet(p, a, 1.26, 8.6, 48, 1.10, 1.0, 54, 0);
+    p.recoilVx -= cosA * 1.2;
+    p.recoilVy -= sinA * 1.2;
+    p.recoilVel = Math.max(p.recoilVel, 1.75);
+    p.recoilOffset = Math.min(15, Math.max(p.recoilOffset, 4.5));
+    p.pendingShots.push({ delay: 8, kind: 'repeaterSub', baseAngle: a });
+  } else if (cls === 'deadeye') {
+    spawnPlayerClassBullet(p, a, 1.813, 10.6, 72, 1.72, 1.56, 73, 0);
+    p.recoilVx -= cosA * 1.75;
+    p.recoilVy -= sinA * 1.75;
+    p.recoilVel = Math.max(p.recoilVel, 2.15);
+    p.recoilOffset = Math.min(17, Math.max(p.recoilOffset, 5.6));
+  } else if (cls === 'heavy') {
+    spawnPlayerClassBullet(p, a, 0.96, 11.6, 38, 1.24, 1.20, 44, 0);
+    p.recoilVx -= cosA * 1.32;
+    p.recoilVy -= sinA * 1.32;
+    p.recoilVel = Math.max(p.recoilVel, 1.72);
+    p.recoilOffset = Math.min(14.5, Math.max(p.recoilOffset, 4.4));
+  } else if (cls === 'big') {
+    spawnPlayerClassBullet(p, a, 0.92, 13.6, 40, 1.45, 1.38, 44, 0);
+    p.recoilVx -= cosA * 1.45;
+    p.recoilVy -= sinA * 1.45;
+    p.recoilVel = Math.max(p.recoilVel, 1.85);
+    p.recoilOffset = Math.min(15, Math.max(p.recoilOffset, 5.2));
+  } else if (cls === 'mega') {
+    spawnPlayerClassBullet(p, a, 0.84, 17.5, 44, 2.35, 2.15, 51, 0);
+    p.recoilVx -= cosA * 2.55;
+    p.recoilVy -= sinA * 2.55;
+    p.recoilVel = Math.max(p.recoilVel, 2.35);
+    p.recoilOffset = Math.min(16, Math.max(p.recoilOffset, 6.8));
   } else if (cls === 'flank_guard') {
-    spawnBullet(p.id, 'player', p.x + cosA * 43, p.y + sinA * 43, a, bSpd * 1.04, 9.6, bDmg * 0.96, bPen * 0.96, 70, p.color, p.vx, p.vy);
-    spawnBullet(p.id, 'player', p.x - cosA * 41, p.y - sinA * 41, a + Math.PI, bSpd * 0.98, 9.2, bDmg * 0.9, bPen * 0.92, 68, p.color, p.vx, p.vy);
-    p.recoilVx -= cosA * 0.85;
-    p.recoilVy -= sinA * 0.85;
-    p.recoil = 9;
-    p.reload = Math.max(16, Math.round(baseReload * 0.65));
+    const isFrontShot = p.flankSideToggle === 0;
+    p.flankSideToggle = 1 - p.flankSideToggle;
+    if (isFrontShot) {
+      spawnPlayerClassBullet(p, a, 1.02, 9.6, 36, 0.95, 0.96, 43, 0);
+      p.recoilVx -= cosA * 0.95;
+      p.recoilVy -= sinA * 0.95;
+      p.recoilVel = Math.max(p.recoilVel, 1.65);
+      p.recoilOffset = Math.min(14, Math.max(p.recoilOffset, 4.5));
+    } else {
+      const backAngle = a + Math.PI;
+      const backCos = Math.cos(backAngle);
+      const backSin = Math.sin(backAngle);
+      spawnPlayerClassBullet(p, backAngle, 0.98, 9.2, 35, 0.90, 0.92, 41, 0);
+      p.recoilVx -= backCos * 0.95;
+      p.recoilVy -= backSin * 0.95;
+      p.flankRecoilBackVel = Math.max(p.flankRecoilBackVel, 1.65);
+      p.flankRecoilBack = Math.min(14, Math.max(p.flankRecoilBack, 4.5));
+    }
+  } else if (cls === 'twin_flank') {
+    firePlayerTwinFlankBarrel(p, 'frontTop', a);
+    p.pendingShots.push({ delay: 6, kind: 'twinFlankBarrel', barrel: 'frontBot', baseAngle: a });
+    p.pendingShots.push({ delay: 13, kind: 'twinFlankBarrel', barrel: 'backBoth', baseAngle: a });
+  } else if (cls === 'triad') {
+    firePlayerTriadAllBranchesStep(p, a);
+    p.pendingShots.push({ delay: 7, kind: 'triadNextPair', baseAngle: a });
+  } else if (cls === 'crossfire') {
+    for (let k = 0; k < 4; k++) {
+      const dir = a + (k * Math.PI) / 2;
+      spawnPlayerClassBullet(p, dir, 0.98, 8.8, 36, 0.78, 0.90, 42, 0);
+    }
+    p.recoilVel = Math.max(p.recoilVel, 1.45);
+    p.recoilOffset = Math.min(13, Math.max(p.recoilOffset, 3.8));
+  } else if (cls === 'star') {
+    const isStraight = p.starPhaseToggle === 0;
+    p.starPhaseToggle = 1 - p.starPhaseToggle;
+    const baseOffset = isStraight ? 0 : (Math.PI / 4);
+    for (let k = 0; k < 4; k++) {
+      const dir = a + baseOffset + (k * Math.PI) / 2;
+      spawnPlayerClassBullet(p, dir, 1.04, 9.2, 39, 0.88, 0.98, 42, 0);
+    }
+    if (isStraight) {
+      p.starStraightRecoilVel = Math.max(p.starStraightRecoilVel, 1.55);
+      p.starStraightRecoil = Math.min(13, Math.max(p.starStraightRecoil, 4.0));
+    } else {
+      p.starDiagRecoilVel = Math.max(p.starDiagRecoilVel, 1.55);
+      p.starDiagRecoil = Math.min(13, Math.max(p.starDiagRecoil, 4.0));
+    }
   } else if (cls === 'jet') {
-    spawnBullet(p.id, 'player', p.x + cosA * 43, p.y + sinA * 43, a, bSpd * 1.04, 9.6, bDmg * 0.96, bPen * 0.96, 70, p.color, p.vx, p.vy);
+    spawnPlayerClassBullet(p, a, 1.04, 9.6, 36, 0.96, 0.96, 43, 0);
     p.recoilVx -= cosA * 0.55;
     p.recoilVy -= sinA * 0.55;
-    p.recoil = 9;
-    p.reload = Math.max(16, Math.round(baseReload * 0.88));
-    if (!Array.isArray(p.pendingShots)) p.pendingShots = [];
-    p.pendingShots.push({ delay: 6, kind: 'jetThrusters' });
+    p.recoilVel = Math.max(p.recoilVel, 1.65);
+    p.recoilOffset = Math.min(14, Math.max(p.recoilOffset, 4.5));
+    p.pendingShots.push({ delay: 6, kind: 'jetThrusters', baseAngle: a });
   } else if (cls === 'rocket') {
-    spawnBullet(p.id, 'player', p.x + cosA * 43, p.y + sinA * 43, a, bSpd * 1.12, 9.8, bDmg * 1.02, bPen * 1.02, 74, p.color, p.vx, p.vy);
+    spawnPlayerClassBullet(p, a, 1.12, 9.8, 38, 1.02, 1.02, 43, 0);
     p.recoilVx -= cosA * 0.35;
     p.recoilVy -= sinA * 0.35;
-    p.recoil = 10;
-    p.reload = Math.max(16, Math.round(baseReload * 0.62));
-    const seqOrder = (p.rocketRearToggle || 0) === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
-    p.rocketRearToggle = 1 - (p.rocketRearToggle || 0);
-    if (!Array.isArray(p.pendingShots)) p.pendingShots = [];
-    p.pendingShots.push({ delay: 0, kind: 'rocketRear', idx: seqOrder[0] });
-    p.pendingShots.push({ delay: 4, kind: 'rocketRear', idx: seqOrder[1] });
-    p.pendingShots.push({ delay: 8, kind: 'rocketRear', idx: seqOrder[2] });
-    p.pendingShots.push({ delay: 12, kind: 'rocketRear', idx: seqOrder[3] });
+    p.recoilVel = Math.max(p.recoilVel, 1.65);
+    p.recoilOffset = Math.min(14, Math.max(p.recoilOffset, 4.4));
+    const seqOrder = p.rocketRearToggle === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
+    p.rocketRearToggle = 1 - p.rocketRearToggle;
+    firePlayerRocketRearBarrel(p, seqOrder[0], a);
+    p.pendingShots.push({ delay: 4, kind: 'rocketRear', idx: seqOrder[1], baseAngle: a });
+    p.pendingShots.push({ delay: 8, kind: 'rocketRear', idx: seqOrder[2], baseAngle: a });
+    p.pendingShots.push({ delay: 12, kind: 'rocketRear', idx: seqOrder[3], baseAngle: a });
   } else if (cls === 'wing') {
-    spawnBullet(p.id, 'player', p.x + cosA * 43, p.y + sinA * 43, a, bSpd * 1.10, 10.2, bDmg * 1.12, bPen * 1.08, 78, p.color, p.vx, p.vy);
+    spawnPlayerClassBullet(p, a, 1.10, 10.2, 40, 1.12, 1.08, 43, 0);
     p.recoilVx -= cosA * 0.65;
     p.recoilVy -= sinA * 0.65;
-    p.recoil = 10;
-    p.reload = Math.max(16, Math.round(baseReload * 0.78));
-    const wingAngles = [-65 * Math.PI / 180, -35 * Math.PI / 180, 35 * Math.PI / 180, 65 * Math.PI / 180].map(off => a + Math.PI + off);
-    for (const idx of [1, 2]) {
-      const dir = wingAngles[idx];
-      spawnBullet(p.id, 'player', p.x + Math.cos(dir) * 42, p.y + Math.sin(dir) * 42, dir, bSpd * 1.06, 9.2, bDmg * 0.94, bPen * 0.98, 76, p.color, p.vx, p.vy);
-      p.recoilVx -= Math.cos(dir) * 0.62;
-      p.recoilVy -= Math.sin(dir) * 0.62;
-    }
-    if (!Array.isArray(p.pendingShots)) p.pendingShots = [];
+    p.recoilVel = Math.max(p.recoilVel, 1.7);
+    p.recoilOffset = Math.min(14.5, Math.max(p.recoilOffset, 4.6));
+    firePlayerWingRearPair(p, 0, a);
     p.pendingShots.push({ delay: 7, kind: 'wingRearB', baseAngle: a });
-  } else if (cls === 'crossfire' || cls === 'star' || cls === 'triad') {
-    const count = cls === 'star' ? 8 : (cls === 'triad' ? 3 : 4);
-    for (let k = 0; k < count; k++) {
-      const dir = a + (k * Math.PI * 2) / count;
-      spawnBullet(p.id, 'player', p.x + Math.cos(dir) * 42, p.y + Math.sin(dir) * 42, dir, bSpd, 8.8, bDmg * 0.82, bPen * 0.92, 70, p.color, p.vx, p.vy);
-    }
-    p.recoil = 8;
-    p.reload = Math.max(16, Math.round(baseReload * 0.85));
   } else {
-    spawnBullet(p.id, 'player', p.x + cosA * 42, p.y + sinA * 42, a, bSpd, 10, bDmg, bPen, 70, p.color, p.vx, p.vy);
+    spawnPlayerClassBullet(p, a, 1.0, 10, 36, 1.0, 1.0, 42, 0);
     p.recoilVx -= cosA * 0.95;
     p.recoilVy -= sinA * 0.95;
-    p.recoil = 9;
-    p.reload = baseReload;
+    p.recoilVel = Math.max(p.recoilVel, 1.45);
+    p.recoilOffset = Math.min(13, Math.max(p.recoilOffset, 3.5));
   }
+
+  const mult = Object.prototype.hasOwnProperty.call(CLASS_RELOAD_MULTS, cls) ? CLASS_RELOAD_MULTS[cls] : 1.0;
+  p.reload = Math.max(16, Math.round(baseReload * mult));
 }
 
 function stepPhysics() {
@@ -372,49 +793,13 @@ function stepPhysics() {
     p.angle = typeof p.input.angle === 'number' ? p.input.angle : p.angle;
     applySoftBoundary(p);
 
-    if (Array.isArray(p.pendingShots) && p.pendingShots.length > 0) {
-      for (let idxS = p.pendingShots.length - 1; idxS >= 0; idxS--) {
-        const item = p.pendingShots[idxS];
-        item.delay--;
-        if (item.delay <= 0) {
-          const bSpdS = 2.9 * (1 + (p.stats.bulletSpeed || 0) * 0.033) * 1.25;
-          const bDmgS = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05);
-          const bPenS = 1 + (p.stats.bulletPenetration || 0) * 0.08;
-          if (item.kind === 'jetThrusters') {
-            for (const spread of [-0.42, 0.42]) {
-              const dir = p.angle + Math.PI + spread;
-              spawnBullet(p.id, 'player', p.x + Math.cos(dir) * 40, p.y + Math.sin(dir) * 40, dir, bSpdS * 1.05, 7.2, bDmgS * 0.62, bPenS * 0.78, 62, p.color, p.vx, p.vy);
-            }
-            p.recoilVx += Math.cos(p.angle) * 1.45;
-            p.recoilVy += Math.sin(p.angle) * 1.45;
-          } else if (item.kind === 'rocketRear') {
-            const rocketOffsets = [132 * Math.PI / 180, -132 * Math.PI / 180, 150 * Math.PI / 180, -150 * Math.PI / 180];
-            const rocketLens = [43 * 0.90, 43 * 0.90, 43 * 0.98, 43 * 0.98];
-            const rIdx = item.idx || 0;
-            const dir = p.angle + rocketOffsets[rIdx];
-            const len = rocketLens[rIdx];
-            spawnBullet(p.id, 'player', p.x + Math.cos(dir) * len, p.y + Math.sin(dir) * len, dir, bSpdS * 1.18, 9.2, bDmgS * 0.56, bPenS * 0.78, 58, p.color, p.vx, p.vy);
-            p.recoilVx += Math.cos(p.angle) * 0.92;
-            p.recoilVy += Math.sin(p.angle) * 0.92;
-          } else if (item.kind === 'wingRearB') {
-            const baseA = typeof item.baseAngle === 'number' ? item.baseAngle : p.angle;
-            const wingAngles = [-65 * Math.PI / 180, -35 * Math.PI / 180, 35 * Math.PI / 180, 65 * Math.PI / 180].map(off => baseA + Math.PI + off);
-            for (const wIdx of [0, 3]) {
-              const dir = wingAngles[wIdx];
-              spawnBullet(p.id, 'player', p.x + Math.cos(dir) * 42, p.y + Math.sin(dir) * 42, dir, bSpdS * 1.06, 9.2, bDmgS * 0.94, bPenS * 0.98, 76, p.color, p.vx, p.vy);
-              p.recoilVx -= Math.cos(dir) * 0.62;
-              p.recoilVy -= Math.sin(dir) * 0.62;
-            }
-          }
-          p.pendingShots.splice(idxS, 1);
-        }
-      }
-    }
+    processPlayerDelayedShots(p);
+    updatePlayerBarrelSprings(p);
 
     if (p.reload > 0) p.reload--;
-    if (p.recoil > 0) p.recoil *= 0.86;
     if (p.input.shooting && p.reload <= 0) {
       firePlayerClass(p);
+      updatePlayerBarrelSprings(p);
     }
 
     if (p.hp < p.maxHp) {
@@ -920,9 +1305,7 @@ wss.on('connection', (ws) => {
     lastEarnedLevel: 1,
     upgradePoints: 0,
     tankClass: 'tank',
-    barrelToggle: 0,
     reload: 0,
-    recoil: 0,
     alive: true,
     stats: {
       reload: 0,
@@ -936,6 +1319,7 @@ wss.on('connection', (ws) => {
     },
     input: { moveX: 0, moveY: 0, angle: 0, shooting: false }
   };
+  initPlayerBarrelState(player);
 
   players.set(id, player);
   ws.send(JSON.stringify({ type: 'welcome', id, worldSize: WORLD_SIZE }));
@@ -961,7 +1345,9 @@ wss.on('connection', (ws) => {
       player.radius = 26;
       player.maxHp = 100;
       player.hp = 100;
+      player.reload = 0;
       player.alive = true;
+      initPlayerBarrelState(player);
       for (const k of Object.keys(player.stats)) player.stats[k] = 0;
     } else if (msg.type === 'input') {
       player.input.moveX = Math.max(-1, Math.min(1, Number(msg.moveX) || 0));
@@ -982,7 +1368,7 @@ wss.on('connection', (ws) => {
       const cls = String(msg.classId || 'tank');
       if (canSelectClassForPlayer(player, cls)) {
         player.tankClass = cls;
-        player.barrelToggle = 0;
+        player.pendingShots = [];
       }
     }
   });
@@ -1000,6 +1386,10 @@ setInterval(() => {
     name: p.name,
     x: Math.round(p.x * 10) / 10,
     y: Math.round(p.y * 10) / 10,
+    vx: Math.round(p.vx * 1000) / 1000,
+    vy: Math.round(p.vy * 1000) / 1000,
+    recoilVx: Math.round(p.recoilVx * 1000) / 1000,
+    recoilVy: Math.round(p.recoilVy * 1000) / 1000,
     angle: Math.round(p.angle * 1000) / 1000,
     radius: p.radius,
     color: p.color || '#fc7677',
@@ -1008,6 +1398,7 @@ setInterval(() => {
     score: Math.floor(p.score),
     tankClass: p.tankClass,
     recoil: Math.round(p.recoil * 10) / 10,
+    barrelState: buildBarrelStateSnapshot(p),
     upgradePoints: p.upgradePoints,
     stats: p.stats,
     alive: p.alive
@@ -1057,6 +1448,10 @@ setInterval(() => {
       name: p.name,
       x: Math.round(p.x * 10) / 10,
       y: Math.round(p.y * 10) / 10,
+      vx: Math.round(p.vx * 1000) / 1000,
+      vy: Math.round(p.vy * 1000) / 1000,
+      recoilVx: Math.round(p.recoilVx * 1000) / 1000,
+      recoilVy: Math.round(p.recoilVy * 1000) / 1000,
       angle: Math.round(p.angle * 1000) / 1000,
       radius: p.radius,
       color: '#00b2e1',
@@ -1065,6 +1460,7 @@ setInterval(() => {
       score: Math.floor(p.score),
       tankClass: p.tankClass,
       recoil: Math.round(p.recoil * 10) / 10,
+      barrelState: buildBarrelStateSnapshot(p),
       upgradePoints: p.upgradePoints,
       stats: p.stats,
       alive: p.alive
