@@ -286,18 +286,49 @@ function firePlayerClass(p) {
     p.recoilVy -= sinA * kick;
     p.recoil = 11;
     p.reload = Math.max(22, Math.round(baseReload * (cls === 'mega' ? 2.0 : 1.2)));
-  } else if (cls === 'flank_guard' || cls === 'jet' || cls === 'rocket' || cls === 'wing') {
+  } else if (cls === 'flank_guard') {
     spawnBullet(p.id, 'player', p.x + cosA * 43, p.y + sinA * 43, a, bSpd * 1.04, 9.6, bDmg * 0.96, bPen * 0.96, 70, p.color, p.vx, p.vy);
-    if (cls === 'flank_guard') {
-      spawnBullet(p.id, 'player', p.x - cosA * 41, p.y - sinA * 41, a + Math.PI, bSpd * 0.98, 9.2, bDmg * 0.9, bPen * 0.92, 68, p.color, p.vx, p.vy);
-    } else {
-      spawnBullet(p.id, 'player', p.x + Math.cos(a + Math.PI - 0.42) * 40, p.y + Math.sin(a + Math.PI - 0.42) * 40, a + Math.PI - 0.42, bSpd * 1.08, 8.2, bDmg * 0.65, bPen * 0.85, 62, p.color, p.vx, p.vy);
-      spawnBullet(p.id, 'player', p.x + Math.cos(a + Math.PI + 0.42) * 40, p.y + Math.sin(a + Math.PI + 0.42) * 40, a + Math.PI + 0.42, bSpd * 1.08, 8.2, bDmg * 0.65, bPen * 0.85, 62, p.color, p.vx, p.vy);
-      p.recoilVx += cosA * 1.15;
-      p.recoilVy += sinA * 1.15;
-    }
+    spawnBullet(p.id, 'player', p.x - cosA * 41, p.y - sinA * 41, a + Math.PI, bSpd * 0.98, 9.2, bDmg * 0.9, bPen * 0.92, 68, p.color, p.vx, p.vy);
+    p.recoilVx -= cosA * 0.85;
+    p.recoilVy -= sinA * 0.85;
     p.recoil = 9;
-    p.reload = Math.max(16, Math.round(baseReload * 0.72));
+    p.reload = Math.max(16, Math.round(baseReload * 0.65));
+  } else if (cls === 'jet') {
+    spawnBullet(p.id, 'player', p.x + cosA * 43, p.y + sinA * 43, a, bSpd * 1.04, 9.6, bDmg * 0.96, bPen * 0.96, 70, p.color, p.vx, p.vy);
+    p.recoilVx -= cosA * 0.55;
+    p.recoilVy -= sinA * 0.55;
+    p.recoil = 9;
+    p.reload = Math.max(16, Math.round(baseReload * 0.88));
+    if (!Array.isArray(p.pendingShots)) p.pendingShots = [];
+    p.pendingShots.push({ delay: 6, kind: 'jetThrusters' });
+  } else if (cls === 'rocket') {
+    spawnBullet(p.id, 'player', p.x + cosA * 43, p.y + sinA * 43, a, bSpd * 1.12, 9.8, bDmg * 1.02, bPen * 1.02, 74, p.color, p.vx, p.vy);
+    p.recoilVx -= cosA * 0.35;
+    p.recoilVy -= sinA * 0.35;
+    p.recoil = 10;
+    p.reload = Math.max(16, Math.round(baseReload * 0.62));
+    const seqOrder = (p.rocketRearToggle || 0) === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
+    p.rocketRearToggle = 1 - (p.rocketRearToggle || 0);
+    if (!Array.isArray(p.pendingShots)) p.pendingShots = [];
+    p.pendingShots.push({ delay: 0, kind: 'rocketRear', idx: seqOrder[0] });
+    p.pendingShots.push({ delay: 4, kind: 'rocketRear', idx: seqOrder[1] });
+    p.pendingShots.push({ delay: 8, kind: 'rocketRear', idx: seqOrder[2] });
+    p.pendingShots.push({ delay: 12, kind: 'rocketRear', idx: seqOrder[3] });
+  } else if (cls === 'wing') {
+    spawnBullet(p.id, 'player', p.x + cosA * 43, p.y + sinA * 43, a, bSpd * 1.10, 10.2, bDmg * 1.12, bPen * 1.08, 78, p.color, p.vx, p.vy);
+    p.recoilVx -= cosA * 0.65;
+    p.recoilVy -= sinA * 0.65;
+    p.recoil = 10;
+    p.reload = Math.max(16, Math.round(baseReload * 0.78));
+    const wingAngles = [-65 * Math.PI / 180, -35 * Math.PI / 180, 35 * Math.PI / 180, 65 * Math.PI / 180].map(off => a + Math.PI + off);
+    for (const idx of [1, 2]) {
+      const dir = wingAngles[idx];
+      spawnBullet(p.id, 'player', p.x + Math.cos(dir) * 42, p.y + Math.sin(dir) * 42, dir, bSpd * 1.06, 9.2, bDmg * 0.94, bPen * 0.98, 76, p.color, p.vx, p.vy);
+      p.recoilVx -= Math.cos(dir) * 0.62;
+      p.recoilVy -= Math.sin(dir) * 0.62;
+    }
+    if (!Array.isArray(p.pendingShots)) p.pendingShots = [];
+    p.pendingShots.push({ delay: 7, kind: 'wingRearB', baseAngle: a });
   } else if (cls === 'crossfire' || cls === 'star' || cls === 'triad') {
     const count = cls === 'star' ? 8 : (cls === 'triad' ? 3 : 4);
     for (let k = 0; k < count; k++) {
@@ -340,6 +371,45 @@ function stepPhysics() {
     p.y += p.vy + p.recoilVy;
     p.angle = typeof p.input.angle === 'number' ? p.input.angle : p.angle;
     applySoftBoundary(p);
+
+    if (Array.isArray(p.pendingShots) && p.pendingShots.length > 0) {
+      for (let idxS = p.pendingShots.length - 1; idxS >= 0; idxS--) {
+        const item = p.pendingShots[idxS];
+        item.delay--;
+        if (item.delay <= 0) {
+          const bSpdS = 2.9 * (1 + (p.stats.bulletSpeed || 0) * 0.033) * 1.25;
+          const bDmgS = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05);
+          const bPenS = 1 + (p.stats.bulletPenetration || 0) * 0.08;
+          if (item.kind === 'jetThrusters') {
+            for (const spread of [-0.42, 0.42]) {
+              const dir = p.angle + Math.PI + spread;
+              spawnBullet(p.id, 'player', p.x + Math.cos(dir) * 40, p.y + Math.sin(dir) * 40, dir, bSpdS * 1.05, 7.2, bDmgS * 0.62, bPenS * 0.78, 62, p.color, p.vx, p.vy);
+            }
+            p.recoilVx += Math.cos(p.angle) * 1.45;
+            p.recoilVy += Math.sin(p.angle) * 1.45;
+          } else if (item.kind === 'rocketRear') {
+            const rocketOffsets = [132 * Math.PI / 180, -132 * Math.PI / 180, 150 * Math.PI / 180, -150 * Math.PI / 180];
+            const rocketLens = [43 * 0.90, 43 * 0.90, 43 * 0.98, 43 * 0.98];
+            const rIdx = item.idx || 0;
+            const dir = p.angle + rocketOffsets[rIdx];
+            const len = rocketLens[rIdx];
+            spawnBullet(p.id, 'player', p.x + Math.cos(dir) * len, p.y + Math.sin(dir) * len, dir, bSpdS * 1.18, 9.2, bDmgS * 0.56, bPenS * 0.78, 58, p.color, p.vx, p.vy);
+            p.recoilVx += Math.cos(p.angle) * 0.92;
+            p.recoilVy += Math.sin(p.angle) * 0.92;
+          } else if (item.kind === 'wingRearB') {
+            const baseA = typeof item.baseAngle === 'number' ? item.baseAngle : p.angle;
+            const wingAngles = [-65 * Math.PI / 180, -35 * Math.PI / 180, 35 * Math.PI / 180, 65 * Math.PI / 180].map(off => baseA + Math.PI + off);
+            for (const wIdx of [0, 3]) {
+              const dir = wingAngles[wIdx];
+              spawnBullet(p.id, 'player', p.x + Math.cos(dir) * 42, p.y + Math.sin(dir) * 42, dir, bSpdS * 1.06, 9.2, bDmgS * 0.94, bPenS * 0.98, 76, p.color, p.vx, p.vy);
+              p.recoilVx -= Math.cos(dir) * 0.62;
+              p.recoilVy -= Math.sin(dir) * 0.62;
+            }
+          }
+          p.pendingShots.splice(idxS, 1);
+        }
+      }
+    }
 
     if (p.reload > 0) p.reload--;
     if (p.recoil > 0) p.recoil *= 0.86;
@@ -932,7 +1002,7 @@ setInterval(() => {
     y: Math.round(p.y * 10) / 10,
     angle: Math.round(p.angle * 1000) / 1000,
     radius: p.radius,
-    color: '#fc7677',
+    color: p.color || '#fc7677',
     hp: Math.round(p.hp * 10) / 10,
     maxHp: Math.round(p.maxHp * 10) / 10,
     score: Math.floor(p.score),
