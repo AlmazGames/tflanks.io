@@ -464,6 +464,34 @@ function stepPhysics() {
     }
   }
 
+  for (let i = 0; i < shapes.length; i++) {
+    const a = shapes[i];
+    for (let j = i + 1; j < shapes.length; j++) {
+      const b = shapes[j];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = a.radius + b.radius;
+      if (dist < minDist && dist > 0.0001) {
+        const overlap = minDist - dist;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const totalM = a.mass + b.mass;
+        const pushA = overlap * (b.mass / totalM) * 0.65;
+        const pushB = overlap * (a.mass / totalM) * 0.65;
+        a.x -= nx * pushA;
+        a.y -= ny * pushA;
+        b.x += nx * pushB;
+        b.y += ny * pushB;
+        const imp = overlap * 0.025;
+        a.vx -= nx * imp / Math.sqrt(a.mass);
+        a.vy -= ny * imp / Math.sqrt(a.mass);
+        b.vx += nx * imp / Math.sqrt(b.mass);
+        b.vy += ny * imp / Math.sqrt(b.mass);
+      }
+    }
+  }
+
   for (const s of shapes) {
     s.x += s.vx;
     s.y += s.vy;
@@ -490,16 +518,28 @@ function stepPhysics() {
 
     let removed = false;
 
+    if (b.hitCooldowns) {
+      for (const [k, cd] of b.hitCooldowns.entries()) {
+        if (cd <= 1) b.hitCooldowns.delete(k);
+        else b.hitCooldowns.set(k, cd - 1);
+      }
+    }
+
     for (let j = shapes.length - 1; j >= 0; j--) {
       const s = shapes[j];
+      const sKey = 'shape_' + s.id;
+      if (b.hitCooldowns && b.hitCooldowns.has(sKey)) continue;
       if (Math.hypot(b.x - s.x, b.y - s.y) < b.radius + s.radius) {
-        const dealt = b.damage * (b.penetration || 1) * (b.pierceHits > 0 ? 0.24 : 0.78);
+        const dealt = b.damage * (b.penetration || 1) * (b.pierceHits > 0 ? 0.22 : 0.42);
         s.hp -= dealt;
-        s.vx += b.vx * (0.045 / Math.pow(s.mass, 0.72));
-        s.vy += b.vy * (0.045 / Math.pow(s.mass, 0.72));
+        s.vx += b.vx * (0.068 / Math.pow(s.mass, 0.65));
+        s.vy += b.vy * (0.068 / Math.pow(s.mass, 0.65));
         b.pierceHits++;
-        b.damage *= 0.26;
-        b.life = Math.max(0, b.life - 7);
+        b.damage *= 0.74;
+        b.vx *= 0.94;
+        b.vy *= 0.94;
+        b.life = Math.max(0, b.life - 4);
+        if (b.hitCooldowns) b.hitCooldowns.set(sKey, 6);
 
         if (s.hp <= 0) {
           if (b.ownerType === 'player') {
@@ -511,11 +551,11 @@ function stepPhysics() {
           }
           shapes[j] = createShape();
         }
-        if (b.damage <= 0.4 || b.life <= 0) {
+        if (b.damage <= 0.35 || b.life <= 0) {
           bullets.splice(i, 1);
           removed = true;
+          break;
         }
-        break;
       }
     }
     if (removed) continue;
@@ -523,16 +563,21 @@ function stepPhysics() {
     for (const bot of bots) {
       if (bot.respawnTimer > 0 || bot.hp <= 0) continue;
       if (b.ownerType === 'bot' && b.ownerId === bot.id) continue;
+      const botKey = 'bot_' + bot.id;
+      if (b.hitCooldowns && b.hitCooldowns.has(botKey)) continue;
       if (Math.hypot(b.x - bot.x, b.y - bot.y) < b.radius + bot.radius) {
-        const dealt = b.damage * (b.penetration || 1) * 0.75;
+        const dealt = b.damage * (b.penetration || 1) * (b.pierceHits > 0 ? 0.22 : 0.42);
         bot.hp -= dealt;
         bot.aggroTargetId = b.ownerId;
         bot.aggroTimer = 210;
-        bot.recoilVx += b.vx * 0.05;
-        bot.recoilVy += b.vy * 0.05;
+        bot.recoilVx += b.vx * 0.06;
+        bot.recoilVy += b.vy * 0.06;
         b.pierceHits++;
-        b.damage *= 0.25;
-        b.life = Math.max(0, b.life - 7);
+        b.damage *= 0.74;
+        b.vx *= 0.94;
+        b.vy *= 0.94;
+        b.life = Math.max(0, b.life - 4);
+        if (b.hitCooldowns) b.hitCooldowns.set(botKey, 6);
 
         if (bot.hp <= 0) {
           if (b.ownerType === 'player') {
@@ -555,14 +600,19 @@ function stepPhysics() {
 
     for (const p of players.values()) {
       if (!p.alive || p.hp <= 0 || (b.ownerType === 'player' && b.ownerId === p.id)) continue;
+      const pKey = 'p_' + p.id;
+      if (b.hitCooldowns && b.hitCooldowns.has(pKey)) continue;
       if (Math.hypot(b.x - p.x, b.y - p.y) < b.radius + p.radius) {
-        const dealt = b.damage * (b.penetration || 1) * 0.72;
+        const dealt = b.damage * (b.penetration || 1) * (b.pierceHits > 0 ? 0.22 : 0.42);
         p.hp -= dealt;
-        p.recoilVx += b.vx * 0.05;
-        p.recoilVy += b.vy * 0.05;
+        p.recoilVx += b.vx * 0.06;
+        p.recoilVy += b.vy * 0.06;
         b.pierceHits++;
-        b.damage *= 0.25;
-        b.life = Math.max(0, b.life - 7);
+        b.damage *= 0.74;
+        b.vx *= 0.94;
+        b.vy *= 0.94;
+        b.life = Math.max(0, b.life - 4);
+        if (b.hitCooldowns) b.hitCooldowns.set(pKey, 6);
 
         if (p.hp <= 0) {
           p.hp = 0;
