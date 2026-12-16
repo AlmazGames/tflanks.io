@@ -9,12 +9,12 @@ const WORLD_SIZE = 2400;
 const TICK_RATE = 60;
 
 const SHAPE_TYPES = [
-  { sides: 4, radius: 22, color: '#ffe869', hp: 30,  scoreMin: 20,    scoreMax: 55,    mass: 1.0,  weight: 0.43 },
-  { sides: 3, radius: 24, color: '#fc7677', hp: 50,  scoreMin: 110,   scoreMax: 185,   mass: 1.8,  weight: 0.24 },
-  { sides: 5, radius: 34, color: '#768dfc', hp: 192, scoreMin: 1450,  scoreMax: 2200,  mass: 4.5,  weight: 0.14 },
-  { sides: 6, radius: 42, color: '#6ee38a', hp: 399, scoreMin: 5500,  scoreMax: 7500,  mass: 7.2,  weight: 0.095 },
-  { sides: 7, radius: 50, color: '#ff9f5a', hp: 728, scoreMin: 11000, scoreMax: 18500, mass: 10.0, weight: 0.065 },
-  { sides: 8, radius: 58, color: '#6b3fa0', hp: 840, scoreMin: 22000, scoreMax: 34000, mass: 13.5, weight: 0.03 }
+  { sides: 4, radius: 22, color: '#ffe869', hp: 30,  scoreMin: 20,    scoreMax: 55,    mass: 4.0,   weight: 0.43 },
+  { sides: 3, radius: 24, color: '#fc7677', hp: 50,  scoreMin: 110,   scoreMax: 185,   mass: 9.0,   weight: 0.24 },
+  { sides: 5, radius: 34, color: '#768dfc', hp: 192, scoreMin: 1450,  scoreMax: 2200,  mass: 28.0,  weight: 0.14 },
+  { sides: 6, radius: 42, color: '#6ee38a', hp: 399, scoreMin: 5500,  scoreMax: 7500,  mass: 55.0,  weight: 0.095 },
+  { sides: 7, radius: 50, color: '#ff9f5a', hp: 728, scoreMin: 11000, scoreMax: 18500, mass: 95.0,  weight: 0.065 },
+  { sides: 8, radius: 58, color: '#6b3fa0', hp: 840, scoreMin: 22000, scoreMax: 34000, mass: 150.0, weight: 0.03 }
 ];
 
 const BASE_LEVEL_THRESHOLDS = [
@@ -86,9 +86,7 @@ const BOT_CONFIGS = [
   { id: 'bot_0', name: '[bot] iajaj', preferredClass: 'twin',        baseSpeed: 1.62, aimJitter: 0.06, style: 'strafer' },
   { id: 'bot_1', name: '[bot] Vexor', preferredClass: 'flank_guard', baseSpeed: 1.78, aimJitter: 0.12, style: 'rammer' },
   { id: 'bot_2', name: '[bot] Kiro',  preferredClass: 'heavy',       baseSpeed: 1.62, aimJitter: 0.10, style: 'rusher' },
-  { id: 'bot_3', name: '[bot] Neko',  preferredClass: 'sniper',      baseSpeed: 1.54, aimJitter: 0.05, style: 'spinner' },
-  { id: 'bot_4', name: '[bot] Zorg',  preferredClass: 'twin',        baseSpeed: 1.72, aimJitter: 0.10, style: 'rammer' },
-  { id: 'bot_5', name: '[bot] Mita',  preferredClass: 'flank_guard', baseSpeed: 1.60, aimJitter: 0.09, style: 'strafer' }
+  { id: 'bot_3', name: '[bot] Neko',  preferredClass: 'sniper',      baseSpeed: 1.54, aimJitter: 0.05, style: 'spinner' }
 ];
 
 function createBot(cfg, idx) {
@@ -496,8 +494,9 @@ function stepPhysics() {
   for (const s of shapes) {
     s.x += s.vx;
     s.y += s.vy;
-    s.vx *= 0.985;
-    s.vy *= 0.985;
+    const drag = Math.max(0.84, 0.965 - s.mass * 0.0008);
+    s.vx *= drag;
+    s.vy *= drag;
     s.angle += s.rotSpeed;
     if (s.x < s.radius) { s.x = s.radius; s.vx *= -1; }
     if (s.x > WORLD_SIZE - s.radius) { s.x = WORLD_SIZE - s.radius; s.vx *= -1; }
@@ -522,8 +521,9 @@ function stepPhysics() {
         const totalM = 2.6 + s.mass;
         p.recoilVx += nx * overlap * 0.02 * (s.mass / totalM);
         p.recoilVy += ny * overlap * 0.02 * (s.mass / totalM);
-        s.vx -= nx * overlap * 0.06 / Math.pow(s.mass, 0.45);
-        s.vy -= ny * overlap * 0.06 / Math.pow(s.mass, 0.45);
+        const heavyRamResist = 1 / Math.pow(s.mass, 0.95);
+        s.vx -= nx * overlap * 0.035 * heavyRamResist;
+        s.vy -= ny * overlap * 0.035 * heavyRamResist;
 
         const spdBonus = 0.85 + Math.min(1.1, Math.hypot(p.vx + p.recoilVx, p.vy + p.recoilVy) * 0.5);
         s.hp -= 0.75 * bodyDmgMult * spdBonus;
@@ -647,8 +647,9 @@ function stepPhysics() {
         const penFactor = Math.max(1, b.penetration || 1);
         const dealt = b.damage * Math.sqrt(penFactor) * (b.pierceHits > 0 ? 0.32 : 0.55);
         s.hp -= dealt;
-        s.vx += b.vx * (0.068 / Math.pow(s.mass, 0.65));
-        s.vy += b.vy * (0.068 / Math.pow(s.mass, 0.65));
+        const heavyResist = 1 / Math.pow(s.mass, 1.05);
+        s.vx += b.vx * 0.032 * heavyResist;
+        s.vy += b.vy * 0.032 * heavyResist;
         b.pierceHits++;
         b.damage *= Math.min(0.94, 0.72 + (penFactor - 1) * 0.14);
         b.vx *= Math.min(0.985, 0.94 + (penFactor - 1) * 0.025);
