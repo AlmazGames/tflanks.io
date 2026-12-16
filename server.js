@@ -497,8 +497,8 @@ function spawnPlayerClassBullet(p, angle, speedMult, radius, life, damageMult, p
   const bx = p.x + cosA * (muzzleDist * gs) + perpX * (sideOffset * gs);
   const by = p.y + sinA * (muzzleDist * gs) + perpY * (sideOffset * gs);
 
-  const rangeLife = Math.round(life * 2.25 * STEP_SCALE);
-  const bSpeed = 2.9 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.033) * speedMult * 1.28;
+  const rangeLife = Math.max(4, Math.round(life * 0.90 * STEP_SCALE));
+  const bSpeed = 2.9 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.033) * speedMult * 1.02;
   const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * damageMult;
   const bPen = (1 + (p.stats.bulletPenetration || 0) * 0.08) * penMult;
 
@@ -602,8 +602,8 @@ function firePlayerRocketRearBarrel(p, idx, baseAngle = p.angle) {
   const tipX = p.x + cosB * (rb.len * gs);
   const tipY = p.y + sinB * (rb.len * gs);
 
-  const rangeLife = Math.round(30 * 1.95 * STEP_SCALE);
-  const bSpeed = 2.9 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.033) * 1.18 * 1.25;
+  const rangeLife = Math.max(4, Math.round(30 * 0.78 * STEP_SCALE));
+  const bSpeed = 2.9 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.033) * 1.18 * 1.02;
   const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * 0.56;
   const bPen = (1 + (p.stats.bulletPenetration || 0) * 0.08) * 0.78;
 
@@ -1022,7 +1022,7 @@ function stepPhysics() {
     if (bot.recoil > 0) bot.recoil *= Math.pow(0.86, STEP_SCALE);
     if (wantsFire && bot.reload <= 0) {
       const shotAng = bot.angle + (Math.random() - 0.5) * bot.aimJitter;
-      spawnBullet(bot.id, 'bot', bot.x + Math.cos(shotAng) * 42, bot.y + Math.sin(shotAng) * 42, shotAng, 3.25 * SPEED_MULT, 9.6, 12.5, 1.0, Math.max(12, Math.round(68 / SPEED_MULT)), bot.color, bot.vx, bot.vy);
+      spawnBullet(bot.id, 'bot', bot.x + Math.cos(shotAng) * 42, bot.y + Math.sin(shotAng) * 42, shotAng, 3.25 * SPEED_MULT * 1.02, 9.6, 12.5, 1.0, Math.max(5, Math.round(28 / SPEED_MULT)), bot.color, bot.vx, bot.vy);
       bot.recoil = 8;
       bot.reload = Math.max(8, Math.round(52 / SPEED_MULT));
     }
