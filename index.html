@@ -1239,14 +1239,16 @@ function connectSpectatorSocket() {
     onlineSocket = ws;
 
     ws.addEventListener('open', () => {
+        if (onlineSocket !== ws) return;
         onlineConnected = true;
         if (!inMenu && isOnlineFfaActive()) {
             const modeId = GAME_MODES[currentModeIndex]?.id || 'ffa';
-            ws.send(JSON.stringify({ type: 'join', nick: playerNickname || 'Tank', mode: modeId }));
+            sendJoinPayload(ws, playerNickname || 'Tank', modeId);
         }
     });
 
     ws.addEventListener('message', (ev) => {
+        if (onlineSocket !== ws) return;
         let data;
         try { data = JSON.parse(ev.data); } catch { return; }
         if (!data || !data.type) return;
@@ -1254,6 +1256,10 @@ function connectSpectatorSocket() {
         if (data.type === 'welcome') {
             onlineSelfId = data.id;
             onlineConnected = true;
+            if (!inMenu && isOnlineFfaActive()) {
+                const modeId = GAME_MODES[currentModeIndex]?.id || 'ffa';
+                sendJoinPayload(ws, playerNickname || 'Tank', modeId);
+            }
         } else if (data.type === 'state') {
             onlineConnected = true;
             if (inMenu && data.self && Number(data.self.respawnLevel) > 1) {
@@ -1347,7 +1353,7 @@ function connectOnlineFfa(nick) {
         onlineWaitingState = true;
         setConnectingOverlay(true);
         pendingWs.addEventListener('open', () => {
-            if (onlineSocket !== pendingWs) return;
+            if (onlineSocket !== pendingWs || pendingWs.readyState !== WebSocket.OPEN) return;
             onlineConnected = true;
             if (!inMenu && isOnlineFfaActive()) {
                 sendJoinPayload(pendingWs, joinNick, modeId);
