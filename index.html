@@ -626,7 +626,7 @@ function setRespawnHintLevel(level) {
     if (Number.isFinite(lvl) && lvl > 1) {
         savedRespawnLevel = Math.floor(lvl);
         if (respawnHintEl) {
-            respawnHintEl.textContent = `you will respawn at level ${msg.respawnLevel}`;
+            respawnHintEl.textContent = `you will respawn at level ${savedRespawnLevel}`;
             respawnHintEl.classList.add('visible');
         }
     } else {
@@ -1256,6 +1256,9 @@ function connectSpectatorSocket() {
             onlineConnected = true;
         } else if (data.type === 'state') {
             onlineConnected = true;
+            if (inMenu && data.self && Number(data.self.respawnLevel) > 1) {
+                setRespawnHintLevel(data.self.respawnLevel);
+            }
             if (!inMenu && isOnlineFfaActive()) {
                 onlineWaitingState = false;
                 setConnectingOverlay(false);
@@ -1309,24 +1312,57 @@ function connectSpectatorSocket() {
     });
 }
 
+function sendJoinPayload(ws, nick, modeId) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ type: 'join', nick: nick || 'Tank', mode: modeId }));
+}
+
+function refreshHudOnJoin() {
+    checkLevelUpPoints();
+    updateTankScale();
+    smoothProgress = getLevelState(score).targetProgress;
+}
+
 function connectOnlineFfa(nick) {
     if (!ONLINE_SERVER_URL) return;
     selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
     const modeId = GAME_MODES[currentModeIndex]?.id || 'ffa';
+    const joinNick = nick || 'Tank';
 
     if (onlineSocket && onlineSocket.readyState === WebSocket.OPEN) {
-        onlineWaitingState = true;
-        setConnectingOverlay(true);
-        onlineSocket.send(JSON.stringify({ type: 'join', nick: nick || 'Tank', mode: modeId }));
+        onlineConnected = true;
+        inMenu = false;
+        menuOverlay.classList.add('hidden');
+        onlineWaitingState = false;
+        setConnectingOverlay(false);
+        sendJoinPayload(onlineSocket, joinNick, modeId);
+        refreshHudOnJoin();
         return;
     }
 
-    if (onlineSocket) {
-        try { onlineSocket.close(); } catch {}
-        onlineSocket = null;
+    if (onlineSocket && onlineSocket.readyState === WebSocket.CONNECTING) {
+        const pendingWs = onlineSocket;
+        inMenu = false;
+        menuOverlay.classList.add('hidden');
+        onlineWaitingState = true;
+        setConnectingOverlay(true);
+        pendingWs.addEventListener('open', () => {
+            if (onlineSocket !== pendingWs) return;
+            onlineConnected = true;
+            if (!inMenu && isOnlineFfaActive()) {
+                sendJoinPayload(pendingWs, joinNick, modeId);
+                refreshHudOnJoin();
+                onlineWaitingState = false;
+                setConnectingOverlay(false);
+            }
+        }, { once: true });
+        return;
     }
+
     clearInterpolationBuffers();
     onlineConnected = false;
+    inMenu = false;
+    menuOverlay.classList.add('hidden');
     onlineWaitingState = true;
     setConnectingOverlay(true);
     connectSpectatorSocket();
@@ -1374,15 +1410,17 @@ function startGameFromMenu() {
     spectatorCam.zoom = prevCamZoom;
     spectatorCam.handoverBlend = 1.0;
 
-    inMenu = false;
     player.alive = true;
     player.hp = player.maxHp || 100;
-    menuOverlay.classList.add('hidden');
+
     if (isOnlineFfaActive()) {
         connectOnlineFfa(playerNickname);
     } else {
+        inMenu = false;
+        menuOverlay.classList.add('hidden');
         onlineWaitingState = false;
         setConnectingOverlay(false);
+        refreshHudOnJoin();
     }
 }
 
