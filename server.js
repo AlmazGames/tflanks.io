@@ -49,14 +49,16 @@ function getLevelFromScore(sc) {
 }
 
 function killPlayer(p) {
-  p.hp = 0;
-  p.alive = false;
-  p.lastDeathScore = Math.floor(p.score);
-  const respawnScore = Math.floor(p.lastDeathScore * 0.5);
+  if (p.alive === false) return;
+  const finalScore = Math.floor(p.score);
+  p.lastDeathScore = finalScore;
+  const respawnScore = Math.floor(finalScore * 0.5);
   const respawnLevel = getLevelFromScore(respawnScore);
   try {
-    p.ws.send(JSON.stringify({ type: 'dead', score: p.score, respawnScore, respawnLevel }));
+    p.ws.send(JSON.stringify({ type: 'dead', score: finalScore, respawnScore, respawnLevel }));
   } catch {}
+  p.hp = 0;
+  p.alive = false;
 }
 
 function randInt(min, max) {
@@ -1998,8 +2000,8 @@ wss.on('connection', (ws) => {
       let startLvl = 1;
       if (player.mode === 'ffa') {
         const startScore = Math.floor((player.lastDeathScore || 0) * 0.5);
-        player.score = startScore;
         player.lastDeathScore = 0;
+        player.score = startScore;
         startLvl = getLevelFromScore(startScore);
         player.lastEarnedLevel = startLvl;
         player.upgradePoints = Math.max(0, startLvl - 1);
@@ -2135,6 +2137,8 @@ setInterval(() => {
       barrelState: buildBarrelStateSnapshot(p),
       upgradePoints: p.upgradePoints,
       stats: p.stats,
+      respawnScore: Math.floor((p.lastDeathScore || 0) * 0.5),
+      respawnLevel: getLevelFromScore(Math.floor((p.lastDeathScore || 0) * 0.5)),
       alive: p.alive
     };
     try {
