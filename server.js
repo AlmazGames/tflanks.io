@@ -191,6 +191,60 @@ function spawnBullet(ownerId, ownerType, x, y, angle, speed, radius, damage, pen
   });
 }
 
+
+const CLASS_EVOLUTIONS = {
+  tank: ['twin', 'sniper', 'heavy', 'flank_guard'],
+  twin: ['crossfire', 'twin_flank', 'big'],
+  sniper: ['big', 'longshot', 'repeater'],
+  heavy: ['big'],
+  flank_guard: ['twin_flank', 'crossfire', 'jet'],
+  crossfire: ['star', 'triad'],
+  twin_flank: ['triad'],
+  big: ['mega'],
+  jet: ['rocket', 'wing'],
+  longshot: ['deadeye'],
+  repeater: ['deadeye'],
+  star: [],
+  rocket: [],
+  wing: [],
+  triad: [],
+  mega: [],
+  deadeye: []
+};
+
+const CLASS_MIN_LEVEL = {
+  tank: 1,
+  twin: 15,
+  sniper: 15,
+  heavy: 15,
+  flank_guard: 15,
+  crossfire: 30,
+  twin_flank: 30,
+  big: 30,
+  jet: 30,
+  longshot: 30,
+  repeater: 30,
+  star: 45,
+  rocket: 45,
+  wing: 45,
+  triad: 45,
+  mega: 45,
+  deadeye: 45
+};
+
+function canSelectClassForPlayer(pl, classId) {
+  if (!Object.prototype.hasOwnProperty.call(CLASS_MIN_LEVEL, classId)) return false;
+  if (classId === 'tank') return true;
+  if (pl.mode === 'sandbox') return true;
+
+  const lvl = getLevelFromScore(pl.score);
+  const reqLvl = CLASS_MIN_LEVEL[classId];
+  if (lvl < reqLvl) return false;
+
+  const allowedFromCurrent = CLASS_EVOLUTIONS[pl.tankClass] || [];
+  return allowedFromCurrent.includes(classId);
+}
+
 function firePlayerClass(p) {
   const a = p.angle;
   const cosA = Math.cos(a);
@@ -823,6 +877,7 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'join') {
       player.name = String(msg.nick || 'Tank').trim().slice(0, 18) || 'Tank';
+      player.mode = msg.mode === 'sandbox' ? 'sandbox' : 'ffa';
       player.x = WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 360;
       player.y = WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 360;
       player.vx = 0;
@@ -855,7 +910,10 @@ wss.on('connection', (ws) => {
       }
     } else if (msg.type === 'select_class') {
       const cls = String(msg.classId || 'tank');
-      player.tankClass = cls;
+      if (canSelectClassForPlayer(player, cls)) {
+        player.tankClass = cls;
+        player.barrelToggle = 0;
+      }
     }
   });
 
