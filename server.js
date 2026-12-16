@@ -557,7 +557,7 @@ function spawnPlayerClassBullet(p, angle, speedMult, radius, life, damageMult, p
   const bx = p.x + cosA * (muzzleDist * gs) + perpX * (sideOffset * gs);
   const by = p.y + sinA * (muzzleDist * gs) + perpY * (sideOffset * gs);
 
-  const rangeLife = Math.max(4, Math.round(life * 1.12 * STEP_SCALE));
+  const rangeLife = Math.max(4, Math.round(life * 1.40 * STEP_SCALE));
   const bSpeed = 3.45 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.036) * speedMult * 1.02;
   const shooterLvl = getLevelFromScore(p.score);
   const levelDmgMult = 1 + Math.min(44, Math.max(0, shooterLvl - 1)) * 0.004;
@@ -664,7 +664,7 @@ function firePlayerRocketRearBarrel(p, idx, baseAngle = p.angle, ownerType = 'pl
   const tipX = p.x + cosB * (rb.len * gs);
   const tipY = p.y + sinB * (rb.len * gs);
 
-  const rangeLife = Math.max(4, Math.round(30 * 0.95 * STEP_SCALE));
+  const rangeLife = Math.max(4, Math.round(30 * 1.20 * STEP_SCALE));
   const bSpeed = 3.45 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.036) * 1.18 * 1.02;
   const shooterLvl = getLevelFromScore(p.score);
   const levelDmgMult = 1 + Math.min(44, Math.max(0, shooterLvl - 1)) * 0.004;
@@ -959,13 +959,13 @@ function getBotBulletSpeed(bot) {
 
 function getBotPreferredCombatRange(bot) {
   const cls = bot.tankClass || 'tank';
-  if (cls === 'deadeye') return 470;
-  if (cls === 'longshot') return 430;
-  if (cls === 'sniper' || cls === 'repeater') return 380;
-  if (cls === 'mega' || cls === 'big' || cls === 'heavy') return 255;
-  if (cls === 'rocket' || cls === 'jet' || cls === 'wing') return 245;
-  if (cls === 'star' || cls === 'triad' || cls === 'crossfire') return 285;
-  return 295;
+  if (cls === 'deadeye') return 390;
+  if (cls === 'longshot') return 355;
+  if (cls === 'sniper' || cls === 'repeater') return 315;
+  if (cls === 'mega' || cls === 'big' || cls === 'heavy') return 195;
+  if (cls === 'rocket' || cls === 'jet' || cls === 'wing') return 185;
+  if (cls === 'star' || cls === 'triad' || cls === 'crossfire') return 215;
+  return 210;
 }
 
 // Авто-прокачка статов и эволюция классов на 15, 30 и 45 уровнях
@@ -1154,7 +1154,7 @@ function computeBotSteering(bot, targetEnemy, targetShape, lowHp) {
     const dx = bot.x - p.x;
     const dy = bot.y - p.y;
     const dist = Math.hypot(dx, dy);
-    const enemySafeDist = bot.radius + p.radius + 95;
+    const enemySafeDist = bot.radius + p.radius + 60;
     if (dist > 0.001 && dist < enemySafeDist) {
       const f = (enemySafeDist - dist) / enemySafeDist;
       const nx = dx / dist;
@@ -1172,7 +1172,7 @@ function computeBotSteering(bot, targetEnemy, targetShape, lowHp) {
     const dx = bot.x - other.x;
     const dy = bot.y - other.y;
     const dist = Math.hypot(dx, dy);
-    const allySafeDist = bot.radius + other.radius + 65;
+    const allySafeDist = bot.radius + other.radius + 45;
     if (dist > 0.001 && dist < allySafeDist) {
       const f = (allySafeDist - dist) / allySafeDist;
       steerX += (dx / dist) * f * 1.6;
@@ -1209,7 +1209,7 @@ function computeBotSteering(bot, targetEnemy, targetShape, lowHp) {
     const shapeDist = Math.hypot(toShapeX, toShapeY) || 1;
     const dirX = toShapeX / shapeDist;
     const dirY = toShapeY / shapeDist;
-    const farmRange = bot.radius + targetShape.radius + 145;
+    const farmRange = bot.radius + targetShape.radius + 95;
 
     if (shapeDist > farmRange + 25) {
       steerX += dirX * 1.15;
@@ -1431,9 +1431,9 @@ function stepPhysics() {
       wantsFire = true;
     } else if (targetEnemy) {
       desiredAngle = computeLeadAimAngle(bot.x, bot.y, targetEnemy.x, targetEnemy.y, targetEnemy.vx, targetEnemy.vy, bulletSpd);
-      const maxFireDist = (cls === 'deadeye' || cls === 'longshot') ? 630 : ((cls === 'sniper' || cls === 'repeater') ? 540 : 440);
+      const maxFireDist = (cls === 'deadeye' || cls === 'longshot') ? 520 : ((cls === 'sniper' || cls === 'repeater') ? 440 : 340);
       wantsFire = targetEnemy.dist < maxFireDist;
-    } else if (bestShape && Math.hypot(bestShape.x - bot.x, bestShape.y - bot.y) < 380) {
+    } else if (bestShape && Math.hypot(bestShape.x - bot.x, bestShape.y - bot.y) < 290) {
       desiredAngle = computeLeadAimAngle(bot.x, bot.y, bestShape.x, bestShape.y, bestShape.vx, bestShape.vy, bulletSpd);
       wantsFire = true;
     }
@@ -1742,8 +1742,8 @@ function stepPhysics() {
     const b = bullets[i];
     b.x += b.vx;
     b.y += b.vy;
-    b.vx *= Math.pow(0.968, STEP_SCALE);
-    b.vy *= Math.pow(0.968, STEP_SCALE);
+    b.vx *= Math.pow(0.978, STEP_SCALE);
+    b.vy *= Math.pow(0.978, STEP_SCALE);
     b.life -= STEP_SCALE;
     if (b.life <= 0 || b.damage <= 0.4) {
       bullets.splice(i, 1);
