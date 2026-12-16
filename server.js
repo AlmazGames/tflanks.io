@@ -11,13 +11,13 @@ const STEP_SCALE = 60 / TICK_RATE;
 const SPEED_MULT = 3;
 
 const SHAPE_TYPES = [
-  { sides: 4, radius: 22,  color: '#ffe869', hp: 30,   scoreMin: 20,    scoreMax: 55,    mass: 4.0,   weight: 0.4225 },
-  { sides: 3, radius: 24,  color: '#fc7677', hp: 50,   scoreMin: 110,   scoreMax: 185,   mass: 9.0,   weight: 0.24 },
-  { sides: 5, radius: 34,  color: '#768dfc', hp: 192,  scoreMin: 1450,  scoreMax: 2200,  mass: 28.0,  weight: 0.14 },
-  { sides: 6, radius: 42,  color: '#6ee38a', hp: 399,  scoreMin: 5500,  scoreMax: 7500,  mass: 55.0,  weight: 0.095 },
-  { sides: 7, radius: 50,  color: '#ff9f5a', hp: 728,  scoreMin: 11000, scoreMax: 18500, mass: 95.0,  weight: 0.065 },
-  { sides: 8, radius: 58,  color: '#6b3fa0', hp: 840,  scoreMin: 22000, scoreMax: 34000, mass: 150.0, weight: 0.03 },
-  { sides: 9, radius: 174, color: '#ff6eb4', hp: 3360, scoreMin: 44000, scoreMax: 68000, mass: 450.0, weight: 0.0075 }
+  { sides: 4, radius: 22,  color: '#ffe869', hp: 95,    scoreMin: 20,    scoreMax: 55,    mass: 4.0,   weight: 0.4225 },
+  { sides: 3, radius: 24,  color: '#fc7677', hp: 160,   scoreMin: 110,   scoreMax: 185,   mass: 9.0,   weight: 0.24 },
+  { sides: 5, radius: 34,  color: '#768dfc', hp: 620,   scoreMin: 1450,  scoreMax: 2200,  mass: 28.0,  weight: 0.14 },
+  { sides: 6, radius: 42,  color: '#6ee38a', hp: 1300,  scoreMin: 5500,  scoreMax: 7500,  mass: 55.0,  weight: 0.095 },
+  { sides: 7, radius: 50,  color: '#ff9f5a', hp: 2350,  scoreMin: 11000, scoreMax: 18500, mass: 95.0,  weight: 0.065 },
+  { sides: 8, radius: 58,  color: '#6b3fa0', hp: 3200,  scoreMin: 22000, scoreMax: 34000, mass: 150.0, weight: 0.03 },
+  { sides: 9, radius: 174, color: '#ff6eb4', hp: 11000, scoreMin: 44000, scoreMax: 68000, mass: 450.0, weight: 0.0075 }
 ];
 
 const BASE_LEVEL_THRESHOLDS = [
@@ -1570,12 +1570,12 @@ function stepPhysics() {
           if (bot.shapeDamageCooldowns) bot.shapeDamageCooldowns.set(s.id, pulseTicks);
 
           const pulseScale = pulseTicks * 0.62;
-          const botRamDmg = 0.78 * botBodyMult * ramPower * pulseScale;
+          const botRamDmg = 0.58 * botBodyMult * ramPower * pulseScale;
           recordServerShapeDamage(s, bot.id, botRamDmg);
           s.hp -= botRamDmg;
 
           // Смягчённый рывковый урон по танку от больших фигур, чтобы лёгкое задевание не убивало мгновенно
-          const rawShapeHit = (0.14 + Math.min(2.6, Math.pow(s.mass, 0.52) * 0.14)) * (0.75 + 0.25 * ramPower) * pulseScale;
+          const rawShapeHit = (0.035 + Math.min(0.42, Math.pow(s.mass, 0.45) * 0.025)) * (0.75 + 0.25 * ramPower) * pulseScale;
           bot.hp -= rawShapeHit / Math.max(1, botBodyMult * 0.65);
 
           if (s.hp <= 0) {
@@ -1629,11 +1629,11 @@ function stepPhysics() {
 
           const pulseScale = pulseTicks * 0.62;
           const spdBonus = 0.85 + Math.min(1.1, Math.hypot(p.vx + p.recoilVx, p.vy + p.recoilVy) * 0.5);
-          const ramDmg = 0.75 * bodyDmgMult * spdBonus * pulseScale;
+          const ramDmg = 0.55 * bodyDmgMult * spdBonus * pulseScale;
           recordServerShapeDamage(s, p.id, ramDmg);
           s.hp -= ramDmg;
 
-          const rawShapeHit = (0.16 + Math.min(2.6, Math.pow(s.mass, 0.52) * 0.14)) * pulseScale;
+          const rawShapeHit = (0.035 + Math.min(0.42, Math.pow(s.mass, 0.45) * 0.025)) * pulseScale;
           p.hp -= rawShapeHit / Math.max(1, bodyDmgMult * 0.65);
 
           if (s.hp <= 0) {
