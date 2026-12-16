@@ -183,6 +183,7 @@ function spawnBullet(ownerId, ownerType, x, y, angle, speed, radius, damage, pen
     vy: Math.sin(angle) * speed + vyInherit * 0.1,
     radius,
     damage,
+    initialDamage: damage,
     penetration: pen,
     pierceHits: 0,
     hitCooldowns: new Map(),
@@ -504,6 +505,119 @@ function stepPhysics() {
     if (s.y > WORLD_SIZE - s.radius) { s.y = WORLD_SIZE - s.radius; s.vy *= -1; }
   }
 
+  for (const p of players.values()) {
+    if (!p.alive || p.hp <= 0) continue;
+    const bodyDmgMult = 1 + (p.stats.bodyDamage || 0) * 0.14;
+
+    for (let j = shapes.length - 1; j >= 0; j--) {
+      const s = shapes[j];
+      const dx = p.x - s.x;
+      const dy = p.y - s.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = p.radius + s.radius;
+      if (dist < minDist && dist > 0.001) {
+        const overlap = minDist - dist;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const totalM = 2.6 + s.mass;
+        p.recoilVx += nx * overlap * 0.02 * (s.mass / totalM);
+        p.recoilVy += ny * overlap * 0.02 * (s.mass / totalM);
+        s.vx -= nx * overlap * 0.06 / Math.pow(s.mass, 0.45);
+        s.vy -= ny * overlap * 0.06 / Math.pow(s.mass, 0.45);
+
+        const spdBonus = 0.85 + Math.min(1.1, Math.hypot(p.vx + p.recoilVx, p.vy + p.recoilVy) * 0.5);
+        s.hp -= 0.75 * bodyDmgMult * spdBonus;
+        p.hp -= (0.16 + s.mass * 0.02) / Math.max(1, bodyDmgMult * 0.65);
+
+        if (s.hp <= 0) {
+          p.score += s.score;
+          shapes[j] = createShape();
+        }
+        if (p.hp <= 0) {
+          p.hp = 0;
+          p.alive = false;
+          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score })); } catch {}
+          break;
+        }
+      }
+    }
+    if (!p.alive) continue;
+
+    for (const bot of bots) {
+      if (bot.respawnTimer > 0 || bot.hp <= 0) continue;
+      const dx = p.x - bot.x;
+      const dy = p.y - bot.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = p.radius + bot.radius;
+      if (dist < minDist && dist > 0.001) {
+        const overlap = minDist - dist;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        p.recoilVx += nx * overlap * 0.022;
+        p.recoilVy += ny * overlap * 0.022;
+        bot.recoilVx -= nx * overlap * 0.035;
+        bot.recoilVy -= ny * overlap * 0.035;
+
+        const spdBonus = 0.85 + Math.min(1.1, Math.hypot(p.vx + p.recoilVx, p.vy + p.recoilVy) * 0.5);
+        bot.hp -= 0.72 * bodyDmgMult * spdBonus;
+        bot.aggroTargetId = p.id;
+        bot.aggroTimer = 210;
+        p.hp -= 0.22 / Math.max(1, bodyDmgMult * 0.65);
+
+        if (bot.hp <= 0) {
+          p.score += Math.max(150, Math.round(bot.score * 0.35));
+          bot.respawnTimer = 240;
+        }
+        if (p.hp <= 0) {
+          p.hp = 0;
+          p.alive = false;
+          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score })); } catch {}
+          break;
+        }
+      }
+    }
+    if (!p.alive) continue;
+
+    for (const other of players.values()) {
+      if (other.id === p.id || !other.alive || other.hp <= 0) continue;
+      const dx = p.x - other.x;
+      const dy = p.y - other.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = p.radius + other.radius;
+      if (dist < minDist && dist > 0.001) {
+        const overlap = (minDist - dist) * 0.5;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        p.x += nx * overlap;
+        p.y += ny * overlap;
+        other.x -= nx * overlap;
+        other.y -= ny * overlap;
+        p.recoilVx += nx * 0.45;
+        p.recoilVy += ny * 0.45;
+        other.recoilVx -= nx * 0.45;
+        other.recoilVy -= ny * 0.45;
+
+        const otherBodyMult = 1 + (other.stats.bodyDamage || 0) * 0.14;
+        other.hp -= 0.65 * bodyDmgMult;
+        p.hp -= 0.65 * otherBodyMult;
+
+        if (other.hp <= 0) {
+          other.hp = 0;
+          other.alive = false;
+          p.score += Math.max(200, Math.round(other.score * 0.4));
+          try { other.ws.send(JSON.stringify({ type: 'dead', score: other.score })); } catch {}
+        }
+        if (p.hp <= 0) {
+          p.hp = 0;
+          p.alive = false;
+          other.score += Math.max(200, Math.round(p.score * 0.4));
+          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score })); } catch {}
+          break;
+        }
+      }
+    }
+  }
+
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i];
     b.x += b.vx;
@@ -530,15 +644,16 @@ function stepPhysics() {
       const sKey = 'shape_' + s.id;
       if (b.hitCooldowns && b.hitCooldowns.has(sKey)) continue;
       if (Math.hypot(b.x - s.x, b.y - s.y) < b.radius + s.radius) {
-        const dealt = b.damage * (b.penetration || 1) * (b.pierceHits > 0 ? 0.22 : 0.42);
+        const penFactor = Math.max(1, b.penetration || 1);
+        const dealt = b.damage * Math.sqrt(penFactor) * (b.pierceHits > 0 ? 0.32 : 0.55);
         s.hp -= dealt;
         s.vx += b.vx * (0.068 / Math.pow(s.mass, 0.65));
         s.vy += b.vy * (0.068 / Math.pow(s.mass, 0.65));
         b.pierceHits++;
-        b.damage *= 0.74;
-        b.vx *= 0.94;
-        b.vy *= 0.94;
-        b.life = Math.max(0, b.life - 4);
+        b.damage *= Math.min(0.94, 0.72 + (penFactor - 1) * 0.14);
+        b.vx *= Math.min(0.985, 0.94 + (penFactor - 1) * 0.025);
+        b.vy *= Math.min(0.985, 0.94 + (penFactor - 1) * 0.025);
+        b.life = Math.max(0, b.life - Math.max(1, Math.round(4 / Math.sqrt(penFactor))));
         if (b.hitCooldowns) b.hitCooldowns.set(sKey, 6);
 
         if (s.hp <= 0) {
@@ -795,18 +910,16 @@ setInterval(() => {
     maxHp: Math.round(s.maxHp * 10) / 10
   }));
 
-  const publicBullets = bullets.map(bl => {
-    const powerScale = Math.max(0.45, Math.min(1.15, bl.damage / 15));
-    return {
-      id: bl.id,
-      x: Math.round(bl.x * 10) / 10,
-      y: Math.round(bl.y * 10) / 10,
-      radius: Math.round(bl.radius * powerScale * 10) / 10,
-      color: bl.color,
-      life: bl.life,
-      maxLife: bl.maxLife
-    };
-  });
+  const publicBullets = bullets.map(bl => ({
+    id: bl.id,
+    x: Math.round(bl.x * 10) / 10,
+    y: Math.round(bl.y * 10) / 10,
+    radius: Math.round(bl.radius * 10) / 10,
+    color: bl.color,
+    life: bl.life,
+    maxLife: bl.maxLife,
+    alphaRatio: bl.initialDamage ? Math.max(0.25, Math.min(1, bl.damage / bl.initialDamage)) : 1
+  }));
 
   for (const p of players.values()) {
     if (p.ws.readyState !== 1) continue;
