@@ -8,6 +8,7 @@ const INDEX_PATH = path.join(__dirname, 'index.html');
 const WORLD_SIZE = 2400;
 const TICK_RATE = 20;
 const STEP_SCALE = 60 / TICK_RATE;
+const SPEED_MULT = 3;
 
 const SHAPE_TYPES = [
   { sides: 4, radius: 22,  color: '#ffe869', hp: 30,   scoreMin: 20,    scoreMax: 55,    mass: 4.0,   weight: 0.4225 },
@@ -166,10 +167,10 @@ function createShape() {
     id: 's_' + (nextShapeId++),
     x: Math.random() * Math.max(120, WORLD_SIZE - t.radius * 2) + t.radius,
     y: Math.random() * Math.max(120, WORLD_SIZE - t.radius * 2) + t.radius,
-    vx: (Math.random() - 0.5) * 0.14,
-    vy: (Math.random() - 0.5) * 0.14,
+    vx: (Math.random() - 0.5) * 0.14 * SPEED_MULT,
+    vy: (Math.random() - 0.5) * 0.14 * SPEED_MULT,
     angle: Math.random() * Math.PI * 2,
-    rotSpeed: (Math.random() - 0.5) * 0.0045,
+    rotSpeed: (Math.random() - 0.5) * 0.0045 * SPEED_MULT,
     radius: t.radius,
     sides: t.sides,
     color: t.color,
@@ -497,7 +498,7 @@ function spawnPlayerClassBullet(p, angle, speedMult, radius, life, damageMult, p
   const by = p.y + sinA * (muzzleDist * gs) + perpY * (sideOffset * gs);
 
   const rangeLife = Math.round(life * 2.25 * STEP_SCALE);
-  const bSpeed = 2.9 * (1 + (p.stats.bulletSpeed || 0) * 0.033) * speedMult * 1.28;
+  const bSpeed = 2.9 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.033) * speedMult * 1.28;
   const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * damageMult;
   const bPen = (1 + (p.stats.bulletPenetration || 0) * 0.08) * penMult;
 
@@ -602,7 +603,7 @@ function firePlayerRocketRearBarrel(p, idx, baseAngle = p.angle) {
   const tipY = p.y + sinB * (rb.len * gs);
 
   const rangeLife = Math.round(30 * 1.95 * STEP_SCALE);
-  const bSpeed = 2.9 * (1 + (p.stats.bulletSpeed || 0) * 0.033) * 1.18 * 1.25;
+  const bSpeed = 2.9 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.033) * 1.18 * 1.25;
   const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * 0.56;
   const bPen = (1 + (p.stats.bulletPenetration || 0) * 0.08) * 0.78;
 
@@ -730,7 +731,7 @@ function firePlayerClass(p) {
   const a = p.angle;
   const cosA = Math.cos(a);
   const sinA = Math.sin(a);
-  const baseReload = Math.max(32, Math.round(58 * (1 - (p.stats.reload || 0) * 0.045)));
+  const baseReload = Math.max(10, Math.round((58 * (1 - (p.stats.reload || 0) * 0.045)) / SPEED_MULT));
   const cls = p.tankClass || 'tank';
   if (!Array.isArray(p.pendingShots)) p.pendingShots = [];
 
@@ -860,7 +861,7 @@ function firePlayerClass(p) {
   }
 
   const mult = Object.prototype.hasOwnProperty.call(CLASS_RELOAD_MULTS, cls) ? CLASS_RELOAD_MULTS[cls] : 1.0;
-  p.reload = Math.max(16, Math.round(baseReload * mult));
+  p.reload = Math.max(6, Math.round(baseReload * mult));
 }
 
 function stepPhysics() {
@@ -874,14 +875,15 @@ function stepPhysics() {
     }
     p.radius = lvl >= 45 ? 30.2 : (lvl >= 30 ? 28.8 : 26);
 
-    const moveSpeed = 1.55 * (1 + (p.stats.movementSpeed || 0) * 0.04);
+    const moveSpeed = 1.55 * SPEED_MULT * (1 + (p.stats.movementSpeed || 0) * 0.04);
     let mx = p.input.moveX || 0;
     let my = p.input.moveY || 0;
     const mag = Math.hypot(mx, my);
     if (mag > 1) { mx /= mag; my /= mag; }
 
-    p.vx += (mx * moveSpeed - p.vx) * 0.065;
-    p.vy += (my * moveSpeed - p.vy) * 0.065;
+    const accelFactor = Math.min(0.45, 0.065 * SPEED_MULT);
+    p.vx += (mx * moveSpeed - p.vx) * accelFactor;
+    p.vy += (my * moveSpeed - p.vy) * accelFactor;
     p.recoilVx *= 0.972;
     p.recoilVy *= 0.972;
     p.x += p.vx + p.recoilVx;
@@ -960,7 +962,7 @@ function stepPhysics() {
     }
 
     const lowHp = bot.hp < bot.maxHp * 0.35;
-    const acc = bot.speed * 0.095 * (lowHp ? 1.25 : 1.05);
+    const acc = bot.speed * SPEED_MULT * 0.095 * (lowHp ? 1.25 : 1.05);
     bot.vx += Math.cos(bot.wanderAngle) * acc;
     bot.vy += Math.sin(bot.wanderAngle) * acc;
     bot.vx *= 0.915;
@@ -1020,9 +1022,9 @@ function stepPhysics() {
     if (bot.recoil > 0) bot.recoil *= Math.pow(0.86, STEP_SCALE);
     if (wantsFire && bot.reload <= 0) {
       const shotAng = bot.angle + (Math.random() - 0.5) * bot.aimJitter;
-      spawnBullet(bot.id, 'bot', bot.x + Math.cos(shotAng) * 42, bot.y + Math.sin(shotAng) * 42, shotAng, 3.25, 9.6, 12.5, 1.0, 68, bot.color, bot.vx, bot.vy);
+      spawnBullet(bot.id, 'bot', bot.x + Math.cos(shotAng) * 42, bot.y + Math.sin(shotAng) * 42, shotAng, 3.25 * SPEED_MULT, 9.6, 12.5, 1.0, Math.max(12, Math.round(68 / SPEED_MULT)), bot.color, bot.vx, bot.vy);
       bot.recoil = 8;
-      bot.reload = 52;
+      bot.reload = Math.max(8, Math.round(52 / SPEED_MULT));
     }
 
     if (bot.hp < bot.maxHp) {
