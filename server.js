@@ -217,7 +217,6 @@ function stepBarrelSpring(val, vel, maxVal = 13) {
 }
 
 function updatePlayerBarrelSprings(p) {
-  // Main barrel spring (matches sandbox: max 13, -0.012, *0.91, *0.965)
   p.recoilOffset += p.recoilVel;
   if (p.recoilOffset > 13) {
     p.recoilOffset = 13;
@@ -364,6 +363,12 @@ function spawnBullet(ownerId, ownerType, x, y, angle, speed, radius, damage, pen
   });
 }
 
+// Отдача корпуса применяется только к конкретному стволу/залпу при реальном выстреле этого ствола
+function applyGunBodyKick(p, angle, strength) {
+  p.recoilVx -= Math.cos(angle) * strength;
+  p.recoilVy -= Math.sin(angle) * strength;
+}
+
 function spawnPlayerClassBullet(p, angle, speedMult, radius, life, damageMult, penMult, muzzleDist, sideOffset = 0, vxInheritMult = 0.12) {
   const cosA = Math.cos(angle);
   const sinA = Math.sin(angle);
@@ -400,32 +405,25 @@ function spawnPlayerClassBullet(p, angle, speedMult, radius, life, damageMult, p
 }
 
 function firePlayerTwinFlankBarrel(p, barrelCode, baseAngle = p.angle) {
-  const cosA = Math.cos(baseAngle);
-  const sinA = Math.sin(baseAngle);
   if (barrelCode === 'frontTop') {
     spawnPlayerClassBullet(p, baseAngle, 0.98, 7.6, 35, 0.68, 0.84, 42, -6.25);
     p.twinRecoilTopVel = Math.max(p.twinRecoilTopVel, 1.45);
     p.twinRecoilTop = Math.min(12, Math.max(p.twinRecoilTop, 3.8));
-    p.recoilVx -= cosA * 0.38;
-    p.recoilVy -= sinA * 0.38;
+    applyGunBodyKick(p, baseAngle, 0.38);
   } else if (barrelCode === 'frontBot') {
     spawnPlayerClassBullet(p, baseAngle, 0.98, 7.6, 35, 0.68, 0.84, 42, 6.25);
     p.twinRecoilBotVel = Math.max(p.twinRecoilBotVel, 1.45);
     p.twinRecoilBot = Math.min(12, Math.max(p.twinRecoilBot, 3.8));
-    p.recoilVx -= cosA * 0.38;
-    p.recoilVy -= sinA * 0.38;
+    applyGunBodyKick(p, baseAngle, 0.38);
   } else if (barrelCode === 'backBoth') {
     const backA = baseAngle + Math.PI;
-    const bCos = Math.cos(backA);
-    const bSin = Math.sin(backA);
     spawnPlayerClassBullet(p, backA, 0.96, 7.6, 34, 0.66, 0.82, 42, -6.25);
     spawnPlayerClassBullet(p, backA, 0.96, 7.6, 34, 0.66, 0.82, 42, 6.25);
     p.twinFlankRecoilBackTopVel = Math.max(p.twinFlankRecoilBackTopVel, 1.45);
     p.twinFlankRecoilBackTop = Math.min(12, Math.max(p.twinFlankRecoilBackTop, 3.8));
     p.twinFlankRecoilBackBotVel = Math.max(p.twinFlankRecoilBackBotVel, 1.45);
     p.twinFlankRecoilBackBot = Math.min(12, Math.max(p.twinFlankRecoilBackBot, 3.8));
-    p.recoilVx -= bCos * 0.72;
-    p.recoilVy -= bSin * 0.72;
+    applyGunBodyKick(p, backA, 0.72);
   }
 }
 
@@ -446,14 +444,11 @@ function firePlayerTriadAllBranchesStep(p, shotBaseAngle = p.angle) {
       p.triadRecoilBot[bIdx] = Math.min(12, Math.max(p.triadRecoilBot[bIdx], 3.8));
     }
 
-    p.recoilVx -= Math.cos(dir) * 0.24;
-    p.recoilVy -= Math.sin(dir) * 0.24;
+    applyGunBodyKick(p, dir, 0.24);
   }
 }
 
 function firePlayerJetThrusters(p, baseAngle = p.angle) {
-  const cosA = Math.cos(baseAngle);
-  const sinA = Math.sin(baseAngle);
   const jetSpread = 0.42;
   const backAngle1 = baseAngle + Math.PI - jetSpread;
   const backAngle2 = baseAngle + Math.PI + jetSpread;
@@ -466,8 +461,8 @@ function firePlayerJetThrusters(p, baseAngle = p.angle) {
   p.jetBackRecoilBotVel = Math.max(p.jetBackRecoilBotVel, 1.65);
   p.jetBackRecoilBot = Math.min(13, Math.max(p.jetBackRecoilBot, 4.4));
 
-  p.recoilVx += cosA * 1.45;
-  p.recoilVy += sinA * 1.45;
+  applyGunBodyKick(p, backAngle1, 0.725);
+  applyGunBodyKick(p, backAngle2, 0.725);
 }
 
 function firePlayerRocketRearBarrel(p, idx, baseAngle = p.angle) {
@@ -514,8 +509,7 @@ function firePlayerRocketRearBarrel(p, idx, baseAngle = p.angle) {
   p.rocketRearRecoilVel[idx] = Math.max(p.rocketRearRecoilVel[idx], 1.25);
   p.rocketRearRecoil[idx] = Math.min(6.5, Math.max(p.rocketRearRecoil[idx], 3.2));
 
-  p.recoilVx += Math.cos(baseAngle) * 0.92;
-  p.recoilVy += Math.sin(baseAngle) * 0.92;
+  applyGunBodyKick(p, barrelAngle, 0.92);
 }
 
 function firePlayerWingRearPair(p, pairIdx, shotBaseAngle = p.angle) {
@@ -526,8 +520,7 @@ function firePlayerWingRearPair(p, pairIdx, shotBaseAngle = p.angle) {
     spawnPlayerClassBullet(p, dir, 1.06, 9.2, 39, 0.94, 0.98, 42, 0);
     p.wingRearRecoilVel[idx] = Math.max(p.wingRearRecoilVel[idx], 1.65);
     p.wingRearRecoil[idx] = Math.min(13, Math.max(p.wingRearRecoil[idx], 4.2));
-    p.recoilVx -= Math.cos(dir) * 0.62;
-    p.recoilVy -= Math.sin(dir) * 0.62;
+    applyGunBodyKick(p, dir, 0.62);
   }
 }
 
@@ -549,13 +542,10 @@ function processPlayerDelayedShots(p) {
       } else if (item.kind === 'wingRearB') {
         firePlayerWingRearPair(p, 1, baseA);
       } else if (item.kind === 'repeaterSub') {
-        const rCos = Math.cos(baseA);
-        const rSin = Math.sin(baseA);
         spawnPlayerClassBullet(p, baseA, 1.26, 8.2, 47, 1.05, 0.98, 59, 0);
         p.repeaterSubRecoilVel = Math.max(p.repeaterSubRecoilVel, 1.65);
         p.repeaterSubRecoil = Math.min(14, Math.max(p.repeaterSubRecoil, 4.2));
-        p.recoilVx -= rCos * 1.1;
-        p.recoilVy -= rSin * 1.1;
+        applyGunBodyKick(p, baseA, 1.1);
       }
       p.pendingShots.splice(i, 1);
     }
@@ -617,8 +607,6 @@ function canSelectClassForPlayer(pl, classId) {
 
 function firePlayerClass(p) {
   const a = p.angle;
-  const cosA = Math.cos(a);
-  const sinA = Math.sin(a);
   const baseReload = Math.max(32, Math.round(58 * (1 - (p.stats.reload || 0) * 0.045)));
   const cls = p.tankClass || 'tank';
   if (!Array.isArray(p.pendingShots)) p.pendingShots = [];
@@ -635,49 +623,41 @@ function firePlayerClass(p) {
       p.twinRecoilBotVel = Math.max(p.twinRecoilBotVel, 1.45);
       p.twinRecoilBot = Math.min(12, Math.max(p.twinRecoilBot, 3.8));
     }
-    p.recoilVx -= cosA * 0.52;
-    p.recoilVy -= sinA * 0.52;
+    applyGunBodyKick(p, a, 0.52);
   } else if (cls === 'sniper') {
     spawnPlayerClassBullet(p, a, 1.26, 8.6, 48, 1.12, 1.02, 54, 0);
-    p.recoilVx -= cosA * 1.25;
-    p.recoilVy -= sinA * 1.25;
+    applyGunBodyKick(p, a, 1.25);
     p.recoilVel = Math.max(p.recoilVel, 1.75);
     p.recoilOffset = Math.min(15, Math.max(p.recoilOffset, 4.5));
   } else if (cls === 'longshot') {
     spawnPlayerClassBullet(p, a, 1.48, 9.4, 64, 1.22, 1.12, 63, 0);
-    p.recoilVx -= cosA * 1.45;
-    p.recoilVy -= sinA * 1.45;
+    applyGunBodyKick(p, a, 1.45);
     p.recoilVel = Math.max(p.recoilVel, 1.9);
     p.recoilOffset = Math.min(16, Math.max(p.recoilOffset, 5.0));
   } else if (cls === 'repeater') {
     spawnPlayerClassBullet(p, a, 1.26, 8.6, 48, 1.10, 1.0, 54, 0);
-    p.recoilVx -= cosA * 1.2;
-    p.recoilVy -= sinA * 1.2;
+    applyGunBodyKick(p, a, 1.2);
     p.recoilVel = Math.max(p.recoilVel, 1.75);
     p.recoilOffset = Math.min(15, Math.max(p.recoilOffset, 4.5));
     p.pendingShots.push({ delay: 8, kind: 'repeaterSub', baseAngle: a });
   } else if (cls === 'deadeye') {
     spawnPlayerClassBullet(p, a, 1.813, 10.6, 72, 1.72, 1.56, 73, 0);
-    p.recoilVx -= cosA * 1.75;
-    p.recoilVy -= sinA * 1.75;
+    applyGunBodyKick(p, a, 1.75);
     p.recoilVel = Math.max(p.recoilVel, 2.15);
     p.recoilOffset = Math.min(17, Math.max(p.recoilOffset, 5.6));
   } else if (cls === 'heavy') {
     spawnPlayerClassBullet(p, a, 0.96, 11.6, 38, 1.24, 1.20, 44, 0);
-    p.recoilVx -= cosA * 1.32;
-    p.recoilVy -= sinA * 1.32;
+    applyGunBodyKick(p, a, 1.32);
     p.recoilVel = Math.max(p.recoilVel, 1.72);
     p.recoilOffset = Math.min(14.5, Math.max(p.recoilOffset, 4.4));
   } else if (cls === 'big') {
     spawnPlayerClassBullet(p, a, 0.92, 13.6, 40, 1.45, 1.38, 44, 0);
-    p.recoilVx -= cosA * 1.45;
-    p.recoilVy -= sinA * 1.45;
+    applyGunBodyKick(p, a, 1.45);
     p.recoilVel = Math.max(p.recoilVel, 1.85);
     p.recoilOffset = Math.min(15, Math.max(p.recoilOffset, 5.2));
   } else if (cls === 'mega') {
     spawnPlayerClassBullet(p, a, 0.84, 17.5, 44, 2.35, 2.15, 51, 0);
-    p.recoilVx -= cosA * 2.55;
-    p.recoilVy -= sinA * 2.55;
+    applyGunBodyKick(p, a, 2.55);
     p.recoilVel = Math.max(p.recoilVel, 2.35);
     p.recoilOffset = Math.min(16, Math.max(p.recoilOffset, 6.8));
   } else if (cls === 'flank_guard') {
@@ -685,17 +665,13 @@ function firePlayerClass(p) {
     p.flankSideToggle = 1 - p.flankSideToggle;
     if (isFrontShot) {
       spawnPlayerClassBullet(p, a, 1.02, 9.6, 36, 0.95, 0.96, 43, 0);
-      p.recoilVx -= cosA * 0.95;
-      p.recoilVy -= sinA * 0.95;
+      applyGunBodyKick(p, a, 0.95);
       p.recoilVel = Math.max(p.recoilVel, 1.65);
       p.recoilOffset = Math.min(14, Math.max(p.recoilOffset, 4.5));
     } else {
       const backAngle = a + Math.PI;
-      const backCos = Math.cos(backAngle);
-      const backSin = Math.sin(backAngle);
       spawnPlayerClassBullet(p, backAngle, 0.98, 9.2, 35, 0.90, 0.92, 41, 0);
-      p.recoilVx -= backCos * 0.95;
-      p.recoilVy -= backSin * 0.95;
+      applyGunBodyKick(p, backAngle, 0.95);
       p.flankRecoilBackVel = Math.max(p.flankRecoilBackVel, 1.65);
       p.flankRecoilBack = Math.min(14, Math.max(p.flankRecoilBack, 4.5));
     }
@@ -710,6 +686,7 @@ function firePlayerClass(p) {
     for (let k = 0; k < 4; k++) {
       const dir = a + (k * Math.PI) / 2;
       spawnPlayerClassBullet(p, dir, 0.98, 8.8, 36, 0.78, 0.90, 42, 0);
+      applyGunBodyKick(p, dir, 0.24);
     }
     p.recoilVel = Math.max(p.recoilVel, 1.45);
     p.recoilOffset = Math.min(13, Math.max(p.recoilOffset, 3.8));
@@ -720,6 +697,7 @@ function firePlayerClass(p) {
     for (let k = 0; k < 4; k++) {
       const dir = a + baseOffset + (k * Math.PI) / 2;
       spawnPlayerClassBullet(p, dir, 1.04, 9.2, 39, 0.88, 0.98, 42, 0);
+      applyGunBodyKick(p, dir, 0.28);
     }
     if (isStraight) {
       p.starStraightRecoilVel = Math.max(p.starStraightRecoilVel, 1.55);
@@ -730,15 +708,13 @@ function firePlayerClass(p) {
     }
   } else if (cls === 'jet') {
     spawnPlayerClassBullet(p, a, 1.04, 9.6, 36, 0.96, 0.96, 43, 0);
-    p.recoilVx -= cosA * 0.55;
-    p.recoilVy -= sinA * 0.55;
+    applyGunBodyKick(p, a, 0.55);
     p.recoilVel = Math.max(p.recoilVel, 1.65);
     p.recoilOffset = Math.min(14, Math.max(p.recoilOffset, 4.5));
     p.pendingShots.push({ delay: 6, kind: 'jetThrusters', baseAngle: a });
   } else if (cls === 'rocket') {
     spawnPlayerClassBullet(p, a, 1.12, 9.8, 38, 1.02, 1.02, 43, 0);
-    p.recoilVx -= cosA * 0.35;
-    p.recoilVy -= sinA * 0.35;
+    applyGunBodyKick(p, a, 0.35);
     p.recoilVel = Math.max(p.recoilVel, 1.65);
     p.recoilOffset = Math.min(14, Math.max(p.recoilOffset, 4.4));
     const seqOrder = p.rocketRearToggle === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
@@ -749,16 +725,14 @@ function firePlayerClass(p) {
     p.pendingShots.push({ delay: 12, kind: 'rocketRear', idx: seqOrder[3], baseAngle: a });
   } else if (cls === 'wing') {
     spawnPlayerClassBullet(p, a, 1.10, 10.2, 40, 1.12, 1.08, 43, 0);
-    p.recoilVx -= cosA * 0.65;
-    p.recoilVy -= sinA * 0.65;
+    applyGunBodyKick(p, a, 0.65);
     p.recoilVel = Math.max(p.recoilVel, 1.7);
     p.recoilOffset = Math.min(14.5, Math.max(p.recoilOffset, 4.6));
     firePlayerWingRearPair(p, 0, a);
     p.pendingShots.push({ delay: 7, kind: 'wingRearB', baseAngle: a });
   } else {
     spawnPlayerClassBullet(p, a, 1.0, 10, 36, 1.0, 1.0, 42, 0);
-    p.recoilVx -= cosA * 0.95;
-    p.recoilVy -= sinA * 0.95;
+    applyGunBodyKick(p, a, 0.95);
     p.recoilVel = Math.max(p.recoilVel, 1.45);
     p.recoilOffset = Math.min(13, Math.max(p.recoilOffset, 3.5));
   }
@@ -1114,7 +1088,7 @@ function stepPhysics() {
           other.hp = 0;
           other.alive = false;
           p.score += Math.max(200, Math.round(other.score * 0.4));
-          try { other.ws.send(JSON.stringify({ type: 'dead', score: other.score })); } catch {}
+          try { other.ws.send(JSON.stringify({ type: 'dead', score: p.score })); } catch {}
         }
         if (p.hp <= 0) {
           p.hp = 0;
