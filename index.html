@@ -5176,9 +5176,7 @@ function draw() {
             ctx.restore();
         }
 
-        if (!player.alive || player.hp <= 0) return;
-
-        if (player.deathAlpha > 0) {
+        if (player.alive && player.hp > 0 && player.deathAlpha > 0) {
             const alphaVal = Math.max(0, player.deathAlpha);
             if (alphaVal < 0.999) {
                 const ghostSize = deathGhostCanvas.width;
