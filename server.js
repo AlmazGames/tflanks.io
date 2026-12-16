@@ -360,9 +360,8 @@ function initPlayerBarrelState(p) {
 
 function getGunScaleForPlayer(p) {
   const lvl = getLevelFromScore(p.score);
-  if (lvl >= 45) return 1.135;
-  if (lvl >= 30) return 1.09;
-  return 1.0;
+  const effectiveLvl = Math.min(45, Math.max(1, lvl));
+  return 1 + (effectiveLvl - 1) * 0.01;
 }
 
 function stepBarrelSpring(val, vel, maxVal = 5.5) {
@@ -560,7 +559,9 @@ function spawnPlayerClassBullet(p, angle, speedMult, radius, life, damageMult, p
 
   const rangeLife = Math.max(4, Math.round(life * 1.12 * STEP_SCALE));
   const bSpeed = 3.45 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.036) * speedMult * 1.02;
-  const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * damageMult;
+  const shooterLvl = getLevelFromScore(p.score);
+  const levelDmgMult = 1 + Math.min(44, Math.max(0, shooterLvl - 1)) * 0.004;
+  const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * damageMult * levelDmgMult;
   const bPen = (1 + (p.stats.bulletPenetration || 0) * 0.08) * penMult;
 
   bullets.push({
@@ -665,7 +666,9 @@ function firePlayerRocketRearBarrel(p, idx, baseAngle = p.angle, ownerType = 'pl
 
   const rangeLife = Math.max(4, Math.round(30 * 0.95 * STEP_SCALE));
   const bSpeed = 3.45 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.036) * 1.18 * 1.02;
-  const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * 0.56;
+  const shooterLvl = getLevelFromScore(p.score);
+  const levelDmgMult = 1 + Math.min(44, Math.max(0, shooterLvl - 1)) * 0.004;
+  const bDamage = 15 * (1 + (p.stats.bulletDamage || 0) * 0.05) * 0.56 * levelDmgMult;
   const bPen = (1 + (p.stats.bulletPenetration || 0) * 0.08) * 0.78;
 
   bullets.push({
@@ -1024,7 +1027,9 @@ function updateBotProgression(bot) {
     bot.hp = Math.min(newMaxHp, bot.hp + (newMaxHp - bot.maxHp));
   }
   bot.maxHp = newMaxHp;
-  bot.radius = lvl >= 45 ? 30.2 : (lvl >= 30 ? 28.8 : 26);
+  const effectiveLvl = Math.min(45, Math.max(1, lvl));
+  const sizeScale = 1 + (effectiveLvl - 1) * 0.01;
+  bot.radius = Math.round(26 * sizeScale * 100) / 100;
 }
 
 // Расчёт упреждения при выстреле по движущейся цели
@@ -1242,9 +1247,12 @@ function stepPhysics() {
       p.upgradePoints += (lvl - p.lastEarnedLevel);
       p.lastEarnedLevel = lvl;
     }
-    p.radius = lvl >= 45 ? 30.2 : (lvl >= 30 ? 28.8 : 26);
+    const effectiveLvl = Math.min(45, Math.max(1, lvl));
+    const sizeScale = 1 + (effectiveLvl - 1) * 0.01;
+    p.radius = Math.round(26 * sizeScale * 100) / 100;
 
-    const moveSpeed = 1.85 * SPEED_MULT * (1 + (p.stats.movementSpeed || 0) * 0.045);
+    const levelSpeedMult = Math.max(0.92, 1.10 - Math.min(44, Math.max(0, lvl - 1)) * 0.0038);
+    const moveSpeed = 1.85 * SPEED_MULT * (1 + (p.stats.movementSpeed || 0) * 0.045) * levelSpeedMult;
     let mx = p.input.moveX || 0;
     let my = p.input.moveY || 0;
     const mag = Math.hypot(mx, my);
@@ -1387,9 +1395,11 @@ function stepPhysics() {
       bot.wanderAngle = Math.atan2(steerY, steerX);
     }
 
+    const botLvl = getLevelFromScore(bot.score);
+    const levelSpeedMult = Math.max(0.92, 1.10 - Math.min(44, Math.max(0, botLvl - 1)) * 0.0038);
     const moveSpeedMult = 1 + (bot.stats.movementSpeed || 0) * 0.04;
     const brakeFactor = 1 - Math.min(0.65, dangerBrake);
-    const acc = bot.speed * moveSpeedMult * SPEED_MULT * 0.095 * (lowHp ? 1.18 : 1.0) * brakeFactor;
+    const acc = bot.speed * moveSpeedMult * levelSpeedMult * SPEED_MULT * 0.095 * (lowHp ? 1.18 : 1.0) * brakeFactor;
     bot.vx += steerX * acc;
     bot.vy += steerY * acc;
     bot.vx *= 0.915;
