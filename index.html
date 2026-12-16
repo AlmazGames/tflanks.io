@@ -705,7 +705,7 @@ nickInput.addEventListener('touchstart', (e) => {
     e.stopPropagation();
 }, { passive: true });
 
-// --- ПОДКЛЮЧЕНИЕ К ОНЛАЙН-СЕРВЕРУ FFA (WebSocket) ---
+// --- ПОДКЛЮЧЕНИЕ К ОНЛАЙН-СЕРВЕРУ FFA (WebSocket) + ИНТЕРПОЛЯЦИЯ ДО 60 FPS ---
 const connectingOverlayEl = document.getElementById('connectingOverlay');
 const ONLINE_SERVER_URL = window.TFLANKS_WS_URL || (
     location.hostname === 'localhost' || location.hostname === '127.0.0.1'
@@ -722,6 +722,118 @@ let onlineBots = [];
 let onlineShapes = [];
 let onlineBullets = [];
 let lastInputSendTime = 0;
+let lastFrameTimeMs = performance.now();
+
+const interpMaps = {
+    players: new Map(),
+    bots: new Map(),
+    shapes: new Map(),
+    bullets: new Map()
+};
+
+function clearInterpolationBuffers() {
+    interpMaps.players.clear();
+    interpMaps.bots.clear();
+    interpMaps.shapes.clear();
+    interpMaps.bullets.clear();
+}
+
+function lerpAngleShortest(currentAngle, targetAngle, alpha) {
+    if (typeof targetAngle !== 'number' || Number.isNaN(targetAngle)) return currentAngle;
+    let diff = targetAngle - currentAngle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) < 0.0005) return targetAngle;
+    return currentAngle + diff * alpha;
+}
+
+function lerpScalar(currentVal, targetVal, alpha, snapThreshold = 0.01) {
+    if (typeof targetVal !== 'number' || Number.isNaN(targetVal)) return currentVal;
+    const next = currentVal + (targetVal - currentVal) * alpha;
+    return Math.abs(targetVal - next) < snapThreshold ? targetVal : next;
+}
+
+function getFrameAlpha(dtSec, rate = 18) {
+    const clampedDt = Math.max(0.001, Math.min(0.05, dtSec));
+    return 1 - Math.exp(-rate * clampedDt);
+}
+
+function upsertInterpolatedEntities(map, incomingList, options = {}) {
+    const snapDist = options.snapDist ?? 240;
+    const seenIds = new Set();
+
+    for (const raw of incomingList) {
+        if (!raw || !raw.id) continue;
+        seenIds.add(raw.id);
+
+        let entry = map.get(raw.id);
+        if (!entry) {
+            entry = {
+                ...raw,
+                renderX: raw.x,
+                renderY: raw.y,
+                renderAngle: typeof raw.angle === 'number' ? raw.angle : 0,
+                renderRadius: typeof raw.radius === 'number' ? raw.radius : 20,
+                renderHp: typeof raw.hp === 'number' ? raw.hp : 100,
+                renderAlphaRatio: typeof raw.alphaRatio === 'number' ? raw.alphaRatio : 1,
+                targetX: raw.x,
+                targetY: raw.y,
+                targetAngle: typeof raw.angle === 'number' ? raw.angle : 0,
+                targetRadius: typeof raw.radius === 'number' ? raw.radius : 20,
+                targetHp: typeof raw.hp === 'number' ? raw.hp : 100,
+                targetAlphaRatio: typeof raw.alphaRatio === 'number' ? raw.alphaRatio : 1
+            };
+            map.set(raw.id, entry);
+        } else {
+            Object.assign(entry, raw);
+            entry.targetX = raw.x;
+            entry.targetY = raw.y;
+            if (typeof raw.angle === 'number') entry.targetAngle = raw.angle;
+            if (typeof raw.radius === 'number') entry.targetRadius = raw.radius;
+            if (typeof raw.hp === 'number') entry.targetHp = raw.hp;
+            if (typeof raw.alphaRatio === 'number') entry.targetAlphaRatio = raw.alphaRatio;
+
+            if (Math.hypot(entry.targetX - entry.renderX, entry.targetY - entry.renderY) > snapDist) {
+                entry.renderX = entry.targetX;
+                entry.renderY = entry.targetY;
+            }
+        }
+    }
+
+    for (const key of map.keys()) {
+        if (!seenIds.has(key)) {
+            map.delete(key);
+        }
+    }
+}
+
+function stepInterpolatedEntities(map, dtSec, posRate = 18, angleRate = 20, hpRate = 14) {
+    const posAlpha = getFrameAlpha(dtSec, posRate);
+    const angAlpha = getFrameAlpha(dtSec, angleRate);
+    const hpAlpha = getFrameAlpha(dtSec, hpRate);
+    const out = [];
+
+    for (const entry of map.values()) {
+        entry.renderX = lerpScalar(entry.renderX, entry.targetX, posAlpha, 0.03);
+        entry.renderY = lerpScalar(entry.renderY, entry.targetY, posAlpha, 0.03);
+        entry.renderAngle = lerpAngleShortest(entry.renderAngle, entry.targetAngle, angAlpha);
+        entry.renderRadius = lerpScalar(entry.renderRadius, entry.targetRadius, posAlpha, 0.03);
+        entry.renderHp = lerpScalar(entry.renderHp, entry.targetHp, hpAlpha, 0.05);
+        entry.renderAlphaRatio = lerpScalar(entry.renderAlphaRatio, entry.targetAlphaRatio, hpAlpha, 0.005);
+
+        out.push({
+            ...entry,
+            x: entry.renderX,
+            y: entry.renderY,
+            angle: entry.renderAngle,
+            radius: entry.renderRadius,
+            hp: entry.renderHp,
+            alphaRatio: entry.renderAlphaRatio
+        });
+    }
+
+    return out;
+}
 
 function setConnectingOverlay(show) {
     if (!connectingOverlayEl) return;
@@ -733,67 +845,71 @@ function isOnlineFfaActive() {
     return GAME_MODES[currentModeIndex]?.id === 'ffa' && Boolean(ONLINE_SERVER_URL);
 }
 
+let selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
+
 function syncClientFromServerState(data) {
     onlineSelfId = data.selfId;
     if (data.self) {
-        if (Math.hypot(data.self.x - player.x, data.self.y - player.y) > 220) {
+        selfTargetPos.x = data.self.x;
+        selfTargetPos.y = data.self.y;
+        selfTargetPos.hp = data.self.hp;
+        selfTargetPos.maxHp = data.self.maxHp;
+
+        if (Math.hypot(data.self.x - player.x, data.self.y - player.y) > 260) {
             player.x = data.self.x;
             player.y = data.self.y;
-        } else {
-            player.x += (data.self.x - player.x) * 0.45;
-            player.y += (data.self.y - player.y) * 0.45;
         }
         player.hp = data.self.hp;
         player.maxHp = data.self.maxHp;
-        player.displayHp += (data.self.hp - player.displayHp) * 0.35;
+
         if (typeof data.self.radius === 'number') player.radius = data.self.radius;
         if (data.self.barrelState && typeof data.self.barrelState === 'object') {
             const bs = data.self.barrelState;
-            const lerpB = (cur, target, k = 0.45) => {
+            const snapOrBlend = (cur, target, k = 0.55) => {
                 if (typeof target !== 'number' || Number.isNaN(target)) return cur;
                 const next = cur + (target - cur) * k;
                 return Math.abs(target - next) < 0.01 ? target : next;
             };
-            player.recoilOffset = lerpB(player.recoilOffset, bs.recoilOffset, 0.45);
-            player.recoilVel = lerpB(player.recoilVel, bs.recoilVel, 0.45);
-            twinRecoilTop = lerpB(twinRecoilTop, bs.twinRecoilTop, 0.45);
-            twinRecoilTopVel = lerpB(twinRecoilTopVel, bs.twinRecoilTopVel, 0.45);
-            twinRecoilBot = lerpB(twinRecoilBot, bs.twinRecoilBot, 0.45);
-            twinRecoilBotVel = lerpB(twinRecoilBotVel, bs.twinRecoilBotVel, 0.45);
-            flankRecoilBack = lerpB(flankRecoilBack, bs.flankRecoilBack, 0.45);
-            flankRecoilBackVel = lerpB(flankRecoilBackVel, bs.flankRecoilBackVel, 0.45);
-            twinFlankRecoilBackTop = lerpB(twinFlankRecoilBackTop, bs.twinFlankRecoilBackTop, 0.45);
-            twinFlankRecoilBackTopVel = lerpB(twinFlankRecoilBackTopVel, bs.twinFlankRecoilBackTopVel, 0.45);
-            twinFlankRecoilBackBot = lerpB(twinFlankRecoilBackBot, bs.twinFlankRecoilBackBot, 0.45);
-            twinFlankRecoilBackBotVel = lerpB(twinFlankRecoilBackBotVel, bs.twinFlankRecoilBackBotVel, 0.45);
-            jetBackRecoilTop = lerpB(jetBackRecoilTop, bs.jetBackRecoilTop, 0.45);
-            jetBackRecoilTopVel = lerpB(jetBackRecoilTopVel, bs.jetBackRecoilTopVel, 0.45);
-            jetBackRecoilBot = lerpB(jetBackRecoilBot, bs.jetBackRecoilBot, 0.45);
-            jetBackRecoilBotVel = lerpB(jetBackRecoilBotVel, bs.jetBackRecoilBotVel, 0.45);
-            repeaterSubRecoil = lerpB(repeaterSubRecoil, bs.repeaterSubRecoil, 0.45);
-            repeaterSubRecoilVel = lerpB(repeaterSubRecoilVel, bs.repeaterSubRecoilVel, 0.45);
-            starStraightRecoil = lerpB(starStraightRecoil, bs.starStraightRecoil, 0.45);
-            starStraightRecoilVel = lerpB(starStraightRecoilVel, bs.starStraightRecoilVel, 0.45);
-            starDiagRecoil = lerpB(starDiagRecoil, bs.starDiagRecoil, 0.45);
-            starDiagRecoilVel = lerpB(starDiagRecoilVel, bs.starDiagRecoilVel, 0.45);
+            player.recoilOffset = snapOrBlend(player.recoilOffset, bs.recoilOffset, 0.55);
+            player.recoilVel = snapOrBlend(player.recoilVel, bs.recoilVel, 0.55);
+            twinRecoilTop = snapOrBlend(twinRecoilTop, bs.twinRecoilTop, 0.55);
+            twinRecoilTopVel = snapOrBlend(twinRecoilTopVel, bs.twinRecoilTopVel, 0.55);
+            twinRecoilBot = snapOrBlend(twinRecoilBot, bs.twinRecoilBot, 0.55);
+            twinRecoilBotVel = snapOrBlend(twinRecoilBotVel, bs.twinRecoilBotVel, 0.55);
+            flankRecoilBack = snapOrBlend(flankRecoilBack, bs.flankRecoilBack, 0.55);
+            flankRecoilBackVel = snapOrBlend(flankRecoilBackVel, bs.flankRecoilBackVel, 0.55);
+            twinFlankRecoilBackTop = snapOrBlend(twinFlankRecoilBackTop, bs.twinFlankRecoilBackTop, 0.55);
+            twinFlankRecoilBackTopVel = snapOrBlend(twinFlankRecoilBackTopVel, bs.twinFlankRecoilBackTopVel, 0.55);
+            twinFlankRecoilBackBot = snapOrBlend(twinFlankRecoilBackBot, bs.twinFlankRecoilBackBot, 0.55);
+            twinFlankRecoilBackBotVel = snapOrBlend(twinFlankRecoilBackBotVel, bs.twinFlankRecoilBackBotVel, 0.55);
+            jetBackRecoilTop = snapOrBlend(jetBackRecoilTop, bs.jetBackRecoilTop, 0.55);
+            jetBackRecoilTopVel = snapOrBlend(jetBackRecoilTopVel, bs.jetBackRecoilTopVel, 0.55);
+            jetBackRecoilBot = snapOrBlend(jetBackRecoilBot, bs.jetBackRecoilBot, 0.55);
+            jetBackRecoilBotVel = snapOrBlend(jetBackRecoilBotVel, bs.jetBackRecoilBotVel, 0.55);
+            repeaterSubRecoil = snapOrBlend(repeaterSubRecoil, bs.repeaterSubRecoil, 0.55);
+            repeaterSubRecoilVel = snapOrBlend(repeaterSubRecoilVel, bs.repeaterSubRecoilVel, 0.55);
+            starStraightRecoil = snapOrBlend(starStraightRecoil, bs.starStraightRecoil, 0.55);
+            starStraightRecoilVel = snapOrBlend(starStraightRecoilVel, bs.starStraightRecoilVel, 0.55);
+            starDiagRecoil = snapOrBlend(starDiagRecoil, bs.starDiagRecoil, 0.55);
+            starDiagRecoilVel = snapOrBlend(starDiagRecoilVel, bs.starDiagRecoilVel, 0.55);
             if (Array.isArray(bs.triadRecoilTop)) {
                 for (let t = 0; t < 3; t++) {
-                    triadRecoilTop[t] = lerpB(triadRecoilTop[t], bs.triadRecoilTop[t], 0.45);
-                    triadRecoilTopVel[t] = lerpB(triadRecoilTopVel[t], bs.triadRecoilTopVel[t], 0.45);
-                    triadRecoilBot[t] = lerpB(triadRecoilBot[t], bs.triadRecoilBot[t], 0.45);
-                    triadRecoilBotVel[t] = lerpB(triadRecoilBotVel[t], bs.triadRecoilBotVel[t], 0.45);
+                    triadRecoilTop[t] = snapOrBlend(triadRecoilTop[t], bs.triadRecoilTop[t], 0.55);
+                    triadRecoilTopVel[t] = snapOrBlend(triadRecoilTopVel[t], bs.triadRecoilTopVel[t], 0.55);
+                    triadRecoilBot[t] = snapOrBlend(triadRecoilBot[t], bs.triadRecoilBot[t], 0.55);
+                    triadRecoilBotVel[t] = snapOrBlend(triadRecoilBotVel[t], bs.triadRecoilBotVel[t], 0.55);
                 }
             }
             if (Array.isArray(bs.rocketRearRecoil)) {
                 for (let r = 0; r < 4; r++) {
-                    rocketRearRecoil[r] = lerpB(rocketRearRecoil[r], bs.rocketRearRecoil[r], 0.45);
-                    rocketRearRecoilVel[r] = lerpB(rocketRearRecoilVel[r], bs.rocketRearRecoilVel[r], 0.45);
-                    wingRearRecoil[r] = lerpB(wingRearRecoil[r], bs.wingRearRecoil[r], 0.45);
-                    wingRearRecoilVel[r] = lerpB(wingRearRecoilVel[r], bs.wingRearRecoilVel[r], 0.45);
+                    rocketRearRecoil[r] = snapOrBlend(rocketRearRecoil[r], bs.rocketRearRecoil[r], 0.55);
+                    rocketRearRecoilVel[r] = snapOrBlend(rocketRearRecoilVel[r], bs.rocketRearRecoilVel[r], 0.55);
+                    wingRearRecoil[r] = snapOrBlend(wingRearRecoil[r], bs.wingRearRecoil[r], 0.55);
+                    wingRearRecoilVel[r] = snapOrBlend(wingRearRecoilVel[r], bs.wingRearRecoilVel[r], 0.55);
                 }
             }
         } else if (typeof data.self.recoil === 'number') {
-            player.recoilOffset += (Math.min(13, data.self.recoil) - player.recoilOffset) * 0.45;
+            player.recoilOffset += (Math.min(13, data.self.recoil) - player.recoilOffset) * 0.55;
         }
         score = data.self.score;
         checkLevelUpPoints();
@@ -812,10 +928,41 @@ function syncClientFromServerState(data) {
             }
         }
     }
-    onlinePlayers = Array.isArray(data.players) ? data.players : [];
-    onlineBots = Array.isArray(data.bots) ? data.bots : [];
-    onlineShapes = Array.isArray(data.shapes) ? data.shapes : [];
-    onlineBullets = Array.isArray(data.bullets) ? data.bullets : [];
+
+    const rawPlayers = Array.isArray(data.players) ? data.players : [];
+    const rawBots = Array.isArray(data.bots) ? data.bots : [];
+    const rawShapes = Array.isArray(data.shapes) ? data.shapes : [];
+    const rawBullets = Array.isArray(data.bullets) ? data.bullets : [];
+
+    upsertInterpolatedEntities(interpMaps.players, rawPlayers, { snapDist: 260 });
+    upsertInterpolatedEntities(interpMaps.bots, rawBots, { snapDist: 260 });
+    upsertInterpolatedEntities(interpMaps.shapes, rawShapes, { snapDist: 280 });
+    upsertInterpolatedEntities(interpMaps.bullets, rawBullets, { snapDist: 160 });
+
+    if (onlinePlayers.length === 0) onlinePlayers = rawPlayers;
+    if (onlineBots.length === 0) onlineBots = rawBots;
+    if (onlineShapes.length === 0) onlineShapes = rawShapes;
+    if (onlineBullets.length === 0) onlineBullets = rawBullets;
+}
+
+function stepOnlineInterpolation(dtSec) {
+    if (!isOnlineFfaActive() || !onlineConnected) return;
+
+    if (typeof selfTargetPos.x === 'number' && typeof selfTargetPos.y === 'number') {
+        const selfAlpha = getFrameAlpha(dtSec, 22);
+        player.x = lerpScalar(player.x, selfTargetPos.x, selfAlpha, 0.03);
+        player.y = lerpScalar(player.y, selfTargetPos.y, selfAlpha, 0.03);
+    }
+
+    if (typeof selfTargetPos.hp === 'number') {
+        const hpAlpha = getFrameAlpha(dtSec, 15);
+        player.displayHp = lerpScalar(player.displayHp, selfTargetPos.hp, hpAlpha, 0.05);
+    }
+
+    onlinePlayers = stepInterpolatedEntities(interpMaps.players, dtSec, 18, 22, 14);
+    onlineBots = stepInterpolatedEntities(interpMaps.bots, dtSec, 18, 20, 14);
+    onlineShapes = stepInterpolatedEntities(interpMaps.shapes, dtSec, 16, 18, 14);
+    onlineBullets = stepInterpolatedEntities(interpMaps.bullets, dtSec, 26, 26, 20);
 }
 
 function connectOnlineFfa(nick) {
@@ -824,6 +971,8 @@ function connectOnlineFfa(nick) {
         try { onlineSocket.close(); } catch {}
         onlineSocket = null;
     }
+    clearInterpolationBuffers();
+    selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
     onlineConnected = false;
     onlineWaitingState = true;
     setConnectingOverlay(true);
@@ -852,6 +1001,7 @@ function connectOnlineFfa(nick) {
         } else if (data.type === 'dead') {
             player.hp = 0;
             player.displayHp = 0;
+            selfTargetPos.hp = 0;
             isGameOver = true;
             menuTriggeredOnDeath = false;
         }
@@ -894,6 +1044,8 @@ function startGameFromMenu() {
     autofireEnabled = false;
     autospinEnabled = false;
     toasts.length = 0;
+    clearInterpolationBuffers();
+    selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
     rebuildWorldShapes();
     resetLeaderboardBots();
     resetPlayer();
@@ -1468,7 +1620,6 @@ function updateWorldBotsAndBullets() {
                 const botShare = s.mass / totalMass;
                 const shapeShare = botMass / totalMass;
 
-                // Hard separation so bots never go inside shapes
                 bot.x += nx * overlap * (0.35 + 0.65 * botShare);
                 bot.y += ny * overlap * (0.35 + 0.65 * botShare);
                 s.x -= nx * overlap * (0.15 + 0.85 * shapeShare);
@@ -3678,7 +3829,7 @@ function pulseShapeGlow(shape, strength = 0.55) {
     shape.glowIntensity = Math.min(0.65, Math.max(shape.glowIntensity, strength * 0.25));
 }
 
-const SHAPE_EVO_STEP_TICKS = 9; // ~0.15s at 60fps per shape tier
+const SHAPE_EVO_STEP_TICKS = 9;
 
 function getShapeTypeForScore(targetScore) {
     let chosen = SHAPE_TYPES[0];
@@ -4083,7 +4234,6 @@ function applySoftWorldBoundary() {
 }
 
 function updateAmbientShapes() {
-    // Shape-to-shape push (no overlap, no shape-on-shape ram damage)
     for (let i = 0; i < shapes.length; i++) {
         const a = shapes[i];
         if (a.dying) continue;
@@ -4135,19 +4285,21 @@ function updateAmbientShapes() {
     }
 }
 
-function update() {
+function update(dtSec = 1 / 60) {
     updateLeaderboardBots();
     updateSmoothStatLevels();
     updateClassCardsAnimation();
     if (inMenu || sandboxPickerOpen || onlineWaitingState) {
         if (!isOnlineFfaActive()) updateAmbientShapes();
+        else stepOnlineInterpolation(dtSec);
         return;
     }
 
     if (isGameOver) {
         player.deathAlpha = Math.max(0, player.deathAlpha - 0.022);
         player.displayHp += (0 - player.displayHp) * 0.25;
-        updateAmbientShapes();
+        if (!isOnlineFfaActive()) updateAmbientShapes();
+        else stepOnlineInterpolation(dtSec);
         if (!menuTriggeredOnDeath && player.deathAlpha <= 0.2) {
             menuTriggeredOnDeath = true;
             openMainMenu();
@@ -4174,11 +4326,9 @@ function update() {
         }
         sendOnlineInput(netMoveX, netMoveY, player.angle, netShooting);
         bullets.length = 0;
-        player.displayHp += (player.hp - player.displayHp) * 0.2;
-        // Single source of truth: server steps barrel springs and sends barrelState;
-        // client gently decays only if no packet has arrived yet.
+        stepOnlineInterpolation(dtSec);
         if (!onlinePlayers.some(p => p.id === onlineSelfId && p.barrelState)) {
-            player.recoilOffset *= 0.92;
+            player.recoilOffset *= Math.pow(0.92, dtSec * 60);
         }
         return;
     }
@@ -4664,193 +4814,203 @@ function draw() {
             } else {
                 drawActiveTankBodyAndBarrels(ctx, player.x, player.y, player.angle, selectedTankClass, player.color, player.recoilOffset, flankRecoilBack);
             }
-
-            if (playerNickname) {
-                ctx.save();
-                ctx.globalAlpha = Math.max(0, player.deathAlpha);
-                ctx.font = DIEP_CANVAS_FONT;
-                drawStyledNickText(ctx, playerNickname, player.x, player.y - player.radius - 12, 3.5, false);
-                ctx.restore();
+            if (!isGameOver) {
+                drawHealthBar(ctx, player.x, player.y + player.radius + 14, 52, 9, player.displayHp, player.maxHp, '#86e374');
             }
-
-            ctx.save();
-            ctx.globalAlpha = Math.max(0, player.deathAlpha);
-            drawHealthBar(ctx, player.x, player.y + player.radius + 14, 56, 9, player.displayHp, player.maxHp, player.color);
-            ctx.restore();
         }
     }
 
-    const useOnlineState = isOnlineFfaActive() && onlineConnected;
-
-    if (!useOnlineState && GAME_MODES[currentModeIndex]?.id === 'ffa') {
-        for (const bb of botBullets) {
-            const lifeRatio = Math.max(0, bb.life / bb.maxLife);
-            const fadeFactor = Math.min(1, lifeRatio * 1.6);
-            ctx.save();
-            ctx.globalAlpha = fadeFactor;
-            ctx.beginPath();
-            ctx.arc(bb.x, bb.y, bb.radius, 0, Math.PI * 2);
-            ctx.fillStyle = bb.color;
-            ctx.fill();
-            ctx.lineWidth = 4.5;
-            ctx.strokeStyle = darkenColor(bb.color, 28);
-            ctx.stroke();
-            ctx.restore();
-        }
-
-        for (const bot of worldBots) {
+    if (GAME_MODES[currentModeIndex]?.id === 'ffa') {
+        const renderBots = (isOnlineFfaActive() && onlineConnected) ? onlineBots : worldBots;
+        for (const bot of renderBots) {
             if (bot.respawnTimer > 0) continue;
+            const botClass = bot.tankClass || 'tank';
+            const clsDef = getTankClassDef(botClass);
+            const bRadius = bot.radius || 26;
+            const bRecoil = bot.recoilOffset || 0;
+            const bBackRecoil = bot.backRecoilOffset || 0;
+            const bAngle = bot.angle || 0;
+            const bColor = bot.color || '#fc7677';
 
             ctx.save();
             ctx.translate(bot.x, bot.y);
-            ctx.rotate(bot.angle);
-            const bCol = '#999999';
-            const bStr = darkenColor(bCol, 30);
+            const barrelColor = '#999999';
+            const barrelStroke = darkenColor(barrelColor, 30);
+            const bKick = Math.max(0, bRecoil) * 0.72;
 
-            function drawBotGun(gx, gy, gw, gh) {
+            function drawBotGun(gx, gy, gw, gh, r = 3) {
+                const sx = gx <= 2 ? gx - bKick * 0.25 : gx;
                 ctx.beginPath();
-                ctx.roundRect(gx, gy, gw, gh, 3);
-                ctx.fillStyle = bCol;
+                ctx.roundRect(sx, gy, gw, gh, r);
+                ctx.fillStyle = barrelColor;
                 ctx.fill();
                 ctx.lineWidth = 5;
-                ctx.strokeStyle = bStr;
+                ctx.strokeStyle = barrelStroke;
                 ctx.stroke();
             }
 
-            if (bot.tankClass === 'twin') {
-                drawBotGun(0 - bot.recoilOffset, -18.5, 44, 18.5);
-                drawBotGun(0 - bot.recoilOffset, 0, 44, 18.5);
-            } else if (bot.tankClass === 'sniper') {
-                drawBotGun(0 - bot.recoilOffset, -9.5, 55, 19);
-            } else if (bot.tankClass === 'heavy') {
-                drawBotGun(0 - bot.recoilOffset, -13.25, 45, 26.5);
-            } else if (bot.tankClass === 'flank_guard') {
-                drawBotGun(0 - bot.recoilOffset, -10.5, 43, 21);
-                drawBotGun(-39 + bot.backRecoilOffset, -9.5, 39, 19);
+            ctx.save();
+            ctx.rotate(bAngle);
+            if (botClass === 'twin') {
+                drawBotGun(0 - bRecoil, -18.5, 44, 18.5, 2.5);
+                drawBotGun(0 - bRecoil, 0, 44, 18.5, 2.5);
+            } else if (botClass === 'sniper') {
+                drawBotGun(0 - bRecoil, -9.5, 55, 19, 3);
+            } else if (botClass === 'heavy') {
+                drawBotGun(0 - bRecoil, -13.25, 45, 26.5, 3.2);
+            } else if (botClass === 'flank_guard') {
+                drawBotGun(0 - bRecoil, -10.5, 43, 21, 3);
+                drawBotGun(-39 + bBackRecoil, -9.5, 39, 19, 3);
             } else {
-                drawBotGun(0 - bot.recoilOffset, -11, 44, 22);
+                drawBotGun(0 - bRecoil, -11, 44, 22, 3);
             }
             ctx.restore();
 
             ctx.beginPath();
-            ctx.arc(bot.x, bot.y, bot.radius, 0, Math.PI * 2);
-            ctx.fillStyle = bot.color;
+            ctx.arc(0, 0, bRadius, 0, Math.PI * 2);
+            ctx.fillStyle = bColor;
             ctx.fill();
             ctx.lineWidth = 5.5;
-            ctx.strokeStyle = darkenColor(bot.color, 28);
+            ctx.strokeStyle = darkenColor(bColor, 28);
             ctx.stroke();
 
             ctx.font = DIEP_CANVAS_FONT;
             ctx.textAlign = 'center';
-            ctx.lineWidth = 3.5;
-            ctx.strokeStyle = 'rgba(40, 40, 40, 0.75)';
-            ctx.strokeText(bot.name, bot.x, bot.y - bot.radius - 12);
-            ctx.fillStyle = '#ffffff';
-            ctx.fillText(bot.name, bot.x, bot.y - bot.radius - 12);
+            ctx.textBaseline = 'bottom';
+            drawStyledNickText(ctx, bot.name, 0, -bRadius - 10, 3.5, true);
+            ctx.restore();
 
-            drawHealthBar(ctx, bot.x, bot.y + bot.radius + 14, 56, 9, bot.displayHp, bot.maxHp, bot.color);
+            drawHealthBar(ctx, bot.x, bot.y + bRadius + 14, 52, 9, bot.displayHp ?? bot.hp, bot.maxHp, '#fc7677');
         }
-    }
 
-    if (useOnlineState && !inMenu) {
-        for (const b of onlineBullets) {
-            const ratio = (typeof b.life === 'number' && typeof b.maxLife === 'number' && b.maxLife > 0)
-                ? Math.max(0, b.life / b.maxLife)
-                : 1;
-            const dmgRatio = typeof b.alphaRatio === 'number' ? b.alphaRatio : 1;
-            const darkness = Math.round((1 - dmgRatio) * 38);
-            const isOwnBullet = b.ownerId && onlineSelfId && b.ownerId === onlineSelfId;
-            const baseCol = isOwnBullet ? '#00b2e1' : '#fc7677';
-            const fillCol = darkenColor(baseCol, darkness);
-            const alpha = Math.max(0.15, Math.min(1, ratio * 1.4));
+        const renderNetBullets = (isOnlineFfaActive() && onlineConnected) ? onlineBullets : botBullets;
+        for (const bb of renderNetBullets) {
+            const lifeRatio = Math.max(0, (bb.life ?? 20) / Math.max(1, bb.maxLife ?? 35));
+            const fadeFactor = Math.max(0.15, Math.min(1, lifeRatio * 1.4));
+            const bCol = bb.color || '#fc7677';
             ctx.save();
-            ctx.globalAlpha = alpha;
+            ctx.globalAlpha = fadeFactor;
             ctx.beginPath();
-            ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
-            ctx.fillStyle = fillCol;
+            ctx.arc(bb.x, bb.y, bb.radius || 9, 0, Math.PI * 2);
+            ctx.fillStyle = bCol;
             ctx.fill();
             ctx.lineWidth = 4.5;
-            ctx.strokeStyle = darkenColor(fillCol, 28);
+            ctx.strokeStyle = darkenColor(bCol, 28);
             ctx.stroke();
             ctx.restore();
         }
-        for (const bot of onlineBots) {
-            if (bot.hp <= 0) continue;
-            drawActiveTankBodyAndBarrels(ctx, bot.x, bot.y, bot.angle || 0, bot.tankClass || 'tank', bot.color || '#fc7677', 0, 0);
-            if (bot.name) {
+
+        if (isOnlineFfaActive() && onlineConnected) {
+            for (const op of onlinePlayers) {
+                if (!op || op.id === onlineSelfId || op.hp <= 0 || op.alive === false) continue;
+                const opClass = op.tankClass || 'tank';
+                const opRadius = op.radius || 26;
+                const opRecoil = op.recoil || 0;
+                const opAngle = op.angle || 0;
+                const opColor = op.color || '#fc7677';
+
+                ctx.save();
+                ctx.translate(op.x, op.y);
+                const barrelColor = '#999999';
+                const barrelStroke = darkenColor(barrelColor, 30);
+                const opKick = Math.max(0, opRecoil) * 0.72;
+
+                function drawNetGun(gx, gy, gw, gh, r = 3) {
+                    const sx = gx <= 2 ? gx - opKick * 0.25 : gx;
+                    ctx.beginPath();
+                    ctx.roundRect(sx, gy, gw, gh, r);
+                    ctx.fillStyle = barrelColor;
+                    ctx.fill();
+                    ctx.lineWidth = 5;
+                    ctx.strokeStyle = barrelStroke;
+                    ctx.stroke();
+                }
+
+                ctx.save();
+                ctx.rotate(opAngle);
+                if (opClass === 'twin') {
+                    drawNetGun(0 - opRecoil, -18.5, 44, 18.5, 2.5);
+                    drawNetGun(0 - opRecoil, 0, 44, 18.5, 2.5);
+                } else if (opClass === 'sniper') {
+                    drawNetGun(0 - opRecoil, -9.5, 55, 19, 3);
+                } else if (opClass === 'heavy') {
+                    drawNetGun(0 - opRecoil, -13.25, 45, 26.5, 3.2);
+                } else if (opClass === 'flank_guard') {
+                    drawNetGun(0 - opRecoil, -10.5, 43, 21, 3);
+                    drawNetGun(-39 + opRecoil, -9.5, 39, 19, 3);
+                } else {
+                    drawNetGun(0 - opRecoil, -11, 44, 22, 3);
+                }
+                ctx.restore();
+
+                ctx.beginPath();
+                ctx.arc(0, 0, opRadius, 0, Math.PI * 2);
+                ctx.fillStyle = opColor;
+                ctx.fill();
+                ctx.lineWidth = 5.5;
+                ctx.strokeStyle = darkenColor(opColor, 28);
+                ctx.stroke();
+
                 ctx.font = DIEP_CANVAS_FONT;
                 ctx.textAlign = 'center';
-                ctx.lineWidth = 3.5;
-                ctx.strokeStyle = 'rgba(40, 40, 40, 0.75)';
-                ctx.strokeText(bot.name, bot.x, bot.y - (bot.radius || 26) - 12);
-                ctx.fillStyle = '#ffffff';
-                ctx.fillText(bot.name, bot.x, bot.y - (bot.radius || 26) - 12);
+                ctx.textBaseline = 'bottom';
+                drawStyledNickText(ctx, op.name || 'Tank', 0, -opRadius - 10, 3.5, false);
+                ctx.restore();
+
+                drawHealthBar(ctx, op.x, op.y + opRadius + 14, 52, 9, op.hp, op.maxHp || 100, '#fc7677');
             }
-            drawHealthBar(ctx, bot.x, bot.y + (bot.radius || 26) + 14, 56, 9, bot.hp, bot.maxHp, bot.color || '#fc7677');
-        }
-        for (const op of onlinePlayers) {
-            if (op.id === onlineSelfId || op.hp <= 0) continue;
-            const opRecoil = (op.barrelState && typeof op.barrelState.recoilOffset === 'number') ? op.barrelState.recoilOffset : (op.recoil || 0);
-            const opBackRecoil = (op.barrelState && typeof op.barrelState.flankRecoilBack === 'number') ? op.barrelState.flankRecoilBack : 0;
-            drawActiveTankBodyAndBarrels(ctx, op.x, op.y, op.angle || 0, op.tankClass || 'tank', '#fc7677', opRecoil, opBackRecoil);
-            if (op.name) {
-                ctx.font = DIEP_CANVAS_FONT;
-                drawStyledNickText(ctx, op.name, op.x, op.y - (op.radius || 26) - 12, 3.5, false);
-            }
-            drawHealthBar(ctx, op.x, op.y + (op.radius || 26) + 14, 56, 9, op.hp, op.maxHp, '#fc7677');
         }
     }
 
     ctx.restore();
 
     if (!inMenu) {
-        drawLeaderboard(ctx);
-        drawRadar(ctx);
-        drawSandboxTankButton(ctx);
-        drawUpgradeBars(ctx);
-        drawBottomHud(ctx);
-        drawClassChoiceCards(ctx);
-        drawSandboxPickerScreen(ctx);
-        updateAndDrawToasts(ctx);
-
-        [joysticks.move, joysticks.aim].forEach((joy, index) => {
+        [joysticks.move, joysticks.aim].forEach(joy => {
             if (!joy.active) return;
-            const joyColor = index === 0 ? '#00b2e1' : '#fc7677';
-
+            ctx.save();
             ctx.beginPath();
             ctx.arc(joy.baseX, joy.baseY, MAX_JOY_RADIUS, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
             ctx.fill();
-            ctx.lineWidth = 3;
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)';
             ctx.stroke();
 
             ctx.beginPath();
-            ctx.arc(joy.stickX, joy.stickY, 24, 0, Math.PI * 2);
-            ctx.fillStyle = joyColor;
-            ctx.globalAlpha = 0.75;
+            ctx.arc(joy.stickX, joy.stickY, 22, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
             ctx.fill();
-            ctx.lineWidth = 4;
-            ctx.strokeStyle = darkenColor(joyColor, 25);
-            ctx.stroke();
-            ctx.globalAlpha = 1;
+            ctx.restore();
         });
+
+        drawRadar(ctx);
+        drawSandboxTankButton(ctx);
+        drawLeaderboard(ctx);
+        drawClassChoiceCards(ctx);
+        drawUpgradeBars(ctx);
+        drawBottomHud(ctx);
+        drawSandboxPickerScreen(ctx);
+        updateAndDrawToasts(ctx);
     }
+
     ctx.restore();
 }
 
 const deathGhostCanvas = document.createElement('canvas');
-deathGhostCanvas.width = 180;
-deathGhostCanvas.height = 180;
+deathGhostCanvas.width = 240;
+deathGhostCanvas.height = 240;
 const deathGhostCtx = deathGhostCanvas.getContext('2d');
 
-function loop() {
-    update();
+function loop(nowMs = performance.now()) {
+    const rawDtSec = (nowMs - lastFrameTimeMs) / 1000;
+    lastFrameTimeMs = nowMs;
+    const dtSec = Math.max(0.001, Math.min(0.05, rawDtSec || 1 / 60));
+
+    update(dtSec);
     draw();
     requestAnimationFrame(loop);
 }
-
-loop();
+requestAnimationFrame(loop);
 </script>
 </body>
 </html>
