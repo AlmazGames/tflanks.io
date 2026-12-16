@@ -83,12 +83,12 @@ function createShape() {
 const shapes = Array.from({ length: 65 }, createShape);
 
 const BOT_CONFIGS = [
-  { id: 'bot_0', name: '[bot] iajaj', preferredClass: 'twin',        baseSpeed: 1.62, aimJitter: 0.06 },
-  { id: 'bot_1', name: '[bot] Vexor', preferredClass: 'flank_guard', baseSpeed: 1.78, aimJitter: 0.12 },
-  { id: 'bot_2', name: '[bot] Kiro',  preferredClass: 'heavy',       baseSpeed: 1.62, aimJitter: 0.10 },
-  { id: 'bot_3', name: '[bot] Neko',  preferredClass: 'sniper',      baseSpeed: 1.54, aimJitter: 0.05 },
-  { id: 'bot_4', name: '[bot] Zorg',  preferredClass: 'twin',        baseSpeed: 1.72, aimJitter: 0.10 },
-  { id: 'bot_5', name: '[bot] Mita',  preferredClass: 'flank_guard', baseSpeed: 1.60, aimJitter: 0.09 }
+  { id: 'bot_0', name: '[bot] iajaj', preferredClass: 'twin',        baseSpeed: 1.62, aimJitter: 0.06, style: 'strafer' },
+  { id: 'bot_1', name: '[bot] Vexor', preferredClass: 'flank_guard', baseSpeed: 1.78, aimJitter: 0.12, style: 'rammer' },
+  { id: 'bot_2', name: '[bot] Kiro',  preferredClass: 'heavy',       baseSpeed: 1.62, aimJitter: 0.10, style: 'rusher' },
+  { id: 'bot_3', name: '[bot] Neko',  preferredClass: 'sniper',      baseSpeed: 1.54, aimJitter: 0.05, style: 'spinner' },
+  { id: 'bot_4', name: '[bot] Zorg',  preferredClass: 'twin',        baseSpeed: 1.72, aimJitter: 0.10, style: 'rammer' },
+  { id: 'bot_5', name: '[bot] Mita',  preferredClass: 'flank_guard', baseSpeed: 1.60, aimJitter: 0.09, style: 'strafer' }
 ];
 
 function createBot(cfg, idx) {
@@ -97,6 +97,7 @@ function createBot(cfg, idx) {
     id: cfg.id,
     name: cfg.name,
     preferredClass: cfg.preferredClass,
+    style: cfg.style || 'strafer',
     tankClass: 'tank',
     x: WORLD_SIZE * 0.5 + Math.cos(ang) * 420,
     y: WORLD_SIZE * 0.5 + Math.sin(ang) * 420,
@@ -116,7 +117,10 @@ function createBot(cfg, idx) {
     recoil: 0,
     wanderAngle: ang + 0.6,
     decisionTimer: idx * 6,
-    respawnTimer: 0
+    respawnTimer: 0,
+    aggroTargetId: null,
+    aggroTimer: 0,
+    orbitDir: idx % 2 === 0 ? 1 : -1
   };
 }
 
@@ -279,311 +283,319 @@ function stepPhysics() {
     p.vy += (my * moveSpeed - p.vy) * 0.065;
     p.recoilVx *= 0.972;
     p.recoilVy *= 0.972;
-
     p.x += p.vx + p.recoilVx;
     p.y += p.vy + p.recoilVy;
     p.angle = typeof p.input.angle === 'number' ? p.input.angle : p.angle;
     applySoftBoundary(p);
 
     if (p.reload > 0) p.reload--;
-    if (p.recoil > 0) p.recoil *= 0.88;
+    if (p.recoil > 0) p.recoil *= 0.86;
     if (p.input.shooting && p.reload <= 0) {
       firePlayerClass(p);
     }
 
-    p.maxHp = 100 + (p.stats.maxHealth || 0) * 12;
-    const regen = 0.04 * (1 + (p.stats.healthRegen || 0) * 0.15);
-    if (!p.ramming && p.hp < p.maxHp) {
+    if (p.hp < p.maxHp) {
+      const regen = 0.04 * (1 + (p.stats.healthRegen || 0) * 0.15);
       p.hp = Math.min(p.maxHp, p.hp + regen);
     }
-    p.ramming = false;
   }
 
-  // Физика ботов
   for (let i = 0; i < bots.length; i++) {
-    const b = bots[i];
-    if (b.respawnTimer > 0) {
-      b.respawnTimer--;
-      if (b.respawnTimer <= 0) {
+    const bot = bots[i];
+    const lvl = getLevelFromScore(bot.score);
+    bot.maxHp = 100 + Math.min(28, (lvl - 1) * 1.4) * 2.2;
+    bot.tankClass = lvl >= 15 ? bot.preferredClass : 'tank';
+
+    if (bot.respawnTimer > 0) {
+      bot.respawnTimer--;
+      if (bot.respawnTimer <= 0) {
         const ang = Math.random() * Math.PI * 2;
-        b.x = WORLD_SIZE * 0.5 + Math.cos(ang) * 520;
-        b.y = WORLD_SIZE * 0.5 + Math.sin(ang) * 520;
-        b.vx = 0;
-        b.vy = 0;
-        b.recoilVx = 0;
-        b.recoilVy = 0;
-        b.hp = b.maxHp;
-        b.score = Math.floor(b.score * 0.25);
+        bot.x = Math.max(80, Math.min(WORLD_SIZE - 80, WORLD_SIZE * 0.5 + Math.cos(ang) * 450));
+        bot.y = Math.max(80, Math.min(WORLD_SIZE - 80, WORLD_SIZE * 0.5 + Math.sin(ang) * 450));
+        bot.vx = 0; bot.vy = 0; bot.recoilVx = 0; bot.recoilVy = 0;
+        bot.hp = bot.maxHp;
+        bot.score = Math.floor(bot.score * 0.25);
+        bot.aggroTargetId = null;
+        bot.aggroTimer = 0;
       }
       continue;
     }
 
-    b.tankClass = getLevelFromScore(b.score) >= 15 ? b.preferredClass : 'tank';
-    b.decisionTimer--;
-    if (b.decisionTimer <= 0) {
-      b.decisionTimer = 18 + i * 3;
-      let target = null;
-      let bestD = 540;
-      for (const p of players.values()) {
-        if (!p.alive) continue;
-        const d = Math.hypot(p.x - b.x, p.y - b.y);
-        if (d < bestD) { bestD = d; target = p; }
-      }
-      if (!target) {
-        for (const s of shapes) {
-          const d = Math.hypot(s.x - b.x, s.y - b.y);
-          if (d < bestD) { bestD = d; target = s; }
+    if (bot.aggroTimer > 0) {
+      bot.aggroTimer--;
+      if (bot.aggroTimer <= 0) bot.aggroTargetId = null;
+    }
+
+    bot.decisionTimer--;
+    if (bot.decisionTimer <= 0) {
+      bot.decisionTimer = 10 + (i % 7);
+      if (Math.random() < 0.22) bot.orbitDir *= -1;
+
+      let bestShape = null;
+      let bestShapeScore = Infinity;
+      for (const s of shapes) {
+        const d = Math.hypot(s.x - bot.x, s.y - bot.y);
+        if (d < 620) {
+          const w = d / (1 + Math.sqrt(s.mass));
+          if (w < bestShapeScore) {
+            bestShapeScore = w;
+            bestShape = s;
+          }
         }
       }
-      if (target) {
-        b.wanderAngle = Math.atan2(target.y - b.y, target.x - b.x);
-        b.angle = b.wanderAngle + (Math.random() - 0.5) * b.aimJitter;
+      if (bestShape) {
+        const ang = Math.atan2(bestShape.y - bot.y, bestShape.x - bot.x);
+        const dist = Math.hypot(bestShape.x - bot.x, bestShape.y - bot.y);
+        bot.wanderAngle = dist > 110 ? ang : ang + bot.orbitDir * 1.3;
       } else {
-        b.wanderAngle += (Math.random() - 0.5) * 1.2;
-        b.angle = b.wanderAngle;
+        bot.wanderAngle += (Math.random() - 0.5) * 1.4;
       }
-      if (b.x < 120) b.wanderAngle = 0;
-      if (b.x > WORLD_SIZE - 120) b.wanderAngle = Math.PI;
-      if (b.y < 120) b.wanderAngle = Math.PI * 0.5;
-      if (b.y > WORLD_SIZE - 120) b.wanderAngle = -Math.PI * 0.5;
+
+      if (bot.x < 120) bot.wanderAngle = 0;
+      else if (bot.x > WORLD_SIZE - 120) bot.wanderAngle = Math.PI;
+      if (bot.y < 120) bot.wanderAngle = Math.PI * 0.5;
+      else if (bot.y > WORLD_SIZE - 120) bot.wanderAngle = -Math.PI * 0.5;
     }
 
-    b.vx += (Math.cos(b.wanderAngle) * b.speed - b.vx) * 0.065;
-    b.vy += (Math.sin(b.wanderAngle) * b.speed - b.vy) * 0.065;
-    b.recoilVx *= 0.965;
-    b.recoilVy *= 0.965;
-    b.x += b.vx + b.recoilVx;
-    b.y += b.vy + b.recoilVy;
-    applySoftBoundary(b);
+    const lowHp = bot.hp < bot.maxHp * 0.35;
+    const acc = bot.speed * 0.095 * (lowHp ? 1.25 : 1.05);
+    bot.vx += Math.cos(bot.wanderAngle) * acc;
+    bot.vy += Math.sin(bot.wanderAngle) * acc;
+    bot.vx *= 0.915;
+    bot.vy *= 0.915;
+    bot.recoilVx *= 0.965;
+    bot.recoilVy *= 0.965;
+    bot.x += bot.vx + bot.recoilVx;
+    bot.y += bot.vy + bot.recoilVy;
+    applySoftBoundary(bot);
 
-    if (b.reload > 0) b.reload--;
-    if (b.reload <= 0) {
-      spawnBullet(b.id, 'bot', b.x + Math.cos(b.angle) * 42, b.y + Math.sin(b.angle) * 42, b.angle, 3.2, 9.2, 12, 1.0, 68, b.color, b.vx, b.vy);
-      b.recoilVx -= Math.cos(b.angle) * 0.65;
-      b.recoilVy -= Math.sin(b.angle) * 0.65;
-      b.recoil = 8;
-      b.reload = 52;
-    }
-    if (b.recoil > 0) b.recoil *= 0.88;
-    if (b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + 0.035);
-  }
-
-  // Физика фигур и столкновения с игроками и ботами
-  while (shapes.length < 65) shapes.push(createShape());
-  for (let i = shapes.length - 1; i >= 0; i--) {
-    const s = shapes[i];
-    s.x += s.vx;
-    s.y += s.vy;
-    const damping = 0.972 + Math.min(0.015, s.mass * 0.0014);
-    s.vx *= damping;
-    s.vy *= damping;
-    s.angle += s.rotSpeed;
-
-    if (s.x < s.radius) { s.x = s.radius; s.vx *= -1; }
-    if (s.x > WORLD_SIZE - s.radius) { s.x = WORLD_SIZE - s.radius; s.vx *= -1; }
-    if (s.y < s.radius) { s.y = s.radius; s.vy *= -1; }
-    if (s.y > WORLD_SIZE - s.radius) { s.y = WORLD_SIZE - s.radius; s.vy *= -1; }
+    let targetEnemy = null;
+    let bestEnemyDist = 520;
 
     for (const p of players.values()) {
-      if (!p.alive) continue;
-      const dx = p.x - s.x;
-      const dy = p.y - s.y;
-      const dist = Math.hypot(dx, dy);
-      const minDist = p.radius + s.radius;
-      if (dist < minDist && dist > 0) {
-        p.ramming = true;
-        const overlap = minDist - dist;
-        const nx = dx / dist;
-        const ny = dy / dist;
-        const playerMass = 2.4;
-        const totalMass = playerMass + s.mass;
-        const playerResist = s.mass / totalMass;
-        const shapePush = playerMass / totalMass;
-        const spdMag = Math.hypot(p.vx + p.recoilVx, p.vy + p.recoilVy);
-        const ramFactor = 0.75 + Math.min(0.9, spdMag * 0.45);
+      if (!p.alive || p.hp <= 0) continue;
+      const d = Math.hypot(p.x - bot.x, p.y - bot.y);
+      const bonus = (bot.aggroTargetId === p.id && bot.aggroTimer > 0) ? 260 : 0;
+      if (d < bestEnemyDist + bonus) {
+        bestEnemyDist = d;
+        targetEnemy = { x: p.x, y: p.y };
+      }
+    }
 
-        p.recoilVx += nx * overlap * 0.018 * (0.35 + 0.65 * playerResist);
-        p.recoilVy += ny * overlap * 0.018 * (0.35 + 0.65 * playerResist);
-        p.vx *= 0.94;
-        p.vy *= 0.94;
+    for (let k = 0; k < bots.length; k++) {
+      if (k === i) continue;
+      const otherBot = bots[k];
+      if (!otherBot || otherBot.respawnTimer > 0 || otherBot.hp <= 0) continue;
+      const d = Math.hypot(otherBot.x - bot.x, otherBot.y - bot.y);
+      const bonus = (bot.aggroTargetId === otherBot.id && bot.aggroTimer > 0) ? 240 : 0;
+      if (d < bestEnemyDist + bonus) {
+        bestEnemyDist = d;
+        targetEnemy = { x: otherBot.x, y: otherBot.y };
+      }
+    }
 
-        s.vx -= nx * overlap * 0.032 * shapePush / Math.pow(s.mass, 0.45);
-        s.vy -= ny * overlap * 0.032 * shapePush / Math.pow(s.mass, 0.45);
-
-        const bodyMult = 1 + (p.stats.bodyDamage || 0) * 0.06;
-        s.hp -= 0.52 * ramFactor * bodyMult;
-        p.hp -= (0.22 + s.mass * 0.035) * ramFactor;
-
-        if (p.hp <= 0) {
-          p.alive = false;
-          p.hp = 0;
-          if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify({ type: 'dead' }));
-        }
-        if (s.hp <= 0) {
-          p.score += s.score;
-          shapes.splice(i, 1);
-          shapes.push(createShape());
+    let desiredAngle = bot.wanderAngle;
+    let wantsFire = false;
+    if (targetEnemy) {
+      desiredAngle = Math.atan2(targetEnemy.y - bot.y, targetEnemy.x - bot.x);
+      wantsFire = (!lowHp || bot.aggroTimer > 0) && bestEnemyDist < 360;
+    } else {
+      for (const s of shapes) {
+        if (Math.hypot(s.x - bot.x, s.y - bot.y) < 300) {
+          desiredAngle = Math.atan2(s.y - bot.y, s.x - bot.x);
+          wantsFire = true;
           break;
         }
       }
     }
+
+    let diff = desiredAngle - bot.angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    bot.angle += diff * 0.12;
+
+    if (bot.reload > 0) bot.reload--;
+    if (bot.recoil > 0) bot.recoil *= 0.86;
+    if (wantsFire && bot.reload <= 0) {
+      const shotAng = bot.angle + (Math.random() - 0.5) * bot.aimJitter;
+      spawnBullet(bot.id, 'bot', bot.x + Math.cos(shotAng) * 42, bot.y + Math.sin(shotAng) * 42, shotAng, 3.25, 9.6, 12.5, 1.0, 68, bot.color, bot.vx, bot.vy);
+      bot.recoil = 8;
+      bot.reload = 52;
+    }
+
+    if (bot.hp < bot.maxHp) {
+      bot.hp = Math.min(bot.maxHp, bot.hp + 0.035);
+    }
   }
 
-  // Взаимное отталкивание игроков
-  const alivePlayers = Array.from(players.values()).filter(p => p.alive);
-  for (let i = 0; i < alivePlayers.length; i++) {
-    for (let j = i + 1; j < alivePlayers.length; j++) {
-      const a = alivePlayers[i];
-      const b = alivePlayers[j];
+  for (let i = 0; i < bots.length; i++) {
+    const a = bots[i];
+    if (a.respawnTimer > 0 || a.hp <= 0) continue;
+    for (let j = i + 1; j < bots.length; j++) {
+      const b = bots[j];
+      if (b.respawnTimer > 0 || b.hp <= 0) continue;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const dist = Math.hypot(dx, dy);
       const minDist = a.radius + b.radius;
       if (dist < minDist && dist > 0) {
-        const overlap = minDist - dist;
+        const overlap = (minDist - dist) * 0.5;
         const nx = dx / dist;
         const ny = dy / dist;
-        a.recoilVx -= nx * overlap * 0.02;
-        a.recoilVy -= ny * overlap * 0.02;
-        b.recoilVx += nx * overlap * 0.02;
-        b.recoilVy += ny * overlap * 0.02;
+        a.x -= nx * overlap;
+        a.y -= ny * overlap;
+        b.x += nx * overlap;
+        b.y += ny * overlap;
+        a.hp = Math.max(0, a.hp - 0.18);
+        b.hp = Math.max(0, b.hp - 0.18);
+        a.aggroTargetId = b.id;
+        a.aggroTimer = 180;
+        b.aggroTargetId = a.id;
+        b.aggroTimer = 180;
+        if (a.hp <= 0) {
+          b.score += Math.max(80, Math.round(a.score * 0.25));
+          a.respawnTimer = 240;
+        }
+        if (b.hp <= 0) {
+          a.score += Math.max(80, Math.round(b.score * 0.25));
+          b.respawnTimer = 240;
+        }
       }
     }
   }
 
-  // Физика снарядов (торможение, пробитие, столкновение пуль)
+  for (const s of shapes) {
+    s.x += s.vx;
+    s.y += s.vy;
+    s.vx *= 0.985;
+    s.vy *= 0.985;
+    s.angle += s.rotSpeed;
+    if (s.x < s.radius) { s.x = s.radius; s.vx *= -1; }
+    if (s.x > WORLD_SIZE - s.radius) { s.x = WORLD_SIZE - s.radius; s.vx *= -1; }
+    if (s.y < s.radius) { s.y = s.radius; s.vy *= -1; }
+    if (s.y > WORLD_SIZE - s.radius) { s.y = WORLD_SIZE - s.radius; s.vy *= -1; }
+  }
+
   for (let i = bullets.length - 1; i >= 0; i--) {
-    const bl = bullets[i];
-    bl.x += bl.vx;
-    bl.y += bl.vy;
-    bl.vx *= 0.968;
-    bl.vy *= 0.968;
-    bl.life--;
-
-    for (const [k, cd] of bl.hitCooldowns.entries()) {
-      if (cd <= 1) bl.hitCooldowns.delete(k);
-      else bl.hitCooldowns.set(k, cd - 1);
-    }
-
-    if (bl.life <= 0 || bl.damage <= 0.4) {
+    const b = bullets[i];
+    b.x += b.vx;
+    b.y += b.vy;
+    b.vx *= 0.968;
+    b.vy *= 0.968;
+    b.life--;
+    if (b.life <= 0 || b.damage <= 0.4) {
       bullets.splice(i, 1);
       continue;
     }
 
-    // Пули сбивают чужие пули
-    for (let j = i - 1; j >= 0; j--) {
-      const other = bullets[j];
-      if (other.ownerId === bl.ownerId) continue;
-      if (Math.hypot(bl.x - other.x, bl.y - other.y) < bl.radius + other.radius) {
-        const d1 = bl.damage * bl.penetration * 0.55;
-        const d2 = other.damage * other.penetration * 0.55;
-        other.damage -= d1;
-        bl.damage -= d2;
-        bl.vx *= 0.84; bl.vy *= 0.84;
-        other.vx *= 0.84; other.vy *= 0.84;
-      }
-    }
+    let removed = false;
 
-    // Попадания по фигурам
     for (let j = shapes.length - 1; j >= 0; j--) {
       const s = shapes[j];
-      if (bl.hitCooldowns.has(s.id)) continue;
-      if (Math.hypot(bl.x - s.x, bl.y - s.y) < bl.radius + s.radius) {
-        const decay = bl.pierceHits > 0 ? 0.24 : 0.78;
-        s.hp -= bl.damage * bl.penetration * decay;
-        const pushScale = (bl.pierceHits > 0 ? 0.018 : 0.055) / Math.pow(s.mass, 0.72);
-        s.vx += bl.vx * pushScale;
-        s.vy += bl.vy * pushScale;
-
-        bl.pierceHits++;
-        bl.damage *= 0.26;
-        bl.vx *= 0.72;
-        bl.vy *= 0.72;
-        bl.life = Math.max(0, bl.life - 7);
-        bl.hitCooldowns.set(s.id, 18);
+      if (Math.hypot(b.x - s.x, b.y - s.y) < b.radius + s.radius) {
+        const dealt = b.damage * (b.penetration || 1) * (b.pierceHits > 0 ? 0.24 : 0.78);
+        s.hp -= dealt;
+        s.vx += b.vx * (0.045 / Math.pow(s.mass, 0.72));
+        s.vy += b.vy * (0.045 / Math.pow(s.mass, 0.72));
+        b.pierceHits++;
+        b.damage *= 0.26;
+        b.life = Math.max(0, b.life - 7);
 
         if (s.hp <= 0) {
-          if (bl.ownerType === 'player' && players.has(bl.ownerId)) {
-            players.get(bl.ownerId).score += s.score;
-          } else if (bl.ownerType === 'bot') {
-            const botObj = bots.find(x => x.id === bl.ownerId);
-            if (botObj) botObj.score += s.score;
+          if (b.ownerType === 'player') {
+            const owner = players.get(b.ownerId);
+            if (owner) owner.score += s.score;
+          } else if (b.ownerType === 'bot') {
+            const ownerBot = bots.find(w => w.id === b.ownerId);
+            if (ownerBot) ownerBot.score += s.score;
           }
-          shapes.splice(j, 1);
-          shapes.push(createShape());
+          shapes[j] = createShape();
+        }
+        if (b.damage <= 0.4 || b.life <= 0) {
+          bullets.splice(i, 1);
+          removed = true;
         }
         break;
       }
     }
+    if (removed) continue;
 
-    if (bl.damage <= 0.4 || bl.life <= 0) {
-      bullets.splice(i, 1);
-      continue;
-    }
+    for (const bot of bots) {
+      if (bot.respawnTimer > 0 || bot.hp <= 0) continue;
+      if (b.ownerType === 'bot' && b.ownerId === bot.id) continue;
+      if (Math.hypot(b.x - bot.x, b.y - bot.y) < b.radius + bot.radius) {
+        const dealt = b.damage * (b.penetration || 1) * 0.75;
+        bot.hp -= dealt;
+        bot.aggroTargetId = b.ownerId;
+        bot.aggroTimer = 210;
+        bot.recoilVx += b.vx * 0.05;
+        bot.recoilVy += b.vy * 0.05;
+        b.pierceHits++;
+        b.damage *= 0.25;
+        b.life = Math.max(0, b.life - 7);
 
-    // Попадания по ботам
-    for (const botObj of bots) {
-      if (botObj.respawnTimer > 0 || botObj.id === bl.ownerId || bl.hitCooldowns.has(botObj.id)) continue;
-      if (Math.hypot(bl.x - botObj.x, bl.y - botObj.y) < bl.radius + botObj.radius) {
-        const decay = bl.pierceHits > 0 ? 0.22 : 0.76;
-        botObj.hp -= bl.damage * bl.penetration * decay;
-        botObj.recoilVx += bl.vx * 0.055;
-        botObj.recoilVy += bl.vy * 0.055;
-        bl.pierceHits++;
-        bl.damage *= 0.24;
-        bl.vx *= 0.72;
-        bl.vy *= 0.72;
-        bl.hitCooldowns.set(botObj.id, 18);
-
-        if (botObj.hp <= 0) {
-          botObj.respawnTimer = 240;
-          if (bl.ownerType === 'player' && players.has(bl.ownerId)) {
-            players.get(bl.ownerId).score += Math.max(150, Math.round(botObj.score * 0.35));
+        if (bot.hp <= 0) {
+          if (b.ownerType === 'player') {
+            const owner = players.get(b.ownerId);
+            if (owner) owner.score += Math.max(150, Math.round(bot.score * 0.35));
+          } else if (b.ownerType === 'bot') {
+            const ownerBot = bots.find(w => w.id === b.ownerId);
+            if (ownerBot) ownerBot.score += Math.max(100, Math.round(bot.score * 0.3));
           }
+          bot.respawnTimer = 240;
+        }
+        if (b.damage <= 0.4 || b.life <= 0) {
+          bullets.splice(i, 1);
+          removed = true;
         }
         break;
       }
     }
+    if (removed) continue;
 
-    // Попадания по игрокам
-    for (const [pid, p] of players.entries()) {
-      if (!p.alive || pid === bl.ownerId || bl.hitCooldowns.has(pid)) continue;
-      if (Math.hypot(bl.x - p.x, bl.y - p.y) < bl.radius + p.radius) {
-        const decay = bl.pierceHits > 0 ? 0.22 : 0.76;
-        p.hp -= bl.damage * bl.penetration * decay;
-        p.recoilVx += bl.vx * 0.07;
-        p.recoilVy += bl.vy * 0.07;
-        bl.pierceHits++;
-        bl.damage *= 0.24;
-        bl.vx *= 0.72;
-        bl.vy *= 0.72;
-        bl.hitCooldowns.set(pid, 18);
+    for (const p of players.values()) {
+      if (!p.alive || p.hp <= 0 || (b.ownerType === 'player' && b.ownerId === p.id)) continue;
+      if (Math.hypot(b.x - p.x, b.y - p.y) < b.radius + p.radius) {
+        const dealt = b.damage * (b.penetration || 1) * 0.72;
+        p.hp -= dealt;
+        p.recoilVx += b.vx * 0.05;
+        p.recoilVy += b.vy * 0.05;
+        b.pierceHits++;
+        b.damage *= 0.25;
+        b.life = Math.max(0, b.life - 7);
 
         if (p.hp <= 0) {
-          p.alive = false;
           p.hp = 0;
-          if (bl.ownerType === 'player' && players.has(bl.ownerId)) {
-            players.get(bl.ownerId).score += Math.max(200, Math.round(p.score * 0.4));
+          p.alive = false;
+          if (b.ownerType === 'player') {
+            const owner = players.get(b.ownerId);
+            if (owner) owner.score += Math.max(200, Math.round(p.score * 0.4));
+          } else if (b.ownerType === 'bot') {
+            const ownerBot = bots.find(w => w.id === b.ownerId);
+            if (ownerBot) {
+              ownerBot.score += Math.max(150, Math.round(p.score * 0.35));
+              ownerBot.aggroTargetId = p.id;
+              ownerBot.aggroTimer = 210;
+            }
           }
-          if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify({ type: 'dead' }));
+          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score })); } catch {}
+        }
+        if (b.damage <= 0.4 || b.life <= 0) {
+          bullets.splice(i, 1);
+          removed = true;
         }
         break;
       }
-    }
-
-    if (bl.damage <= 0.4 || bl.life <= 0) {
-      bullets.splice(i, 1);
     }
   }
 }
 
 const server = http.createServer((req, res) => {
-  const urlPath = (req.url || '/').split('?')[0];
-  if (urlPath === '/' || urlPath === '/index.html') {
+  if (req.url === '/' || req.url.startsWith('/index.html')) {
     fs.readFile(INDEX_PATH, (err, data) => {
       if (err) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('index.html not found');
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Failed to load index.html');
         return;
       }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -591,20 +603,20 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
-  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end('Tflanks.io server is running');
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end('Not found');
 });
 
 const wss = new WebSocketServer({ server });
 
 wss.on('connection', (ws) => {
   const id = 'p_' + (nextPlayerId++);
-  const playerState = {
+  const player = {
     id,
     ws,
     name: 'Tank',
-    x: WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 260,
-    y: WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 260,
+    x: WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 320,
+    y: WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 320,
     vx: 0,
     vy: 0,
     recoilVx: 0,
@@ -615,14 +627,13 @@ wss.on('connection', (ws) => {
     hp: 100,
     maxHp: 100,
     score: 0,
+    lastEarnedLevel: 1,
+    upgradePoints: 0,
     tankClass: 'tank',
+    barrelToggle: 0,
     reload: 0,
     recoil: 0,
-    barrelToggle: 0,
     alive: true,
-    ramming: false,
-    upgradePoints: 0,
-    lastEarnedLevel: 1,
     stats: {
       reload: 0,
       bulletSpeed: 0,
@@ -635,58 +646,60 @@ wss.on('connection', (ws) => {
     },
     input: { moveX: 0, moveY: 0, angle: 0, shooting: false }
   };
-  players.set(id, playerState);
-  ws.send(JSON.stringify({ type: 'welcome', id }));
+
+  players.set(id, player);
+  ws.send(JSON.stringify({ type: 'welcome', id, worldSize: WORLD_SIZE }));
 
   ws.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
-    if (!msg || !msg.type) return;
+    if (!msg || typeof msg.type !== 'string') return;
 
     if (msg.type === 'join') {
-      playerState.name = String(msg.nick || 'Tank').trim().slice(0, 18) || 'Tank';
-      playerState.alive = true;
-      playerState.hp = 100;
-      playerState.maxHp = 100;
-      playerState.score = 0;
-      playerState.tankClass = 'tank';
-      playerState.upgradePoints = 0;
-      playerState.lastEarnedLevel = 1;
-      for (const k of Object.keys(playerState.stats)) playerState.stats[k] = 0;
-      playerState.x = WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 260;
-      playerState.y = WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 260;
-      playerState.vx = 0;
-      playerState.vy = 0;
-      playerState.recoilVx = 0;
-      playerState.recoilVy = 0;
+      player.name = String(msg.nick || 'Tank').trim().slice(0, 18) || 'Tank';
+      player.x = WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 360;
+      player.y = WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 360;
+      player.vx = 0;
+      player.vy = 0;
+      player.recoilVx = 0;
+      player.recoilVy = 0;
+      player.score = 0;
+      player.lastEarnedLevel = 1;
+      player.upgradePoints = 0;
+      player.tankClass = 'tank';
+      player.radius = 26;
+      player.maxHp = 100;
+      player.hp = 100;
+      player.alive = true;
+      for (const k of Object.keys(player.stats)) player.stats[k] = 0;
     } else if (msg.type === 'input') {
-      playerState.input = {
-        moveX: Math.max(-1, Math.min(1, Number(msg.moveX) || 0)),
-        moveY: Math.max(-1, Math.min(1, Number(msg.moveY) || 0)),
-        angle: Number(msg.angle) || 0,
-        shooting: Boolean(msg.shooting)
-      };
-    } else if (msg.type === 'select_class' && typeof msg.classId === 'string') {
-      playerState.tankClass = msg.classId;
-    } else if (msg.type === 'upgrade_stat' && typeof msg.statId === 'string') {
-      if (playerState.upgradePoints > 0 && Object.prototype.hasOwnProperty.call(playerState.stats, msg.statId)) {
-        if (playerState.stats[msg.statId] < 10) {
-          playerState.stats[msg.statId]++;
-          playerState.upgradePoints--;
+      player.input.moveX = Math.max(-1, Math.min(1, Number(msg.moveX) || 0));
+      player.input.moveY = Math.max(-1, Math.min(1, Number(msg.moveY) || 0));
+      player.input.angle = Number(msg.angle) || 0;
+      player.input.shooting = Boolean(msg.shooting);
+    } else if (msg.type === 'upgrade_stat') {
+      const st = String(msg.statId || '');
+      if (player.upgradePoints > 0 && Object.prototype.hasOwnProperty.call(player.stats, st) && player.stats[st] < 10) {
+        player.stats[st]++;
+        player.upgradePoints--;
+        if (st === 'maxHealth') {
+          player.maxHp = 100 + player.stats.maxHealth * 12;
+          player.hp = Math.min(player.maxHp, player.hp + 12);
         }
       }
+    } else if (msg.type === 'select_class') {
+      const cls = String(msg.classId || 'tank');
+      player.tankClass = cls;
     }
   });
 
-  ws.on('close', () => players.delete(id));
-  ws.on('error', () => players.delete(id));
+  ws.on('close', () => {
+    players.delete(id);
+  });
 });
 
-let tickCount = 0;
 setInterval(() => {
   stepPhysics();
-  tickCount++;
-  if (tickCount % 2 !== 0) return; // Рассылаем состояние 30 раз/сек при 60 FPS физике
 
   const publicPlayers = Array.from(players.values()).map(p => ({
     id: p.id,
@@ -695,7 +708,7 @@ setInterval(() => {
     y: Math.round(p.y * 10) / 10,
     angle: Math.round(p.angle * 1000) / 1000,
     radius: p.radius,
-    color: p.color,
+    color: '#fc7677',
     hp: Math.round(p.hp * 10) / 10,
     maxHp: Math.round(p.maxHp * 10) / 10,
     score: Math.floor(p.score),
@@ -706,7 +719,7 @@ setInterval(() => {
     alive: p.alive
   }));
 
-  const publicBots = bots.map(b => ({
+  const publicBots = bots.filter(b => b.respawnTimer <= 0 && b.hp > 0).map(b => ({
     id: b.id,
     name: b.name,
     x: Math.round(b.x * 10) / 10,
@@ -714,11 +727,10 @@ setInterval(() => {
     angle: Math.round(b.angle * 1000) / 1000,
     radius: b.radius,
     color: b.color,
-    hp: b.respawnTimer > 0 ? 0 : Math.round(b.hp * 10) / 10,
-    maxHp: b.maxHp,
+    hp: Math.round(b.hp * 10) / 10,
+    maxHp: Math.round(b.maxHp * 10) / 10,
     score: Math.floor(b.score),
-    tankClass: b.tankClass,
-    recoil: Math.round(b.recoil * 10) / 10
+    tankClass: b.tankClass
   }));
 
   const publicShapes = shapes.map(s => ({
@@ -730,32 +742,55 @@ setInterval(() => {
     sides: s.sides,
     color: s.color,
     hp: Math.round(s.hp * 10) / 10,
-    maxHp: s.maxHp
+    maxHp: Math.round(s.maxHp * 10) / 10
   }));
 
-  const publicBullets = bullets.map(bl => ({
-    id: bl.id,
-    x: Math.round(bl.x * 10) / 10,
-    y: Math.round(bl.y * 10) / 10,
-    radius: bl.radius,
-    color: bl.color
-  }));
+  const publicBullets = bullets.map(bl => {
+    const powerScale = Math.max(0.45, Math.min(1.15, bl.damage / 15));
+    return {
+      id: bl.id,
+      x: Math.round(bl.x * 10) / 10,
+      y: Math.round(bl.y * 10) / 10,
+      radius: Math.round(bl.radius * powerScale * 10) / 10,
+      color: bl.color,
+      life: bl.life,
+      maxLife: bl.maxLife
+    };
+  });
 
-  for (const [pid, p] of players.entries()) {
-    if (!p.ws || p.ws.readyState !== 1) continue;
-    const selfSnapshot = publicPlayers.find(x => x.id === pid) || null;
-    p.ws.send(JSON.stringify({
-      type: 'state',
-      selfId: pid,
-      self: selfSnapshot,
-      players: publicPlayers,
-      bots: publicBots,
-      shapes: publicShapes,
-      bullets: publicBullets
-    }));
+  for (const p of players.values()) {
+    if (p.ws.readyState !== 1) continue;
+    const selfSnapshot = {
+      id: p.id,
+      name: p.name,
+      x: Math.round(p.x * 10) / 10,
+      y: Math.round(p.y * 10) / 10,
+      angle: Math.round(p.angle * 1000) / 1000,
+      radius: p.radius,
+      color: '#00b2e1',
+      hp: Math.round(p.hp * 10) / 10,
+      maxHp: Math.round(p.maxHp * 10) / 10,
+      score: Math.floor(p.score),
+      tankClass: p.tankClass,
+      recoil: Math.round(p.recoil * 10) / 10,
+      upgradePoints: p.upgradePoints,
+      stats: p.stats,
+      alive: p.alive
+    };
+    try {
+      p.ws.send(JSON.stringify({
+        type: 'state',
+        selfId: p.id,
+        self: selfSnapshot,
+        players: publicPlayers,
+        bots: publicBots,
+        shapes: publicShapes,
+        bullets: publicBullets
+      }));
+    } catch {}
   }
 }, 1000 / TICK_RATE);
 
 server.listen(PORT, () => {
-  console.log(`Server listening on port ${PORT}`);
+  console.log(`Tflanks.io server listening on http://localhost:${PORT}`);
 });
