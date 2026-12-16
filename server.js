@@ -1,4 +1,279 @@
-l: 1,
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { WebSocketServer } = require('ws');
+
+const PORT = process.env.PORT || 8080;
+const INDEX_PATH = path.join(__dirname, 'index.html');
+const WORLD_SIZE = 2400;
+const TICK_RATE = 20;
+const STEP_SCALE = 60 / TICK_RATE;
+const SPEED_MULT = 3;
+
+const SHAPE_TYPES = [
+  { sides: 4, radius: 22,  color: '#ffe869', hp: 95,    scoreMin: 20,    scoreMax: 55,    mass: 4.0,   weight: 0.4225 },
+  { sides: 3, radius: 24,  color: '#fc7677', hp: 160,   scoreMin: 110,   scoreMax: 185,   mass: 9.0,   weight: 0.24 },
+  { sides: 5, radius: 34,  color: '#768dfc', hp: 620,   scoreMin: 1450,  scoreMax: 2200,  mass: 28.0,  weight: 0.14 },
+  { sides: 6, radius: 42,  color: '#6ee38a', hp: 1300,  scoreMin: 5500,  scoreMax: 7500,  mass: 55.0,  weight: 0.095 },
+  { sides: 7, radius: 50,  color: '#ff9f5a', hp: 2350,  scoreMin: 11000, scoreMax: 18500, mass: 95.0,  weight: 0.065 },
+  { sides: 8, radius: 58,  color: '#6b3fa0', hp: 3200,  scoreMin: 22000, scoreMax: 34000, mass: 150.0, weight: 0.03 },
+  { sides: 9, radius: 174, color: '#ff6eb4', hp: 11000, scoreMin: 44000, scoreMax: 68000, mass: 450.0, weight: 0.0075 }
+];
+
+const BASE_LEVEL_THRESHOLDS = [
+  0, 500, 550, 625, 700, 825, 950, 1150,
+  1375, 1625, 1900, 2200, 2550, 2950, 3400, 3900,
+  4450, 5050, 5700, 6400, 7200, 8100, 9100, 10200,
+  11400, 12700, 14100, 15600, 17200, 19000, 21000
+];
+const levelThresholds = [...BASE_LEVEL_THRESHOLDS];
+
+function getLevelFromScore(sc) {
+  let lvl = 1;
+  while (levelThresholds.length <= lvl + 2) {
+    const idx = levelThresholds.length;
+    const prev = levelThresholds[idx - 1];
+    const prevStep = levelThresholds[idx - 1] - levelThresholds[idx - 2];
+    levelThresholds.push(prev + Math.round(prevStep * 1.24 + 140 + idx * 28));
+  }
+  while (sc >= levelThresholds[lvl]) {
+    lvl++;
+    while (levelThresholds.length <= lvl + 2) {
+      const idx = levelThresholds.length;
+      const prev = levelThresholds[idx - 1];
+      const prevStep = levelThresholds[idx - 1] - levelThresholds[idx - 2];
+      levelThresholds.push(prev + Math.round(prevStep * 1.24 + 140 + idx * 28));
+    }
+  }
+  return lvl;
+}
+
+function killPlayer(p) {
+  if (p.alive === false) return;
+  const finalScore = Math.floor(p.score);
+  p.lastDeathScore = finalScore;
+  const respawnScore = Math.floor(finalScore * 0.5);
+  const respawnLevel = getLevelFromScore(respawnScore);
+  try {
+    p.ws.send(JSON.stringify({ type: 'dead', score: finalScore, respawnScore, respawnLevel }));
+  } catch {}
+  p.hp = 0;
+  p.alive = false;
+}
+
+function randInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function pickShapeType() {
+  const r = Math.random();
+  let acc = 0;
+  for (const t of SHAPE_TYPES) {
+    acc += t.weight;
+    if (r <= acc) return t;
+  }
+  return SHAPE_TYPES[0];
+}
+
+const SHAPE_EVO_STEP_TICKS = 9;
+
+function getShapeTypeForScoreServer(targetScore) {
+  let chosen = SHAPE_TYPES[0];
+  for (const t of SHAPE_TYPES) {
+    const mid = (t.scoreMin + t.scoreMax) * 0.5;
+    if (targetScore >= mid * 0.85) chosen = t;
+  }
+  return chosen;
+}
+
+function recordServerShapeDamage(shape, sourceKey, amount) {
+  if (!shape || amount <= 0) return;
+  if (!shape.damageBySource) shape.damageBySource = new Map();
+  shape.damageBySource.set(sourceKey, (shape.damageBySource.get(sourceKey) || 0) + amount);
+  shape.totalDamageTaken = (shape.totalDamageTaken || 0) + amount;
+}
+
+function awardServerShapeScoreByDamage(shape, fallbackOwnerId, fallbackOwnerType) {
+  const totalPool = Math.max(0, Math.round(shape.score || 0));
+  if (totalPool <= 0) return;
+
+  const map = shape.damageBySource;
+  const totalDmg = shape.totalDamageTaken || 0;
+  if (!map || map.size === 0 || totalDmg <= 0) {
+    if (fallbackOwnerType === 'player') {
+      const owner = players.get(fallbackOwnerId);
+      if (owner) owner.score += totalPool;
+    } else if (fallbackOwnerType === 'bot') {
+      const ownerBot = bots.find(w => w.id === fallbackOwnerId);
+      if (ownerBot) ownerBot.score += totalPool;
+    }
+    return;
+  }
+
+  let awarded = 0;
+  const entries = Array.from(map.entries());
+  for (let i = 0; i < entries.length; i++) {
+    const [srcKey, dmg] = entries[i];
+    const pts = (i === entries.length - 1)
+      ? Math.max(0, totalPool - awarded)
+      : Math.floor(totalPool * (dmg / totalDmg));
+    awarded += pts;
+
+    if (pts > 0) {
+      if (srcKey.startsWith('p_')) {
+        const pl = players.get(srcKey);
+        if (pl) pl.score += pts;
+      } else if (srcKey.startsWith('bot_')) {
+        const b = bots.find(w => w.id === srcKey);
+        if (b) b.score += pts;
+      }
+    }
+  }
+}
+
+function absorbServerTankXpIntoShape(shape, tankScore) {
+  if (!shape) return;
+  const gained = Math.floor((Math.max(0, tankScore) || 0) * 0.10);
+  if (gained <= 0) return;
+  shape.score = (shape.score || 0) + gained;
+
+  const targetType = getShapeTypeForScoreServer(shape.score);
+  const curIdx = SHAPE_TYPES.findIndex(t => t.sides === shape.sides && t.color === shape.color);
+  const tgtIdx = SHAPE_TYPES.findIndex(t => t === targetType);
+
+  if (tgtIdx > curIdx) {
+    shape.evoQueue = [];
+    for (let idx = Math.max(0, curIdx + 1); idx <= tgtIdx; idx++) {
+      shape.evoQueue.push(SHAPE_TYPES[idx]);
+    }
+    if (!shape.evoTimer || shape.evoTimer <= 0) {
+      shape.evoTimer = SHAPE_EVO_STEP_TICKS;
+    }
+  }
+}
+
+function stepServerShapeEvolution(shape) {
+  if (!shape || !Array.isArray(shape.evoQueue) || shape.evoQueue.length === 0) return;
+  if (!shape.evoTimer || shape.evoTimer <= 0) shape.evoTimer = SHAPE_EVO_STEP_TICKS;
+  shape.evoTimer--;
+
+  const nextType = shape.evoQueue[0];
+  shape.radius += (nextType.radius - shape.radius) * 0.28;
+
+  if (shape.evoTimer <= 0) {
+    shape.sides = nextType.sides;
+    shape.radius = nextType.radius;
+    shape.color = nextType.color;
+    shape.mass = nextType.mass;
+    const ratio = shape.maxHp > 0 ? Math.max(0.25, shape.hp / shape.maxHp) : 1;
+    shape.maxHp = Math.max(shape.maxHp, nextType.hp);
+    shape.hp = Math.min(shape.maxHp, nextType.hp * ratio);
+    shape.evoQueue.shift();
+    shape.evoTimer = shape.evoQueue.length > 0 ? SHAPE_EVO_STEP_TICKS : 0;
+  }
+}
+
+let nextShapeId = 1;
+function createShape() {
+  const t = pickShapeType();
+  return {
+    id: 's_' + (nextShapeId++),
+    x: Math.random() * Math.max(120, WORLD_SIZE - t.radius * 2) + t.radius,
+    y: Math.random() * Math.max(120, WORLD_SIZE - t.radius * 2) + t.radius,
+    vx: (Math.random() - 0.5) * 0.14 * SPEED_MULT,
+    vy: (Math.random() - 0.5) * 0.14 * SPEED_MULT,
+    angle: Math.random() * Math.PI * 2,
+    rotSpeed: (Math.random() - 0.5) * 0.0045 * SPEED_MULT,
+    radius: t.radius,
+    sides: t.sides,
+    color: t.color,
+    hp: t.hp,
+    maxHp: t.hp,
+    mass: t.mass,
+    score: randInt(t.scoreMin, t.scoreMax),
+    damageBySource: new Map(),
+    totalDamageTaken: 0,
+    evoQueue: [],
+    evoTimer: 0
+  };
+}
+
+const shapes = Array.from({ length: 65 }, createShape);
+
+// Дерево маршрутов эволюции и профили прокачки характеристик для ботов
+const BOT_CONFIGS = [
+  {
+    id: 'bot_0',
+    name: '[bot] iajaj',
+    preferredClass: 'twin',
+    evolutionPath: { 15: 'twin', 30: 'crossfire', 45: 'star' },
+    statBuild: ['reload', 'bulletSpeed', 'bulletDamage', 'bulletPenetration', 'movementSpeed', 'maxHealth', 'healthRegen', 'bodyDamage'],
+    statWeights: { reload: 10, bulletDamage: 10, bulletPenetration: 10, bulletSpeed: 8, movementSpeed: 6, maxHealth: 5, healthRegen: 4, bodyDamage: 0 },
+    baseSpeed: 1.88,
+    aimJitter: 0.06,
+    style: 'strafer'
+  },
+  {
+    id: 'bot_1',
+    name: '[bot] Vexor',
+    preferredClass: 'flank_guard',
+    evolutionPath: { 15: 'flank_guard', 30: 'jet', 45: 'rocket' },
+    statBuild: ['movementSpeed', 'reload', 'bulletSpeed', 'bulletDamage', 'bulletPenetration', 'maxHealth', 'healthRegen', 'bodyDamage'],
+    statWeights: { movementSpeed: 10, reload: 10, bulletSpeed: 9, bulletDamage: 8, bulletPenetration: 8, maxHealth: 5, healthRegen: 5, bodyDamage: 2 },
+    baseSpeed: 2.05,
+    aimJitter: 0.11,
+    style: 'flanker'
+  },
+  {
+    id: 'bot_2',
+    name: '[bot] Kiro',
+    preferredClass: 'heavy',
+    evolutionPath: { 15: 'heavy', 30: 'big', 45: 'mega' },
+    statBuild: ['bulletDamage', 'bulletPenetration', 'reload', 'maxHealth', 'healthRegen', 'bulletSpeed', 'movementSpeed', 'bodyDamage'],
+    statWeights: { bulletDamage: 10, bulletPenetration: 10, reload: 9, maxHealth: 8, healthRegen: 6, bulletSpeed: 6, movementSpeed: 5, bodyDamage: 3 },
+    baseSpeed: 1.88,
+    aimJitter: 0.09,
+    style: 'brawler'
+  },
+  {
+    id: 'bot_3',
+    name: '[bot] Neko',
+    preferredClass: 'sniper',
+    evolutionPath: { 15: 'sniper', 30: 'longshot', 45: 'deadeye' },
+    statBuild: ['bulletSpeed', 'bulletDamage', 'bulletPenetration', 'reload', 'movementSpeed', 'maxHealth', 'healthRegen', 'bodyDamage'],
+    statWeights: { bulletSpeed: 10, bulletDamage: 10, bulletPenetration: 10, reload: 8, bulletSpeed: 7, maxHealth: 4, healthRegen: 4, bodyDamage: 0 },
+    baseSpeed: 1.78,
+    aimJitter: 0.04,
+    style: 'sniper'
+  }
+];
+
+function createBot(cfg, idx) {
+  const ang = (idx / BOT_CONFIGS.length) * Math.PI * 2;
+  const bot = {
+    id: cfg.id,
+    name: cfg.name,
+    preferredClass: cfg.preferredClass,
+    evolutionPath: cfg.evolutionPath || { 15: cfg.preferredClass },
+    statBuild: cfg.statBuild || ['reload', 'bulletDamage', 'bulletPenetration', 'bulletSpeed', 'movementSpeed', 'maxHealth', 'healthRegen', 'bodyDamage'],
+    statWeights: cfg.statWeights || { reload: 8, bulletDamage: 8, bulletPenetration: 8, bulletSpeed: 7, movementSpeed: 6, maxHealth: 5, healthRegen: 4, bodyDamage: 0 },
+    style: cfg.style || 'strafer',
+    tankClass: 'tank',
+    x: WORLD_SIZE * 0.5 + Math.cos(ang) * 420,
+    y: WORLD_SIZE * 0.5 + Math.sin(ang) * 420,
+    vx: 0,
+    vy: 0,
+    recoilVx: 0,
+    recoilVy: 0,
+    radius: 26,
+    angle: ang,
+    color: '#fc7677',
+    speed: cfg.baseSpeed,
+    aimJitter: cfg.aimJitter,
+    hp: 100,
+    maxHp: 100,
+    score: 180 + idx * 120,
+    lastEarnedLevel: 1,
     upgradePoints: 0,
     stats: {
       reload: 0,
@@ -1689,7 +1964,8 @@ wss.on('connection', (ws) => {
     upgradePoints: 0,
     tankClass: 'tank',
     reload: 0,
-    alive: true,
+    alive: false,
+    lastJoinTime: 0,
     shapeDamageCooldowns: new Map(),
     stats: {
       reload: 0,
@@ -1714,6 +1990,9 @@ wss.on('connection', (ws) => {
     if (!msg || typeof msg.type !== 'string') return;
 
     if (msg.type === 'join') {
+      const now = Date.now();
+      if (player.alive && (now - (player.lastJoinTime || 0)) < 1500) return;
+      player.lastJoinTime = now;
       player.name = String(msg.nick || 'Tank').trim().slice(0, 18) || 'Tank';
       player.mode = msg.mode === 'sandbox' ? 'sandbox' : 'ffa';
       player.x = WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 360;
@@ -1776,7 +2055,7 @@ wss.on('connection', (ws) => {
 setInterval(() => {
   stepPhysics();
 
-  const publicPlayers = Array.from(players.values()).map(p => ({
+  const publicPlayers = Array.from(players.values()).filter(p => p.alive).map(p => ({
     id: p.id,
     name: p.name,
     x: Math.round(p.x * 10) / 10,
