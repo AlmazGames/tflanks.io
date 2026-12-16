@@ -187,19 +187,63 @@ function createShape() {
 
 const shapes = Array.from({ length: 65 }, createShape);
 
+// Дерево маршрутов эволюции и профили прокачки характеристик для ботов
 const BOT_CONFIGS = [
-  { id: 'bot_0', name: '[bot] iajaj', preferredClass: 'twin',        baseSpeed: 1.62, aimJitter: 0.06, style: 'strafer' },
-  { id: 'bot_1', name: '[bot] Vexor', preferredClass: 'flank_guard', baseSpeed: 1.78, aimJitter: 0.12, style: 'rammer' },
-  { id: 'bot_2', name: '[bot] Kiro',  preferredClass: 'heavy',       baseSpeed: 1.62, aimJitter: 0.10, style: 'rusher' },
-  { id: 'bot_3', name: '[bot] Neko',  preferredClass: 'sniper',      baseSpeed: 1.54, aimJitter: 0.05, style: 'spinner' }
+  {
+    id: 'bot_0',
+    name: '[bot] iajaj',
+    preferredClass: 'twin',
+    evolutionPath: { 15: 'twin', 30: 'crossfire', 45: 'star' },
+    statBuild: ['reload', 'bulletSpeed', 'bulletDamage', 'bulletPenetration', 'movementSpeed', 'maxHealth', 'healthRegen', 'bodyDamage'],
+    statWeights: { reload: 10, bulletDamage: 10, bulletPenetration: 10, bulletSpeed: 8, movementSpeed: 6, maxHealth: 5, healthRegen: 4, bodyDamage: 0 },
+    baseSpeed: 1.62,
+    aimJitter: 0.06,
+    style: 'strafer'
+  },
+  {
+    id: 'bot_1',
+    name: '[bot] Vexor',
+    preferredClass: 'flank_guard',
+    evolutionPath: { 15: 'flank_guard', 30: 'jet', 45: 'rocket' },
+    statBuild: ['movementSpeed', 'reload', 'bulletSpeed', 'bulletDamage', 'bulletPenetration', 'maxHealth', 'healthRegen', 'bodyDamage'],
+    statWeights: { movementSpeed: 10, reload: 10, bulletSpeed: 9, bulletDamage: 8, bulletPenetration: 8, maxHealth: 5, healthRegen: 5, bodyDamage: 2 },
+    baseSpeed: 1.78,
+    aimJitter: 0.11,
+    style: 'flanker'
+  },
+  {
+    id: 'bot_2',
+    name: '[bot] Kiro',
+    preferredClass: 'heavy',
+    evolutionPath: { 15: 'heavy', 30: 'big', 45: 'mega' },
+    statBuild: ['bulletDamage', 'bulletPenetration', 'reload', 'maxHealth', 'healthRegen', 'bulletSpeed', 'movementSpeed', 'bodyDamage'],
+    statWeights: { bulletDamage: 10, bulletPenetration: 10, reload: 9, maxHealth: 8, healthRegen: 6, bulletSpeed: 6, movementSpeed: 5, bodyDamage: 3 },
+    baseSpeed: 1.62,
+    aimJitter: 0.09,
+    style: 'brawler'
+  },
+  {
+    id: 'bot_3',
+    name: '[bot] Neko',
+    preferredClass: 'sniper',
+    evolutionPath: { 15: 'sniper', 30: 'longshot', 45: 'deadeye' },
+    statBuild: ['bulletSpeed', 'bulletDamage', 'bulletPenetration', 'reload', 'movementSpeed', 'maxHealth', 'healthRegen', 'bodyDamage'],
+    statWeights: { bulletSpeed: 10, bulletDamage: 10, bulletPenetration: 10, reload: 8, movementSpeed: 7, maxHealth: 4, healthRegen: 4, bodyDamage: 0 },
+    baseSpeed: 1.54,
+    aimJitter: 0.04,
+    style: 'sniper'
+  }
 ];
 
 function createBot(cfg, idx) {
   const ang = (idx / BOT_CONFIGS.length) * Math.PI * 2;
-  return {
+  const bot = {
     id: cfg.id,
     name: cfg.name,
     preferredClass: cfg.preferredClass,
+    evolutionPath: cfg.evolutionPath || { 15: cfg.preferredClass },
+    statBuild: cfg.statBuild || ['reload', 'bulletDamage', 'bulletPenetration', 'bulletSpeed', 'movementSpeed', 'maxHealth', 'healthRegen', 'bodyDamage'],
+    statWeights: cfg.statWeights || { reload: 8, bulletDamage: 8, bulletPenetration: 8, bulletSpeed: 7, movementSpeed: 6, maxHealth: 5, healthRegen: 4, bodyDamage: 0 },
     style: cfg.style || 'strafer',
     tankClass: 'tank',
     x: WORLD_SIZE * 0.5 + Math.cos(ang) * 420,
@@ -216,6 +260,18 @@ function createBot(cfg, idx) {
     hp: 100,
     maxHp: 100,
     score: 180 + idx * 120,
+    lastEarnedLevel: 1,
+    upgradePoints: 0,
+    stats: {
+      reload: 0,
+      bulletSpeed: 0,
+      bulletDamage: 0,
+      bulletPenetration: 0,
+      movementSpeed: 0,
+      bodyDamage: 0,
+      healthRegen: 0,
+      maxHealth: 0
+    },
     reload: 25 + idx * 6,
     recoil: 0,
     wanderAngle: ang + 0.6,
@@ -223,8 +279,13 @@ function createBot(cfg, idx) {
     respawnTimer: 0,
     aggroTargetId: null,
     aggroTimer: 0,
-    orbitDir: idx % 2 === 0 ? 1 : -1
+    orbitDir: idx % 2 === 0 ? 1 : -1,
+    strafeTimer: 18 + idx * 7,
+    strafePhase: idx % 2 === 0 ? 1 : -1,
+    shapeDamageCooldowns: new Map()
   };
+  initPlayerBarrelState(bot);
+  return bot;
 }
 
 const bots = BOT_CONFIGS.map(createBot);
@@ -487,7 +548,7 @@ function spawnBullet(ownerId, ownerType, x, y, angle, speed, radius, damage, pen
   });
 }
 
-function spawnPlayerClassBullet(p, angle, speedMult, radius, life, damageMult, penMult, muzzleDist, sideOffset = 0, vxInheritMult = 0.12) {
+function spawnPlayerClassBullet(p, angle, speedMult, radius, life, damageMult, penMult, muzzleDist, sideOffset = 0, vxInheritMult = 0.12, ownerType = 'player') {
   const cosA = Math.cos(angle);
   const sinA = Math.sin(angle);
   const perpX = -sinA;
@@ -505,7 +566,7 @@ function spawnPlayerClassBullet(p, angle, speedMult, radius, life, damageMult, p
   bullets.push({
     id: 'b_' + (nextBulletId++),
     ownerId: p.id,
-    ownerType: 'player',
+    ownerType,
     x: bx,
     y: by,
     vx: cosA * bSpeed + p.vx * vxInheritMult,
@@ -522,16 +583,16 @@ function spawnPlayerClassBullet(p, angle, speedMult, radius, life, damageMult, p
   });
 }
 
-function firePlayerTwinFlankBarrel(p, barrelCode, baseAngle = p.angle) {
+function firePlayerTwinFlankBarrel(p, barrelCode, baseAngle = p.angle, ownerType = 'player') {
   const cosA = Math.cos(baseAngle);
   const sinA = Math.sin(baseAngle);
   if (barrelCode === 'frontTop') {
-    spawnPlayerClassBullet(p, baseAngle, 0.98, 7.6, 35, 0.68, 0.84, 42, -6.25);
+    spawnPlayerClassBullet(p, baseAngle, 0.98, 7.6, 35, 0.68, 0.84, 42, -6.25, 0.12, ownerType);
     kickBarrel(p, 'twinRecoilTop', 'twinRecoilTopVel', 5.2, 2.5, 1.15);
     p.recoilVx -= cosA * 0.38;
     p.recoilVy -= sinA * 0.38;
   } else if (barrelCode === 'frontBot') {
-    spawnPlayerClassBullet(p, baseAngle, 0.98, 7.6, 35, 0.68, 0.84, 42, 6.25);
+    spawnPlayerClassBullet(p, baseAngle, 0.98, 7.6, 35, 0.68, 0.84, 42, 6.25, 0.12, ownerType);
     kickBarrel(p, 'twinRecoilBot', 'twinRecoilBotVel', 5.2, 2.5, 1.15);
     p.recoilVx -= cosA * 0.38;
     p.recoilVy -= sinA * 0.38;
@@ -539,8 +600,8 @@ function firePlayerTwinFlankBarrel(p, barrelCode, baseAngle = p.angle) {
     const backA = baseAngle + Math.PI;
     const bCos = Math.cos(backA);
     const bSin = Math.sin(backA);
-    spawnPlayerClassBullet(p, backA, 0.96, 7.6, 34, 0.66, 0.82, 42, -6.25);
-    spawnPlayerClassBullet(p, backA, 0.96, 7.6, 34, 0.66, 0.82, 42, 6.25);
+    spawnPlayerClassBullet(p, backA, 0.96, 7.6, 34, 0.66, 0.82, 42, -6.25, 0.12, ownerType);
+    spawnPlayerClassBullet(p, backA, 0.96, 7.6, 34, 0.66, 0.82, 42, 6.25, 0.12, ownerType);
     kickBarrel(p, 'twinFlankRecoilBackTop', 'twinFlankRecoilBackTopVel', 5.2, 2.5, 1.15);
     kickBarrel(p, 'twinFlankRecoilBackBot', 'twinFlankRecoilBackBotVel', 5.2, 2.5, 1.15);
     p.recoilVx -= bCos * 0.72;
@@ -548,14 +609,14 @@ function firePlayerTwinFlankBarrel(p, barrelCode, baseAngle = p.angle) {
   }
 }
 
-function firePlayerTriadAllBranchesStep(p, shotBaseAngle = p.angle) {
+function firePlayerTriadAllBranchesStep(p, shotBaseAngle = p.angle, ownerType = 'player') {
   for (let bIdx = 0; bIdx < TRIAD_BRANCH_ANGLES.length; bIdx++) {
     const dir = shotBaseAngle + TRIAD_BRANCH_ANGLES[bIdx];
     const isTop = p.triadBranchToggles[bIdx] === 0;
     p.triadBranchToggles[bIdx] = 1 - p.triadBranchToggles[bIdx];
     const sideOffset = isTop ? -6.25 : 6.25;
 
-    spawnPlayerClassBullet(p, dir, 1.06, 8.6, 39, 0.84, 0.96, 42, sideOffset);
+    spawnPlayerClassBullet(p, dir, 1.06, 8.6, 39, 0.84, 0.96, 42, sideOffset, 0.12, ownerType);
 
     if (isTop) {
       kickArrayBarrel(p, 'triadRecoilTop', 'triadRecoilTopVel', bIdx, 5.2, 2.5, 1.15);
@@ -568,15 +629,15 @@ function firePlayerTriadAllBranchesStep(p, shotBaseAngle = p.angle) {
   }
 }
 
-function firePlayerJetThrusters(p, baseAngle = p.angle) {
+function firePlayerJetThrusters(p, baseAngle = p.angle, ownerType = 'player') {
   const cosA = Math.cos(baseAngle);
   const sinA = Math.sin(baseAngle);
   const jetSpread = 0.42;
   const backAngle1 = baseAngle + Math.PI - jetSpread;
   const backAngle2 = baseAngle + Math.PI + jetSpread;
 
-  spawnPlayerClassBullet(p, backAngle1, 1.05, 7.2, 31, 0.62, 0.78, 40, 0);
-  spawnPlayerClassBullet(p, backAngle2, 1.05, 7.2, 31, 0.62, 0.78, 40, 0);
+  spawnPlayerClassBullet(p, backAngle1, 1.05, 7.2, 31, 0.62, 0.78, 40, 0, 0.12, ownerType);
+  spawnPlayerClassBullet(p, backAngle2, 1.05, 7.2, 31, 0.62, 0.78, 40, 0, 0.12, ownerType);
 
   kickBarrel(p, 'jetBackRecoilTop', 'jetBackRecoilTopVel', 5.5, 2.8, 1.25);
   kickBarrel(p, 'jetBackRecoilBot', 'jetBackRecoilBotVel', 5.5, 2.8, 1.25);
@@ -585,7 +646,7 @@ function firePlayerJetThrusters(p, baseAngle = p.angle) {
   p.recoilVy += sinA * 1.45;
 }
 
-function firePlayerRocketRearBarrel(p, idx, baseAngle = p.angle) {
+function firePlayerRocketRearBarrel(p, idx, baseAngle = p.angle, ownerType = 'player') {
   const frontGunLen = 43;
   const rocketBarrels = [
     { angleOffset: 132 * Math.PI / 180, len: frontGunLen * 0.90 },
@@ -610,7 +671,7 @@ function firePlayerRocketRearBarrel(p, idx, baseAngle = p.angle) {
   bullets.push({
     id: 'b_' + (nextBulletId++),
     ownerId: p.id,
-    ownerType: 'player',
+    ownerType,
     x: tipX,
     y: tipY,
     vx: cosB * bSpeed + p.vx * 0.1,
@@ -632,39 +693,40 @@ function firePlayerRocketRearBarrel(p, idx, baseAngle = p.angle) {
   p.recoilVy += Math.sin(baseAngle) * 0.92;
 }
 
-function firePlayerWingRearPair(p, pairIdx, shotBaseAngle = p.angle) {
+function firePlayerWingRearPair(p, pairIdx, shotBaseAngle = p.angle, ownerType = 'player') {
   const worldAngles = WING_BACK_SPREAD_ANGLES.map(offset => shotBaseAngle + Math.PI + offset);
   const indices = pairIdx === 0 ? [1, 2] : [0, 3];
   for (const idx of indices) {
     const dir = worldAngles[idx];
-    spawnPlayerClassBullet(p, dir, 1.06, 9.2, 39, 0.94, 0.98, 42, 0);
+    spawnPlayerClassBullet(p, dir, 1.06, 9.2, 39, 0.94, 0.98, 42, 0, 0.12, ownerType);
     kickArrayBarrel(p, 'wingRearRecoil', 'wingRearRecoilVel', idx, 5.2, 2.6, 1.2);
     p.recoilVx -= Math.cos(dir) * 0.62;
     p.recoilVy -= Math.sin(dir) * 0.62;
   }
 }
 
-function processPlayerDelayedShots(p) {
+function processPlayerDelayedShots(p, ownerType = 'player') {
   if (!Array.isArray(p.pendingShots) || p.pendingShots.length === 0) return;
   for (let i = p.pendingShots.length - 1; i >= 0; i--) {
     const item = p.pendingShots[i];
     item.delay -= STEP_SCALE;
     if (item.delay <= 0) {
       const baseA = typeof item.baseAngle === 'number' ? item.baseAngle : p.angle;
+      const ot = item.ownerType || ownerType;
       if (item.kind === 'twinFlankBarrel') {
-        firePlayerTwinFlankBarrel(p, item.barrel, baseA);
+        firePlayerTwinFlankBarrel(p, item.barrel, baseA, ot);
       } else if (item.kind === 'triadNextPair') {
-        firePlayerTriadAllBranchesStep(p, baseA);
+        firePlayerTriadAllBranchesStep(p, baseA, ot);
       } else if (item.kind === 'jetThrusters') {
-        firePlayerJetThrusters(p, baseA);
+        firePlayerJetThrusters(p, baseA, ot);
       } else if (item.kind === 'rocketRear') {
-        firePlayerRocketRearBarrel(p, item.idx || 0, baseA);
+        firePlayerRocketRearBarrel(p, item.idx || 0, baseA, ot);
       } else if (item.kind === 'wingRearB') {
-        firePlayerWingRearPair(p, 1, baseA);
+        firePlayerWingRearPair(p, 1, baseA, ot);
       } else if (item.kind === 'repeaterSub') {
         const rCos = Math.cos(baseA);
         const rSin = Math.sin(baseA);
-        spawnPlayerClassBullet(p, baseA, 1.26, 8.2, 47, 1.05, 0.98, 59, 0);
+        spawnPlayerClassBullet(p, baseA, 1.26, 8.2, 47, 1.05, 0.98, 59, 0, 0.12, ot);
         kickBarrel(p, 'repeaterSubRecoil', 'repeaterSubRecoilVel', 5.5, 2.8, 1.25);
         p.recoilVx -= rCos * 1.1;
         p.recoilVy -= rSin * 1.1;
@@ -727,7 +789,7 @@ function canSelectClassForPlayer(pl, classId) {
   return allowedFromCurrent.includes(classId);
 }
 
-function firePlayerClass(p) {
+function firePlayerClass(p, ownerType = 'player') {
   const a = p.angle;
   const cosA = Math.cos(a);
   const sinA = Math.sin(a);
@@ -739,7 +801,7 @@ function firePlayerClass(p) {
     const isTop = p.twinSideToggle === 0;
     p.twinSideToggle = 1 - p.twinSideToggle;
     const sideOffset = isTop ? -6.25 : 6.25;
-    spawnPlayerClassBullet(p, a, 0.98, 7.6, 35, 0.72, 0.86, 42, sideOffset);
+    spawnPlayerClassBullet(p, a, 0.98, 7.6, 35, 0.72, 0.86, 42, sideOffset, 0.12, ownerType);
     if (isTop) {
       kickBarrel(p, 'twinRecoilTop', 'twinRecoilTopVel', 5.2, 2.5, 1.15);
     } else {
@@ -748,39 +810,39 @@ function firePlayerClass(p) {
     p.recoilVx -= cosA * 0.52;
     p.recoilVy -= sinA * 0.52;
   } else if (cls === 'sniper') {
-    spawnPlayerClassBullet(p, a, 1.26, 8.6, 48, 1.12, 1.02, 54, 0);
+    spawnPlayerClassBullet(p, a, 1.26, 8.6, 48, 1.12, 1.02, 54, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 1.25;
     p.recoilVy -= sinA * 1.25;
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.8, 1.3);
   } else if (cls === 'longshot') {
-    spawnPlayerClassBullet(p, a, 1.48, 9.4, 64, 1.22, 1.12, 63, 0);
+    spawnPlayerClassBullet(p, a, 1.48, 9.4, 64, 1.22, 1.12, 63, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 1.45;
     p.recoilVy -= sinA * 1.45;
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 3.1, 1.4);
   } else if (cls === 'repeater') {
-    spawnPlayerClassBullet(p, a, 1.26, 8.6, 48, 1.10, 1.0, 54, 0);
+    spawnPlayerClassBullet(p, a, 1.26, 8.6, 48, 1.10, 1.0, 54, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 1.2;
     p.recoilVy -= sinA * 1.2;
     p.recoilVel = Math.max(p.recoilVel, 1.75);
     p.recoilOffset = Math.min(15, Math.max(p.recoilOffset, 4.5));
-    p.pendingShots.push({ delay: 8, kind: 'repeaterSub', baseAngle: a });
+    p.pendingShots.push({ delay: 8, kind: 'repeaterSub', baseAngle: a, ownerType });
   } else if (cls === 'deadeye') {
-    spawnPlayerClassBullet(p, a, 1.813, 10.6, 72, 1.72, 1.56, 73, 0);
+    spawnPlayerClassBullet(p, a, 1.813, 10.6, 72, 1.72, 1.56, 73, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 1.75;
     p.recoilVy -= sinA * 1.75;
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 3.4, 1.55);
   } else if (cls === 'heavy') {
-    spawnPlayerClassBullet(p, a, 0.96, 11.6, 38, 1.24, 1.20, 44, 0);
+    spawnPlayerClassBullet(p, a, 0.96, 11.6, 38, 1.24, 1.20, 44, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 1.32;
     p.recoilVy -= sinA * 1.32;
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.9, 1.3);
   } else if (cls === 'big') {
-    spawnPlayerClassBullet(p, a, 0.92, 13.6, 40, 1.45, 1.38, 44, 0);
+    spawnPlayerClassBullet(p, a, 0.92, 13.6, 40, 1.45, 1.38, 44, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 1.45;
     p.recoilVy -= sinA * 1.45;
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 3.2, 1.4);
   } else if (cls === 'mega') {
-    spawnPlayerClassBullet(p, a, 0.84, 17.5, 44, 2.35, 2.15, 51, 0);
+    spawnPlayerClassBullet(p, a, 0.84, 17.5, 44, 2.35, 2.15, 51, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 2.55;
     p.recoilVy -= sinA * 2.55;
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 3.8, 1.65);
@@ -788,7 +850,7 @@ function firePlayerClass(p) {
     const isFrontShot = p.flankSideToggle === 0;
     p.flankSideToggle = 1 - p.flankSideToggle;
     if (isFrontShot) {
-      spawnPlayerClassBullet(p, a, 1.02, 9.6, 36, 0.95, 0.96, 43, 0);
+      spawnPlayerClassBullet(p, a, 1.02, 9.6, 36, 0.95, 0.96, 43, 0, 0.12, ownerType);
       p.recoilVx -= cosA * 0.95;
       p.recoilVy -= sinA * 0.95;
       kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.8, 1.25);
@@ -796,22 +858,22 @@ function firePlayerClass(p) {
       const backAngle = a + Math.PI;
       const backCos = Math.cos(backAngle);
       const backSin = Math.sin(backAngle);
-      spawnPlayerClassBullet(p, backAngle, 0.98, 9.2, 35, 0.90, 0.92, 41, 0);
+      spawnPlayerClassBullet(p, backAngle, 0.98, 9.2, 35, 0.90, 0.92, 41, 0, 0.12, ownerType);
       p.recoilVx -= backCos * 0.95;
       p.recoilVy -= backSin * 0.95;
       kickBarrel(p, 'flankRecoilBack', 'flankRecoilBackVel', 5.2, 2.8, 1.25);
     }
   } else if (cls === 'twin_flank') {
-    firePlayerTwinFlankBarrel(p, 'frontTop', a);
-    p.pendingShots.push({ delay: 6, kind: 'twinFlankBarrel', barrel: 'frontBot', baseAngle: a });
-    p.pendingShots.push({ delay: 13, kind: 'twinFlankBarrel', barrel: 'backBoth', baseAngle: a });
+    firePlayerTwinFlankBarrel(p, 'frontTop', a, ownerType);
+    p.pendingShots.push({ delay: 6, kind: 'twinFlankBarrel', barrel: 'frontBot', baseAngle: a, ownerType });
+    p.pendingShots.push({ delay: 13, kind: 'twinFlankBarrel', barrel: 'backBoth', baseAngle: a, ownerType });
   } else if (cls === 'triad') {
-    firePlayerTriadAllBranchesStep(p, a);
-    p.pendingShots.push({ delay: 7, kind: 'triadNextPair', baseAngle: a });
+    firePlayerTriadAllBranchesStep(p, a, ownerType);
+    p.pendingShots.push({ delay: 7, kind: 'triadNextPair', baseAngle: a, ownerType });
   } else if (cls === 'crossfire') {
     for (let k = 0; k < 4; k++) {
       const dir = a + (k * Math.PI) / 2;
-      spawnPlayerClassBullet(p, dir, 0.98, 8.8, 36, 0.78, 0.90, 42, 0);
+      spawnPlayerClassBullet(p, dir, 0.98, 8.8, 36, 0.78, 0.90, 42, 0, 0.12, ownerType);
     }
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.5, 1.15);
   } else if (cls === 'star') {
@@ -820,7 +882,7 @@ function firePlayerClass(p) {
     const baseOffset = isStraight ? 0 : (Math.PI / 4);
     for (let k = 0; k < 4; k++) {
       const dir = a + baseOffset + (k * Math.PI) / 2;
-      spawnPlayerClassBullet(p, dir, 1.04, 9.2, 39, 0.88, 0.98, 42, 0);
+      spawnPlayerClassBullet(p, dir, 1.04, 9.2, 39, 0.88, 0.98, 42, 0, 0.12, ownerType);
     }
     if (isStraight) {
       kickBarrel(p, 'starStraightRecoil', 'starStraightRecoilVel', 5.2, 2.6, 1.2);
@@ -828,33 +890,33 @@ function firePlayerClass(p) {
       kickBarrel(p, 'starDiagRecoil', 'starDiagRecoilVel', 5.2, 2.6, 1.2);
     }
   } else if (cls === 'jet') {
-    spawnPlayerClassBullet(p, a, 1.04, 9.6, 36, 0.96, 0.96, 43, 0);
+    spawnPlayerClassBullet(p, a, 1.04, 9.6, 36, 0.96, 0.96, 43, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 0.55;
     p.recoilVy -= sinA * 0.55;
     p.recoilVel = Math.max(p.recoilVel, 1.65);
     p.recoilOffset = Math.min(14, Math.max(p.recoilOffset, 4.5));
-    p.pendingShots.push({ delay: 6, kind: 'jetThrusters', baseAngle: a });
+    p.pendingShots.push({ delay: 6, kind: 'jetThrusters', baseAngle: a, ownerType });
   } else if (cls === 'rocket') {
-    spawnPlayerClassBullet(p, a, 1.12, 9.8, 38, 1.02, 1.02, 43, 0);
+    spawnPlayerClassBullet(p, a, 1.12, 9.8, 38, 1.02, 1.02, 43, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 0.35;
     p.recoilVy -= sinA * 0.35;
     p.recoilVel = Math.max(p.recoilVel, 1.65);
     p.recoilOffset = Math.min(14, Math.max(p.recoilOffset, 4.4));
     const seqOrder = p.rocketRearToggle === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
     p.rocketRearToggle = 1 - p.rocketRearToggle;
-    firePlayerRocketRearBarrel(p, seqOrder[0], a);
-    p.pendingShots.push({ delay: 4, kind: 'rocketRear', idx: seqOrder[1], baseAngle: a });
-    p.pendingShots.push({ delay: 8, kind: 'rocketRear', idx: seqOrder[2], baseAngle: a });
-    p.pendingShots.push({ delay: 12, kind: 'rocketRear', idx: seqOrder[3], baseAngle: a });
+    firePlayerRocketRearBarrel(p, seqOrder[0], a, ownerType);
+    p.pendingShots.push({ delay: 4, kind: 'rocketRear', idx: seqOrder[1], baseAngle: a, ownerType });
+    p.pendingShots.push({ delay: 8, kind: 'rocketRear', idx: seqOrder[2], baseAngle: a, ownerType });
+    p.pendingShots.push({ delay: 12, kind: 'rocketRear', idx: seqOrder[3], baseAngle: a, ownerType });
   } else if (cls === 'wing') {
-    spawnPlayerClassBullet(p, a, 1.10, 10.2, 40, 1.12, 1.08, 43, 0);
+    spawnPlayerClassBullet(p, a, 1.10, 10.2, 40, 1.12, 1.08, 43, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 0.65;
     p.recoilVy -= sinA * 0.65;
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.9, 1.3);
-    firePlayerWingRearPair(p, 0, a);
-    p.pendingShots.push({ delay: 7, kind: 'wingRearB', baseAngle: a });
+    firePlayerWingRearPair(p, 0, a, ownerType);
+    p.pendingShots.push({ delay: 7, kind: 'wingRearB', baseAngle: a, ownerType });
   } else {
-    spawnPlayerClassBullet(p, a, 1.0, 10, 36, 1.0, 1.0, 42, 0);
+    spawnPlayerClassBullet(p, a, 1.0, 10, 36, 1.0, 1.0, 42, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 0.95;
     p.recoilVy -= sinA * 0.95;
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.5, 1.15);
@@ -862,6 +924,313 @@ function firePlayerClass(p) {
 
   const mult = Object.prototype.hasOwnProperty.call(CLASS_RELOAD_MULTS, cls) ? CLASS_RELOAD_MULTS[cls] : 1.0;
   p.reload = Math.max(16, Math.round(baseReload * mult));
+}
+
+// ============================================================================
+// УМНЫЙ ИИ БОТОВ: ПРОКАЧКА, ЭВОЛЮЦИЯ, УКЛОНЕНИЕ, УПРЕЖДЕНИЕ И МАНЁВРЫ
+// ============================================================================
+
+function normalizeAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function getBotBulletSpeed(bot) {
+  const cls = bot.tankClass || 'tank';
+  let speedMult = 1.0;
+  if (cls === 'twin' || cls === 'twin_flank' || cls === 'crossfire') speedMult = 0.98;
+  else if (cls === 'sniper' || cls === 'repeater') speedMult = 1.26;
+  else if (cls === 'longshot') speedMult = 1.48;
+  else if (cls === 'deadeye') speedMult = 1.813;
+  else if (cls === 'heavy') speedMult = 0.96;
+  else if (cls === 'big') speedMult = 0.92;
+  else if (cls === 'mega') speedMult = 0.84;
+  else if (cls === 'flank_guard') speedMult = 1.02;
+  else if (cls === 'triad' || cls === 'star') speedMult = 1.05;
+  else if (cls === 'jet') speedMult = 1.04;
+  else if (cls === 'rocket') speedMult = 1.12;
+  else if (cls === 'wing') speedMult = 1.10;
+  return 2.9 * SPEED_MULT * (1 + (bot.stats.bulletSpeed || 0) * 0.033) * speedMult * 1.02;
+}
+
+function getBotPreferredCombatRange(bot) {
+  const cls = bot.tankClass || 'tank';
+  if (cls === 'deadeye') return 470;
+  if (cls === 'longshot') return 430;
+  if (cls === 'sniper' || cls === 'repeater') return 380;
+  if (cls === 'mega' || cls === 'big' || cls === 'heavy') return 255;
+  if (cls === 'rocket' || cls === 'jet' || cls === 'wing') return 245;
+  if (cls === 'star' || cls === 'triad' || cls === 'crossfire') return 285;
+  return 295;
+}
+
+// Авто-прокачка статов и эволюция классов на 15, 30 и 45 уровнях
+function updateBotProgression(bot) {
+  const lvl = getLevelFromScore(bot.score);
+  if (lvl > bot.lastEarnedLevel) {
+    bot.upgradePoints += (lvl - bot.lastEarnedLevel);
+    bot.lastEarnedLevel = lvl;
+  }
+
+  // Эволюция по уровням 15 -> 30 -> 45 строго в соответствии с деревом CLASS_EVOLUTIONS
+  const path = bot.evolutionPath || {};
+  const milestones = [15, 30, 45];
+  for (const mLvl of milestones) {
+    if (lvl >= mLvl && path[mLvl]) {
+      const targetCls = path[mLvl];
+      if (bot.tankClass !== targetCls) {
+        const allowed = CLASS_EVOLUTIONS[bot.tankClass] || [];
+        if (allowed.includes(targetCls)) {
+          bot.tankClass = targetCls;
+          bot.pendingShots = [];
+        } else if (mLvl === 15 && bot.tankClass === 'tank') {
+          bot.tankClass = targetCls;
+          bot.pendingShots = [];
+        }
+      }
+    }
+  }
+
+  // Распределение очков прокачки по приоритету выбранного класса
+  while (bot.upgradePoints > 0) {
+    let bestStat = null;
+    let bestScore = -1;
+    const buildOrder = bot.statBuild || Object.keys(bot.stats);
+
+    for (let idx = 0; idx < buildOrder.length; idx++) {
+      const st = buildOrder[idx];
+      const curVal = bot.stats[st] || 0;
+      if (curVal >= 10) continue;
+      const weight = (bot.statWeights && typeof bot.statWeights[st] === 'number') ? bot.statWeights[st] : 5;
+      if (weight <= 0) continue;
+
+      // Балансируем прокачку: приоритетные статы качаются первыми, но не уходят в отрыв в ущерб остальным
+      const score = (weight * 14) - (curVal * 9) - (idx * 0.35);
+      if (score > bestScore) {
+        bestScore = score;
+        bestStat = st;
+      }
+    }
+
+    if (!bestStat) break;
+    bot.stats[bestStat]++;
+    bot.upgradePoints--;
+  }
+
+  const baseMaxHp = 100 + Math.min(28, (lvl - 1) * 1.4) * 2.2;
+  const newMaxHp = baseMaxHp + (bot.stats.maxHealth || 0) * 12;
+  if (newMaxHp > bot.maxHp) {
+    bot.hp = Math.min(newMaxHp, bot.hp + (newMaxHp - bot.maxHp));
+  }
+  bot.maxHp = newMaxHp;
+  bot.radius = lvl >= 45 ? 30.2 : (lvl >= 30 ? 28.8 : 26);
+}
+
+// Расчёт упреждения при выстреле по движущейся цели
+function computeLeadAimAngle(shooterX, shooterY, targetX, targetY, targetVx, targetVy, bulletSpeed) {
+  const dx = targetX - shooterX;
+  const dy = targetY - shooterY;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1 || bulletSpeed <= 0.1) {
+    return Math.atan2(dy, dx);
+  }
+
+  // Квадратичное решение времени полёта пули t: |P + V*t|^2 = (s*t)^2
+  const a = (targetVx * targetVx + targetVy * targetVy) - (bulletSpeed * bulletSpeed);
+  const b = 2 * (dx * targetVx + dy * targetVy);
+  const c = dx * dx + dy * dy;
+
+  let t = dist / bulletSpeed;
+  if (Math.abs(a) < 1e-6) {
+    if (Math.abs(b) > 1e-6) {
+      const linearT = -c / b;
+      if (linearT > 0) t = linearT;
+    }
+  } else {
+    const disc = b * b - 4 * a * c;
+    if (disc >= 0) {
+      const sqrtD = Math.sqrt(disc);
+      const t1 = (-b - sqrtD) / (2 * a);
+      const t2 = (-b + sqrtD) / (2 * a);
+      const validTs = [t1, t2].filter(val => val > 0);
+      if (validTs.length > 0) {
+        t = Math.min(...validTs);
+      }
+    }
+  }
+
+  // Ограничиваем время упреждения, чтобы бот не стрелял в стену при резких разворотах цели
+  t = Math.max(0, Math.min(t, 28));
+  const predX = targetX + targetVx * t * 0.88;
+  const predY = targetY + targetVy * t * 0.88;
+  return Math.atan2(predY - shooterY, predX - shooterX);
+}
+
+// Векторное обхождение полигонов, границ карты и опасных врагов (Safe Distance + обход по касательной дуге)
+function computeBotSteering(bot, targetEnemy, targetShape, lowHp) {
+  let steerX = 0;
+  let steerY = 0;
+  let dangerBrake = 0;
+
+  const botVelX = bot.vx + bot.recoilVx;
+  const botVelY = bot.vy + bot.recoilVy;
+  const botSpeed = Math.hypot(botVelX, botVelY);
+
+  // 1. Безопасная дистанция от границ арены
+  const wallMargin = 195;
+  if (bot.x < wallMargin) {
+    const f = (wallMargin - bot.x) / wallMargin;
+    steerX += f * f * 2.8;
+    dangerBrake = Math.max(dangerBrake, f * 0.45);
+  } else if (bot.x > WORLD_SIZE - wallMargin) {
+    const f = (bot.x - (WORLD_SIZE - wallMargin)) / wallMargin;
+    steerX -= f * f * 2.8;
+    dangerBrake = Math.max(dangerBrake, f * 0.45);
+  }
+  if (bot.y < wallMargin) {
+    const f = (wallMargin - bot.y) / wallMargin;
+    steerY += f * f * 2.8;
+    dangerBrake = Math.max(dangerBrake, f * 0.45);
+  } else if (bot.y > WORLD_SIZE - wallMargin) {
+    const f = (bot.y - (WORLD_SIZE - wallMargin)) / wallMargin;
+    steerY -= f * f * 2.8;
+    dangerBrake = Math.max(dangerBrake, f * 0.45);
+  }
+
+  // 2. Уклонение от полигонов с облётом по дуге и торможением перед крупными фигурами
+  for (let j = 0; j < shapes.length; j++) {
+    const s = shapes[j];
+    const dx = bot.x - s.x;
+    const dy = bot.y - s.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.001) continue;
+
+    // Увеличиваем безопасную дистанцию для тяжёлых и крупных полигонов (пятиугольники, шестиугольники, альфа-фигуры)
+    const sizeBonus = s.radius >= 34 ? (48 + s.radius * 0.75) : 26;
+    const safeDist = bot.radius + s.radius + sizeBonus;
+    const lookAheadDist = safeDist + 55 + botSpeed * 6;
+
+    if (dist < lookAheadDist) {
+      const nx = dx / dist;
+      const ny = dy / dist;
+
+      // Проверяем, летит ли бот прямо в полигон (проекция скорости на вектор к полигону)
+      const closingSpeed = -(botVelX * nx + botVelY * ny);
+      const proximity = Math.max(0, (lookAheadDist - dist) / lookAheadDist);
+
+      // Касательный вектор для плавного облёта фигуры по дуге
+      const tangX = -ny * bot.orbitDir;
+      const tangY = nx * bot.orbitDir;
+
+      if (dist < safeDist) {
+        const urgency = (safeDist - dist) / safeDist;
+        const massWeight = s.mass >= 28 ? 3.4 : 2.1;
+        steerX += nx * (1.2 + urgency * massWeight) + tangX * (1.15 + urgency * 1.4);
+        steerY += ny * (1.2 + urgency * massWeight) + tangY * (1.15 + urgency * 1.4);
+        if (closingSpeed > 0.2) {
+          dangerBrake = Math.max(dangerBrake, Math.min(0.75, 0.3 + urgency * 0.55));
+        }
+      } else if (closingSpeed > 0.15) {
+        // Заблаговременный плавный обход по дуге без тарана
+        const arcStrength = proximity * (s.mass >= 28 ? 1.85 : 1.15);
+        steerX += nx * (arcStrength * 0.45) + tangX * arcStrength;
+        steerY += ny * (arcStrength * 0.45) + tangY * arcStrength;
+        if (s.mass >= 28) {
+          dangerBrake = Math.max(dangerBrake, proximity * 0.38);
+        }
+      }
+    }
+  }
+
+  // 3. Безопасная дистанция от вражеских танков (избегаем случайного тарана о танки с высоким Body Damage)
+  for (const p of players.values()) {
+    if (!p.alive || p.hp <= 0) continue;
+    const dx = bot.x - p.x;
+    const dy = bot.y - p.y;
+    const dist = Math.hypot(dx, dy);
+    const enemySafeDist = bot.radius + p.radius + 95;
+    if (dist > 0.001 && dist < enemySafeDist) {
+      const f = (enemySafeDist - dist) / enemySafeDist;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const tangX = -ny * bot.strafePhase;
+      const tangY = nx * bot.strafePhase;
+      steerX += nx * f * 2.1 + tangX * f * 0.9;
+      steerY += ny * f * 2.1 + tangY * f * 0.9;
+    }
+  }
+
+  for (let k = 0; k < bots.length; k++) {
+    const other = bots[k];
+    if (!other || other.id === bot.id || other.respawnTimer > 0 || other.hp <= 0) continue;
+    const dx = bot.x - other.x;
+    const dy = bot.y - other.y;
+    const dist = Math.hypot(dx, dy);
+    const allySafeDist = bot.radius + other.radius + 65;
+    if (dist > 0.001 && dist < allySafeDist) {
+      const f = (allySafeDist - dist) / allySafeDist;
+      steerX += (dx / dist) * f * 1.6;
+      steerY += (dy / dist) * f * 1.6;
+    }
+  }
+
+  // 4. Основная цель движения: бой/стрейф с врагом, отступление при низком HP или фарм фигур
+  if (targetEnemy) {
+    const toEnemyX = targetEnemy.x - bot.x;
+    const toEnemyY = targetEnemy.y - bot.y;
+    const enemyDist = Math.hypot(toEnemyX, toEnemyY) || 1;
+    const dirX = toEnemyX / enemyDist;
+    const dirY = toEnemyY / enemyDist;
+    const strafeX = -dirY * bot.strafePhase;
+    const strafeY = dirX * bot.strafePhase;
+
+    if (lowHp) {
+      // Отступление от врага с небольшим зигзагом/стрейфом
+      steerX += -dirX * 1.95 + strafeX * 0.65;
+      steerY += -dirY * 1.95 + strafeY * 0.65;
+    } else {
+      const preferredRange = getBotPreferredCombatRange(bot);
+      const rangeError = enemyDist - preferredRange;
+      // Плавное удержание дистанции стрельбы + активный стрейф влево-вправо
+      const radialDrive = Math.max(-1.05, Math.min(1.05, rangeError / 130));
+      const strafeWeight = bot.style === 'sniper' ? 0.85 : 1.15;
+      steerX += dirX * radialDrive + strafeX * strafeWeight;
+      steerY += dirY * radialDrive + strafeY * strafeWeight;
+    }
+  } else if (targetShape) {
+    const toShapeX = targetShape.x - bot.x;
+    const toShapeY = targetShape.y - bot.y;
+    const shapeDist = Math.hypot(toShapeX, toShapeY) || 1;
+    const dirX = toShapeX / shapeDist;
+    const dirY = toShapeY / shapeDist;
+    const farmRange = bot.radius + targetShape.radius + 145;
+
+    if (shapeDist > farmRange + 25) {
+      steerX += dirX * 1.15;
+      steerY += dirY * 1.15;
+    } else if (shapeDist < farmRange - 25) {
+      steerX -= dirX * 0.85;
+      steerY -= dirY * 0.85;
+    } else {
+      // Облетаем крупный полигон по орбите во время расстрела
+      const orbitX = -dirY * bot.orbitDir;
+      const orbitY = dirX * bot.orbitDir;
+      steerX += orbitX * 0.95;
+      steerY += orbitY * 0.95;
+    }
+  } else {
+    steerX += Math.cos(bot.wanderAngle) * 0.9;
+    steerY += Math.sin(bot.wanderAngle) * 0.9;
+  }
+
+  const totalMag = Math.hypot(steerX, steerY);
+  if (totalMag > 0.001) {
+    steerX /= totalMag;
+    steerY /= totalMag;
+  }
+
+  return { steerX, steerY, dangerBrake };
 }
 
 function stepPhysics() {
@@ -906,21 +1275,35 @@ function stepPhysics() {
 
   for (let i = 0; i < bots.length; i++) {
     const bot = bots[i];
-    const lvl = getLevelFromScore(bot.score);
-    bot.maxHp = 100 + Math.min(28, (lvl - 1) * 1.4) * 2.2;
-    bot.tankClass = lvl >= 15 ? bot.preferredClass : 'tank';
+    updateBotProgression(bot);
+
+    // Обновление таймеров периодического урона от полигонов для этого бота
+    if (bot.shapeDamageCooldowns) {
+      for (const [sId, cd] of bot.shapeDamageCooldowns.entries()) {
+        if (cd <= STEP_SCALE) bot.shapeDamageCooldowns.delete(sId);
+        else bot.shapeDamageCooldowns.set(sId, cd - STEP_SCALE);
+      }
+    }
 
     if (bot.respawnTimer > 0) {
       bot.respawnTimer = Math.max(0, bot.respawnTimer - STEP_SCALE);
       if (bot.respawnTimer <= 0) {
         const ang = Math.random() * Math.PI * 2;
-        bot.x = Math.max(80, Math.min(WORLD_SIZE - 80, WORLD_SIZE * 0.5 + Math.cos(ang) * 450));
-        bot.y = Math.max(80, Math.min(WORLD_SIZE - 80, WORLD_SIZE * 0.5 + Math.sin(ang) * 450));
+        bot.x = Math.max(140, Math.min(WORLD_SIZE - 140, WORLD_SIZE * 0.5 + Math.cos(ang) * 450));
+        bot.y = Math.max(140, Math.min(WORLD_SIZE - 140, WORLD_SIZE * 0.5 + Math.sin(ang) * 450));
         bot.vx = 0; bot.vy = 0; bot.recoilVx = 0; bot.recoilVy = 0;
-        bot.hp = bot.maxHp;
         bot.score = Math.floor(bot.score * 0.25);
+        const respawnLvl = getLevelFromScore(bot.score);
+        bot.lastEarnedLevel = 1;
+        bot.upgradePoints = Math.max(0, respawnLvl - 1);
+        for (const k of Object.keys(bot.stats)) bot.stats[k] = 0;
+        bot.tankClass = 'tank';
+        initPlayerBarrelState(bot);
+        updateBotProgression(bot);
+        bot.hp = bot.maxHp;
         bot.aggroTargetId = null;
         bot.aggroTimer = 0;
+        if (bot.shapeDamageCooldowns) bot.shapeDamageCooldowns.clear();
       }
       continue;
     }
@@ -930,51 +1313,23 @@ function stepPhysics() {
       if (bot.aggroTimer <= 0) bot.aggroTargetId = null;
     }
 
-    bot.decisionTimer -= STEP_SCALE;
-    if (bot.decisionTimer <= 0) {
-      bot.decisionTimer = 10 + (i % 7);
-      if (Math.random() < 0.22) bot.orbitDir *= -1;
-
-      let bestShape = null;
-      let bestShapeScore = Infinity;
-      for (const s of shapes) {
-        const d = Math.hypot(s.x - bot.x, s.y - bot.y);
-        if (d < 620) {
-          const w = d / (1 + Math.sqrt(s.mass));
-          if (w < bestShapeScore) {
-            bestShapeScore = w;
-            bestShape = s;
-          }
-        }
-      }
-      if (bestShape) {
-        const ang = Math.atan2(bestShape.y - bot.y, bestShape.x - bot.x);
-        const dist = Math.hypot(bestShape.x - bot.x, bestShape.y - bot.y);
-        bot.wanderAngle = dist > 110 ? ang : ang + bot.orbitDir * 1.3;
-      } else {
-        bot.wanderAngle += (Math.random() - 0.5) * 1.4;
-      }
-
-      if (bot.x < 120) bot.wanderAngle = 0;
-      else if (bot.x > WORLD_SIZE - 120) bot.wanderAngle = Math.PI;
-      if (bot.y < 120) bot.wanderAngle = Math.PI * 0.5;
-      else if (bot.y > WORLD_SIZE - 120) bot.wanderAngle = -Math.PI * 0.5;
+    // Таймер смены направления стрейфа (влево-вправо) в бою
+    bot.strafeTimer -= STEP_SCALE;
+    if (bot.strafeTimer <= 0) {
+      bot.strafeTimer = randInt(16, 34);
+      bot.strafePhase *= -1;
     }
 
-    const lowHp = bot.hp < bot.maxHp * 0.35;
-    const acc = bot.speed * SPEED_MULT * 0.095 * (lowHp ? 1.25 : 1.05);
-    bot.vx += Math.cos(bot.wanderAngle) * acc;
-    bot.vy += Math.sin(bot.wanderAngle) * acc;
-    bot.vx *= 0.915;
-    bot.vy *= 0.915;
-    bot.recoilVx *= 0.965;
-    bot.recoilVy *= 0.965;
-    bot.x += bot.vx + bot.recoilVx;
-    bot.y += bot.vy + bot.recoilVy;
-    applySoftBoundary(bot);
+    bot.decisionTimer -= STEP_SCALE;
+    if (bot.decisionTimer <= 0) {
+      bot.decisionTimer = 8 + (i % 5);
+      if (Math.random() < 0.18) bot.orbitDir *= -1;
+      bot.wanderAngle += (Math.random() - 0.5) * 1.1;
+    }
 
+    // Поиск ближайшего/приоритетного врага (игрока или другого бота)
     let targetEnemy = null;
-    let bestEnemyDist = 520;
+    let bestEnemyDist = bot.tankClass === 'deadeye' || bot.tankClass === 'longshot' ? 660 : 540;
 
     for (const p of players.values()) {
       if (!p.alive || p.hp <= 0) continue;
@@ -982,7 +1337,14 @@ function stepPhysics() {
       const bonus = (bot.aggroTargetId === p.id && bot.aggroTimer > 0) ? 260 : 0;
       if (d < bestEnemyDist + bonus) {
         bestEnemyDist = d;
-        targetEnemy = { x: p.x, y: p.y };
+        targetEnemy = {
+          id: p.id,
+          x: p.x,
+          y: p.y,
+          vx: p.vx + p.recoilVx,
+          vy: p.vy + p.recoilVy,
+          dist: d
+        };
       }
     }
 
@@ -994,41 +1356,96 @@ function stepPhysics() {
       const bonus = (bot.aggroTargetId === otherBot.id && bot.aggroTimer > 0) ? 240 : 0;
       if (d < bestEnemyDist + bonus) {
         bestEnemyDist = d;
-        targetEnemy = { x: otherBot.x, y: otherBot.y };
+        targetEnemy = {
+          id: otherBot.id,
+          x: otherBot.x,
+          y: otherBot.y,
+          vx: otherBot.vx + otherBot.recoilVx,
+          vy: otherBot.vy + otherBot.recoilVy,
+          dist: d
+        };
       }
     }
 
-    let desiredAngle = bot.wanderAngle;
-    let wantsFire = false;
-    if (targetEnemy) {
-      desiredAngle = Math.atan2(targetEnemy.y - bot.y, targetEnemy.x - bot.x);
-      wantsFire = (!lowHp || bot.aggroTimer > 0) && bestEnemyDist < 360;
-    } else {
-      for (const s of shapes) {
-        if (Math.hypot(s.x - bot.x, s.y - bot.y) < 300) {
-          desiredAngle = Math.atan2(s.y - bot.y, s.x - bot.x);
-          wantsFire = true;
-          break;
+    // Поиск лучшего полигона для фарма
+    let bestShape = null;
+    let bestShapeScore = Infinity;
+    for (const s of shapes) {
+      const d = Math.hypot(s.x - bot.x, s.y - bot.y);
+      if (d < 640) {
+        const w = d / (1 + Math.sqrt(s.mass) * 0.85);
+        if (w < bestShapeScore) {
+          bestShapeScore = w;
+          bestShape = s;
         }
       }
     }
 
-    let diff = desiredAngle - bot.angle;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    bot.angle += diff * 0.12;
-
-    if (bot.reload > 0) bot.reload = Math.max(0, bot.reload - STEP_SCALE);
-    if (bot.recoil > 0) bot.recoil *= Math.pow(0.86, STEP_SCALE);
-    if (wantsFire && bot.reload <= 0) {
-      const shotAng = bot.angle + (Math.random() - 0.5) * bot.aimJitter;
-      spawnBullet(bot.id, 'bot', bot.x + Math.cos(shotAng) * 42, bot.y + Math.sin(shotAng) * 42, shotAng, 3.25 * SPEED_MULT * 1.02, 9.6, 12.5, 1.0, Math.max(5, Math.round(28 / SPEED_MULT)), bot.color, bot.vx, bot.vy);
-      bot.recoil = 8;
-      bot.reload = 52;
+    const lowHp = bot.hp < bot.maxHp * 0.35;
+    const { steerX, steerY, dangerBrake } = computeBotSteering(bot, targetEnemy, bestShape, lowHp);
+    if (Math.hypot(steerX, steerY) > 0.01) {
+      bot.wanderAngle = Math.atan2(steerY, steerX);
     }
 
+    const moveSpeedMult = 1 + (bot.stats.movementSpeed || 0) * 0.04;
+    const brakeFactor = 1 - Math.min(0.65, dangerBrake);
+    const acc = bot.speed * moveSpeedMult * SPEED_MULT * 0.095 * (lowHp ? 1.18 : 1.0) * brakeFactor;
+    bot.vx += steerX * acc;
+    bot.vy += steerY * acc;
+    bot.vx *= 0.915;
+    bot.vy *= 0.915;
+    bot.recoilVx *= 0.968;
+    bot.recoilVy *= 0.968;
+    bot.x += bot.vx + bot.recoilVx;
+    bot.y += bot.vy + bot.recoilVy;
+    applySoftBoundary(bot);
+
+    // Прицеливание с упреждением и использование отдачи при отступлении (HP < 35%)
+    let desiredAngle = bot.wanderAngle;
+    let wantsFire = false;
+    const bulletSpd = getBotBulletSpeed(bot);
+    const cls = bot.tankClass || 'tank';
+
+    if (lowHp) {
+      // При отступлении (HP < 35%) разворачиваемся спиной к направлению побега и стреляем назад для ускорения отдачей!
+      const escapeAngle = Math.hypot(steerX, steerY) > 0.05
+        ? Math.atan2(steerY, steerX)
+        : (targetEnemy ? Math.atan2(bot.y - targetEnemy.y, bot.x - targetEnemy.x) : bot.wanderAngle);
+
+      // Для классов с мощными задними двигателями (jet, rocket, wing) ускорение от выстрелов идёт вперёд по направлению дула
+      if (cls === 'jet' || cls === 'rocket' || cls === 'wing') {
+        desiredAngle = escapeAngle;
+      } else {
+        desiredAngle = normalizeAngle(escapeAngle + Math.PI);
+      }
+      wantsFire = true;
+    } else if (targetEnemy) {
+      desiredAngle = computeLeadAimAngle(bot.x, bot.y, targetEnemy.x, targetEnemy.y, targetEnemy.vx, targetEnemy.vy, bulletSpd);
+      const maxFireDist = (cls === 'deadeye' || cls === 'longshot') ? 630 : ((cls === 'sniper' || cls === 'repeater') ? 540 : 440);
+      wantsFire = targetEnemy.dist < maxFireDist;
+    } else if (bestShape && Math.hypot(bestShape.x - bot.x, bestShape.y - bot.y) < 380) {
+      desiredAngle = computeLeadAimAngle(bot.x, bot.y, bestShape.x, bestShape.y, bestShape.vx, bestShape.vy, bulletSpd);
+      wantsFire = true;
+    }
+
+    const diff = normalizeAngle(desiredAngle - bot.angle);
+    const turnRate = lowHp ? 0.24 : 0.16;
+    bot.angle = normalizeAngle(bot.angle + diff * turnRate);
+
+    if (bot.reload > 0) bot.reload = Math.max(0, bot.reload - STEP_SCALE);
+    if (wantsFire && bot.reload <= 0) {
+      const savedAngle = bot.angle;
+      const jitter = lowHp ? bot.aimJitter * 0.45 : bot.aimJitter;
+      bot.angle = normalizeAngle(bot.angle + (Math.random() - 0.5) * jitter);
+      firePlayerClass(bot, 'bot');
+      bot.angle = savedAngle;
+    }
+    processPlayerDelayedShots(bot, 'bot');
+    updatePlayerBarrelSprings(bot);
+
     if (bot.hp < bot.maxHp) {
-      bot.hp = Math.min(bot.maxHp, bot.hp + 0.035 * STEP_SCALE);
+      const regen = 0.035 * STEP_SCALE * (1 + (bot.stats.healthRegen || 0) * 0.15);
+      bot.hp = Math.min(bot.maxHp, bot.hp + regen);
     }
   }
 
@@ -1110,9 +1527,12 @@ function stepPhysics() {
     if (s.y > WORLD_SIZE - s.radius) { s.y = WORLD_SIZE - s.radius; s.vy *= -1; }
   }
 
+  // Столкновения ботов с полигонами: дискретный урон рывками раз в 0.1 - 0.4 сек (в 60Hz тиках: 6..24 тика)
   for (let i = 0; i < bots.length; i++) {
     const bot = bots[i];
     if (bot.respawnTimer > 0 || bot.hp <= 0) continue;
+    const botBodyMult = 1 + (bot.stats.bodyDamage || 0) * 0.14;
+
     for (let j = shapes.length - 1; j >= 0; j--) {
       const s = shapes[j];
       const dx = bot.x - s.x;
@@ -1143,20 +1563,31 @@ function stepPhysics() {
         s.vx -= nx * (overlap * 0.065 * shapeShare + approachSpeed * 0.14 * shapeShare) / Math.pow(s.mass, 0.35);
         s.vy -= ny * (overlap * 0.065 * shapeShare + approachSpeed * 0.14 * shapeShare) / Math.pow(s.mass, 0.35);
 
-        const botRamDmg = 0.78 * ramPower * STEP_SCALE;
-        recordServerShapeDamage(s, bot.id, botRamDmg);
-        s.hp -= botRamDmg;
-        bot.hp -= (0.14 + s.mass * 0.018) * (0.75 + 0.25 * ramPower) * STEP_SCALE;
+        // Нанесение урона рывками с интервалом 0.1 - 0.4 секунды (6..24 базовых тика)
+        const canPulse = !bot.shapeDamageCooldowns || !bot.shapeDamageCooldowns.has(s.id);
+        if (canPulse) {
+          const pulseTicks = randInt(6, 24);
+          if (bot.shapeDamageCooldowns) bot.shapeDamageCooldowns.set(s.id, pulseTicks);
 
-        if (s.hp <= 0) {
-          awardServerShapeScoreByDamage(s, bot.id, 'bot');
-          shapes[j] = createShape();
-        }
-        if (bot.hp <= 0) {
-          absorbServerTankXpIntoShape(s, bot.score);
-          bot.hp = 0;
-          bot.respawnTimer = Math.round(240 * STEP_SCALE);
-          break;
+          const pulseScale = pulseTicks * 0.62;
+          const botRamDmg = 0.78 * botBodyMult * ramPower * pulseScale;
+          recordServerShapeDamage(s, bot.id, botRamDmg);
+          s.hp -= botRamDmg;
+
+          // Смягчённый рывковый урон по танку от больших фигур, чтобы лёгкое задевание не убивало мгновенно
+          const rawShapeHit = (0.14 + Math.min(2.6, Math.pow(s.mass, 0.52) * 0.14)) * (0.75 + 0.25 * ramPower) * pulseScale;
+          bot.hp -= rawShapeHit / Math.max(1, botBodyMult * 0.65);
+
+          if (s.hp <= 0) {
+            awardServerShapeScoreByDamage(s, bot.id, 'bot');
+            shapes[j] = createShape();
+          }
+          if (bot.hp <= 0) {
+            absorbServerTankXpIntoShape(s, bot.score);
+            bot.hp = 0;
+            bot.respawnTimer = Math.round(240 * STEP_SCALE);
+            break;
+          }
         }
       }
     }
@@ -1167,6 +1598,12 @@ function stepPhysics() {
   for (const p of players.values()) {
     if (!p.alive || p.hp <= 0) continue;
     const bodyDmgMult = 1 + (p.stats.bodyDamage || 0) * 0.14;
+
+    if (!p.shapeDamageCooldowns) p.shapeDamageCooldowns = new Map();
+    for (const [sId, cd] of p.shapeDamageCooldowns.entries()) {
+      if (cd <= STEP_SCALE) p.shapeDamageCooldowns.delete(sId);
+      else p.shapeDamageCooldowns.set(sId, cd - STEP_SCALE);
+    }
 
     for (let j = shapes.length - 1; j >= 0; j--) {
       const s = shapes[j];
@@ -1185,22 +1622,31 @@ function stepPhysics() {
         s.vx -= nx * overlap * 0.035 * heavyRamResist;
         s.vy -= ny * overlap * 0.035 * heavyRamResist;
 
-        const spdBonus = 0.85 + Math.min(1.1, Math.hypot(p.vx + p.recoilVx, p.vy + p.recoilVy) * 0.5);
-        const ramDmg = 0.75 * bodyDmgMult * spdBonus * STEP_SCALE;
-        recordServerShapeDamage(s, p.id, ramDmg);
-        s.hp -= ramDmg;
-        p.hp -= ((0.16 + s.mass * 0.02) / Math.max(1, bodyDmgMult * 0.65)) * STEP_SCALE;
+        // Нанесение урона от полигонов рывками раз в 0.1 - 0.4 секунды (6..24 базовых тика)
+        if (!p.shapeDamageCooldowns.has(s.id)) {
+          const pulseTicks = randInt(6, 24);
+          p.shapeDamageCooldowns.set(s.id, pulseTicks);
 
-        if (s.hp <= 0) {
-          awardServerShapeScoreByDamage(s, p.id, 'player');
-          shapes[j] = createShape();
-        }
-        if (p.hp <= 0) {
-          absorbServerTankXpIntoShape(s, p.score);
-          p.hp = 0;
-          p.alive = false;
-          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score })); } catch {}
-          break;
+          const pulseScale = pulseTicks * 0.62;
+          const spdBonus = 0.85 + Math.min(1.1, Math.hypot(p.vx + p.recoilVx, p.vy + p.recoilVy) * 0.5);
+          const ramDmg = 0.75 * bodyDmgMult * spdBonus * pulseScale;
+          recordServerShapeDamage(s, p.id, ramDmg);
+          s.hp -= ramDmg;
+
+          const rawShapeHit = (0.16 + Math.min(2.6, Math.pow(s.mass, 0.52) * 0.14)) * pulseScale;
+          p.hp -= rawShapeHit / Math.max(1, bodyDmgMult * 0.65);
+
+          if (s.hp <= 0) {
+            awardServerShapeScoreByDamage(s, p.id, 'player');
+            shapes[j] = createShape();
+          }
+          if (p.hp <= 0) {
+            absorbServerTankXpIntoShape(s, p.score);
+            p.hp = 0;
+            p.alive = false;
+            try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score })); } catch {}
+            break;
+          }
         }
       }
     }
@@ -1221,11 +1667,12 @@ function stepPhysics() {
         bot.recoilVx -= nx * overlap * 0.035;
         bot.recoilVy -= ny * overlap * 0.035;
 
+        const botBodyMult = 1 + (bot.stats.bodyDamage || 0) * 0.14;
         const spdBonus = 0.85 + Math.min(1.1, Math.hypot(p.vx + p.recoilVx, p.vy + p.recoilVy) * 0.5);
         bot.hp -= 0.72 * bodyDmgMult * spdBonus * STEP_SCALE;
         bot.aggroTargetId = p.id;
         bot.aggroTimer = Math.round(210 * STEP_SCALE);
-        p.hp -= (0.22 / Math.max(1, bodyDmgMult * 0.65)) * STEP_SCALE;
+        p.hp -= ((0.22 * botBodyMult) / Math.max(1, bodyDmgMult * 0.65)) * STEP_SCALE;
 
         if (bot.hp <= 0) {
           p.score += Math.max(150, Math.round(bot.score * 0.35));
@@ -1456,6 +1903,7 @@ wss.on('connection', (ws) => {
     tankClass: 'tank',
     reload: 0,
     alive: true,
+    shapeDamageCooldowns: new Map(),
     stats: {
       reload: 0,
       bulletSpeed: 0,
@@ -1496,6 +1944,7 @@ wss.on('connection', (ws) => {
       player.hp = 100;
       player.reload = 0;
       player.alive = true;
+      player.shapeDamageCooldowns = new Map();
       initPlayerBarrelState(player);
       for (const k of Object.keys(player.stats)) player.stats[k] = 0;
     } else if (msg.type === 'input') {
@@ -1564,7 +2013,9 @@ setInterval(() => {
     hp: Math.round(b.hp * 10) / 10,
     maxHp: Math.round(b.maxHp * 10) / 10,
     score: Math.floor(b.score),
-    tankClass: b.tankClass
+    tankClass: b.tankClass,
+    recoil: Math.round((b.recoil || 0) * 10) / 10,
+    barrelState: buildBarrelStateSnapshot(b)
   }));
 
   const publicShapes = shapes.map(s => ({
