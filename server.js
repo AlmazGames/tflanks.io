@@ -731,7 +731,7 @@ function firePlayerClass(p) {
   const a = p.angle;
   const cosA = Math.cos(a);
   const sinA = Math.sin(a);
-  const baseReload = Math.max(10, Math.round((58 * (1 - (p.stats.reload || 0) * 0.045)) / SPEED_MULT));
+  const baseReload = Math.max(32, Math.round(58 * (1 - (p.stats.reload || 0) * 0.045)));
   const cls = p.tankClass || 'tank';
   if (!Array.isArray(p.pendingShots)) p.pendingShots = [];
 
@@ -861,7 +861,7 @@ function firePlayerClass(p) {
   }
 
   const mult = Object.prototype.hasOwnProperty.call(CLASS_RELOAD_MULTS, cls) ? CLASS_RELOAD_MULTS[cls] : 1.0;
-  p.reload = Math.max(6, Math.round(baseReload * mult));
+  p.reload = Math.max(16, Math.round(baseReload * mult));
 }
 
 function stepPhysics() {
@@ -1024,7 +1024,7 @@ function stepPhysics() {
       const shotAng = bot.angle + (Math.random() - 0.5) * bot.aimJitter;
       spawnBullet(bot.id, 'bot', bot.x + Math.cos(shotAng) * 42, bot.y + Math.sin(shotAng) * 42, shotAng, 3.25 * SPEED_MULT * 1.02, 9.6, 12.5, 1.0, Math.max(5, Math.round(28 / SPEED_MULT)), bot.color, bot.vx, bot.vy);
       bot.recoil = 8;
-      bot.reload = Math.max(8, Math.round(52 / SPEED_MULT));
+      bot.reload = 52;
     }
 
     if (bot.hp < bot.maxHp) {
