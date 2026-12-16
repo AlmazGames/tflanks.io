@@ -1702,7 +1702,10 @@ function stepPhysics() {
             absorbServerTankXpIntoShape(s, p.score);
             p.hp = 0;
             p.alive = false;
-            try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score })); } catch {}
+            p.lastDeathScore = Math.floor(p.score);
+            const nextRespawnScore = Math.floor(p.lastDeathScore * 0.5);
+            const nextRespawnLevel = getLevelFromScore(nextRespawnScore);
+            try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score, respawnScore: nextRespawnScore, respawnLevel: nextRespawnLevel })); } catch {}
             break;
           }
         }
@@ -1739,7 +1742,10 @@ function stepPhysics() {
         if (p.hp <= 0) {
           p.hp = 0;
           p.alive = false;
-          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score })); } catch {}
+          p.lastDeathScore = Math.floor(p.score);
+          const nextRespawnScore = Math.floor(p.lastDeathScore * 0.5);
+          const nextRespawnLevel = getLevelFromScore(nextRespawnScore);
+          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score, respawnScore: nextRespawnScore, respawnLevel: nextRespawnLevel })); } catch {}
           break;
         }
       }
@@ -1773,13 +1779,19 @@ function stepPhysics() {
           other.hp = 0;
           other.alive = false;
           p.score += Math.max(200, Math.round(other.score * 0.4));
-          try { other.ws.send(JSON.stringify({ type: 'dead', score: other.score })); } catch {}
+          other.lastDeathScore = Math.floor(other.score);
+          const nextRespawnScore = Math.floor(other.lastDeathScore * 0.5);
+          const nextRespawnLevel = getLevelFromScore(nextRespawnScore);
+          try { other.ws.send(JSON.stringify({ type: 'dead', score: other.score, respawnScore: nextRespawnScore, respawnLevel: nextRespawnLevel })); } catch {}
         }
         if (p.hp <= 0) {
           p.hp = 0;
           p.alive = false;
           other.score += Math.max(200, Math.round(p.score * 0.4));
-          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score })); } catch {}
+          p.lastDeathScore = Math.floor(p.score);
+          const nextRespawnScore = Math.floor(p.lastDeathScore * 0.5);
+          const nextRespawnLevel = getLevelFromScore(nextRespawnScore);
+          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score, respawnScore: nextRespawnScore, respawnLevel: nextRespawnLevel })); } catch {}
           break;
         }
       }
@@ -1907,7 +1919,10 @@ function stepPhysics() {
               ownerBot.aggroTimer = Math.round(210 * STEP_SCALE);
             }
           }
-          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score })); } catch {}
+          p.lastDeathScore = Math.floor(p.score);
+          const nextRespawnScore = Math.floor(p.lastDeathScore * 0.5);
+          const nextRespawnLevel = getLevelFromScore(nextRespawnScore);
+          try { p.ws.send(JSON.stringify({ type: 'dead', score: p.score, respawnScore: nextRespawnScore, respawnLevel: nextRespawnLevel })); } catch {}
         }
         if (b.damage <= 0.4 || b.life <= 0) {
           bullets.splice(i, 1);
@@ -1956,6 +1971,7 @@ wss.on('connection', (ws) => {
     hp: 100,
     maxHp: 100,
     score: 0,
+    lastDeathScore: 0,
     lastEarnedLevel: 1,
     upgradePoints: 0,
     tankClass: 'tank',
@@ -1993,11 +2009,21 @@ wss.on('connection', (ws) => {
       player.vy = 0;
       player.recoilVx = 0;
       player.recoilVy = 0;
-      player.score = 0;
-      player.lastEarnedLevel = 1;
-      player.upgradePoints = 0;
+      let startLvl = 1;
+      if (player.mode === 'ffa') {
+        const startScore = Math.floor((player.lastDeathScore || 0) * 0.5);
+        player.score = startScore;
+        player.lastDeathScore = 0;
+        startLvl = getLevelFromScore(startScore);
+        player.lastEarnedLevel = startLvl;
+        player.upgradePoints = Math.max(0, startLvl - 1);
+      } else {
+        player.score = 0;
+        player.lastEarnedLevel = 1;
+        player.upgradePoints = 0;
+      }
       player.tankClass = 'tank';
-      player.radius = 26;
+      player.radius = Math.round(26 * (1 + (Math.min(45, Math.max(1, startLvl)) - 1) * 0.01) * 100) / 100;
       player.maxHp = 100;
       player.hp = 100;
       player.reload = 0;
