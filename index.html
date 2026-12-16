@@ -1259,6 +1259,17 @@ function connectSpectatorSocket() {
                 onlineWaitingState = false;
                 setConnectingOverlay(false);
             }
+            if (!inMenu && data.self && (data.self.alive === false || data.self.hp <= 0)) {
+                setRespawnHintLevel(data.respawnLevel);
+                player.hp = 0;
+                player.displayHp = 0;
+                selfTargetPos.hp = 0;
+                isGameOver = true;
+                menuTriggeredOnDeath = false;
+                initSpectatorCameraPosition();
+                openMainMenu();
+                return;
+            }
             syncClientFromServerState(data);
         } else if (data.type === 'dead') {
             setRespawnHintLevel(data.respawnLevel);
@@ -5164,6 +5175,8 @@ function draw() {
             ctx.stroke();
             ctx.restore();
         }
+
+        if (!player.alive || player.hp <= 0) return;
 
         if (player.deathAlpha > 0) {
             const alphaVal = Math.max(0, player.deathAlpha);
