@@ -1176,6 +1176,7 @@ function drawHealthBar(ctx, x, y, width, height, hp, maxHp, color) {
     if (hp >= maxHp - 0.1 || hp <= 0.05) return;
     const ratio = Math.max(0, Math.min(1, hp / maxHp));
     const r = height / 2;
+    const barColor = color === '#86e374' ? '#00b2e1' : color;
 
     ctx.save();
     ctx.beginPath();
@@ -1186,11 +1187,12 @@ function drawHealthBar(ctx, x, y, width, height, hp, maxHp, color) {
     if (ratio > 0) {
         ctx.beginPath();
         ctx.roundRect(x - width / 2 + 1.5, y + 1.5, Math.max(height - 3, (width - 3) * ratio), height - 3, r);
-        ctx.fillStyle = color;
+        ctx.fillStyle = barColor;
         ctx.fill();
     }
     ctx.restore();
 }
+
 
 const WING_BACK_SPREAD_ANGLES = [-65 * Math.PI / 180, -35 * Math.PI / 180, 35 * Math.PI / 180, 65 * Math.PI / 180];
 function getWingRearBarrelWorldAngles(baseFacingAngle) {
