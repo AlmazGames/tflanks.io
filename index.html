@@ -724,6 +724,227 @@ let onlineBullets = [];
 let lastInputSendTime = 0;
 let lastFrameTimeMs = performance.now();
 
+const spectatorCam = {
+    x: DEFAULT_WORLD_SIZE / 2,
+    y: DEFAULT_WORLD_SIZE / 2,
+    zoom: 1.0,
+    targetId: null,
+    lastTargetX: DEFAULT_WORLD_SIZE / 2,
+    lastTargetY: DEFAULT_WORLD_SIZE / 2,
+    transitionTimer: 0,
+    transitionDuration: 1.8,
+    arcStartX: DEFAULT_WORLD_SIZE / 2,
+    arcStartY: DEFAULT_WORLD_SIZE / 2,
+    arcControlX: DEFAULT_WORLD_SIZE / 2,
+    arcControlY: DEFAULT_WORLD_SIZE / 2,
+    arcInitialized: false,
+    orbitAngle: Math.random() * Math.PI * 2,
+    handoverBlend: 0
+};
+
+function getSpectatorCandidates() {
+    const useOnline = Boolean(ONLINE_SERVER_URL) && onlineConnected;
+    const candidates = [];
+    if (useOnline) {
+        for (const p of onlinePlayers) {
+            if (!p || p.id === onlineSelfId) continue;
+            if (p.alive === false || (typeof p.hp === 'number' && p.hp <= 0)) continue;
+            candidates.push({
+                id: p.id,
+                x: p.x,
+                y: p.y,
+                hp: p.hp,
+                score: p.score || 0
+            });
+        }
+        for (const b of onlineBots) {
+            if (!b) continue;
+            if ((typeof b.respawnTimer === 'number' && b.respawnTimer > 0) || (typeof b.hp === 'number' && b.hp <= 0)) continue;
+            candidates.push({
+                id: b.id,
+                x: b.x,
+                y: b.y,
+                hp: b.hp,
+                score: b.score || 0
+            });
+        }
+    } else {
+        for (const b of worldBots) {
+            if (!b || b.respawnTimer > 0 || b.hp <= 0) continue;
+            candidates.push({
+                id: b.id,
+                x: b.x,
+                y: b.y,
+                hp: b.hp,
+                score: b.score || 0
+            });
+        }
+    }
+    return candidates;
+}
+
+function pickBestSpectateTarget(candidates, excludeId = null) {
+    if (!candidates || candidates.length === 0) return null;
+    const pool = excludeId && candidates.length > 1
+        ? candidates.filter(c => c.id !== excludeId)
+        : candidates;
+    const center = DEFAULT_WORLD_SIZE / 2;
+    let best = pool[0];
+    let bestWeight = -Infinity;
+    for (const c of pool) {
+        const distCenter = Math.hypot(c.x - center, c.y - center);
+        const centerProximity = Math.max(0, 1 - distCenter / (DEFAULT_WORLD_SIZE * 0.72));
+        const weight = (c.score || 0) * 1.15 + centerProximity * 1400;
+        if (weight > bestWeight) {
+            bestWeight = weight;
+            best = c;
+        }
+    }
+    return best;
+}
+
+function initSpectatorCameraPosition() {
+    const ws = DEFAULT_WORLD_SIZE;
+    const candidates = getSpectatorCandidates();
+    const best = pickBestSpectateTarget(candidates);
+    if (best) {
+        spectatorCam.targetId = best.id;
+        spectatorCam.x = best.x;
+        spectatorCam.y = best.y;
+        spectatorCam.lastTargetX = best.x;
+        spectatorCam.lastTargetY = best.y;
+        spectatorCam.zoom = 1.0;
+    } else {
+        spectatorCam.targetId = null;
+        spectatorCam.x = ws / 2;
+        spectatorCam.y = ws / 2;
+        spectatorCam.lastTargetX = ws / 2;
+        spectatorCam.lastTargetY = ws / 2;
+        spectatorCam.zoom = 0.68;
+    }
+    spectatorCam.transitionTimer = 0;
+    spectatorCam.arcInitialized = false;
+}
+
+function updateSpectatorCamera(dtSec) {
+    const ws = DEFAULT_WORLD_SIZE;
+    const halfWorld = ws / 2;
+    const candidates = getSpectatorCandidates();
+    const timeScale = Math.max(0.25, Math.min(2.5, dtSec * 60));
+
+    if (candidates.length === 0) {
+        spectatorCam.targetId = null;
+        spectatorCam.transitionTimer = 0;
+        spectatorCam.arcInitialized = false;
+        spectatorCam.orbitAngle += 0.22 * dtSec;
+        const orbitRadius = ws * 0.22;
+        const desiredX = halfWorld + Math.cos(spectatorCam.orbitAngle) * orbitRadius;
+        const desiredY = halfWorld + Math.sin(spectatorCam.orbitAngle) * orbitRadius;
+        const followAlpha = 1 - Math.pow(1 - 0.04, timeScale);
+        spectatorCam.x += (desiredX - spectatorCam.x) * followAlpha;
+        spectatorCam.y += (desiredY - spectatorCam.y) * followAlpha;
+        const zoomAlpha = 1 - Math.pow(1 - 0.05, timeScale);
+        spectatorCam.zoom += (0.65 - spectatorCam.zoom) * zoomAlpha;
+        return;
+    }
+
+    let currentTarget = spectatorCam.targetId
+        ? candidates.find(c => c.id === spectatorCam.targetId)
+        : null;
+
+    if (spectatorCam.transitionTimer > 0) {
+        spectatorCam.transitionTimer = Math.max(0, spectatorCam.transitionTimer - dtSec);
+        const elapsed = spectatorCam.transitionDuration - spectatorCam.transitionTimer;
+        const halfDur = spectatorCam.transitionDuration * 0.5;
+
+        if (elapsed <= halfDur) {
+            const t1 = Math.max(0, Math.min(1, elapsed / halfDur));
+            const easeOut = 1 - Math.pow(1 - t1, 2.2);
+            const targetZoomOut = 0.65;
+            spectatorCam.zoom += (1.0 + (targetZoomOut - 1.0) * easeOut - spectatorCam.zoom) * (1 - Math.pow(1 - 0.14, timeScale));
+            const slowAlpha = (1 - Math.pow(1 - 0.035, timeScale)) * (1 - t1 * 0.75);
+            spectatorCam.x += (spectatorCam.lastTargetX - spectatorCam.x) * slowAlpha;
+            spectatorCam.y += (spectatorCam.lastTargetY - spectatorCam.y) * slowAlpha;
+            spectatorCam.arcInitialized = false;
+        } else {
+            if (!currentTarget) {
+                currentTarget = pickBestSpectateTarget(candidates, spectatorCam.targetId);
+                spectatorCam.targetId = currentTarget ? currentTarget.id : null;
+            }
+            if (currentTarget) {
+                spectatorCam.lastTargetX = currentTarget.x;
+                spectatorCam.lastTargetY = currentTarget.y;
+
+                if (!spectatorCam.arcInitialized) {
+                    spectatorCam.arcStartX = spectatorCam.x;
+                    spectatorCam.arcStartY = spectatorCam.y;
+                    const midX = (spectatorCam.arcStartX + currentTarget.x) * 0.5;
+                    const midY = (spectatorCam.arcStartY + currentTarget.y) * 0.5;
+                    const dx = currentTarget.x - spectatorCam.arcStartX;
+                    const dy = currentTarget.y - spectatorCam.arcStartY;
+                    const dist = Math.hypot(dx, dy);
+                    const arcOffset = Math.min(260, dist * 0.28);
+                    const nx = dist > 1 ? -dy / dist : 0;
+                    const ny = dist > 1 ? dx / dist : 0;
+                    spectatorCam.arcControlX = midX + nx * arcOffset;
+                    spectatorCam.arcControlY = midY + ny * arcOffset;
+                    spectatorCam.arcInitialized = true;
+                }
+
+                const t2 = Math.max(0, Math.min(1, (elapsed - halfDur) / halfDur));
+                const easeInOut = t2 < 0.5
+                    ? 2 * t2 * t2
+                    : 1 - Math.pow(-2 * t2 + 2, 2) / 2;
+
+                const invT = 1 - easeInOut;
+                const bezierX = invT * invT * spectatorCam.arcStartX
+                    + 2 * invT * easeInOut * spectatorCam.arcControlX
+                    + easeInOut * easeInOut * currentTarget.x;
+                const bezierY = invT * invT * spectatorCam.arcStartY
+                    + 2 * invT * easeInOut * spectatorCam.arcControlY
+                    + easeInOut * easeInOut * currentTarget.y;
+
+                const flyAlpha = 1 - Math.pow(1 - 0.16, timeScale);
+                spectatorCam.x += (bezierX - spectatorCam.x) * flyAlpha;
+                spectatorCam.y += (bezierY - spectatorCam.y) * flyAlpha;
+
+                const desiredZoom = 0.65 + (1.0 - 0.65) * easeInOut;
+                const zoomAlpha = 1 - Math.pow(1 - 0.12, timeScale);
+                spectatorCam.zoom += (desiredZoom - spectatorCam.zoom) * zoomAlpha;
+            }
+        }
+
+        if (spectatorCam.transitionTimer <= 0) {
+            spectatorCam.arcInitialized = false;
+            if (!currentTarget) {
+                currentTarget = pickBestSpectateTarget(candidates, spectatorCam.targetId);
+                spectatorCam.targetId = currentTarget ? currentTarget.id : null;
+            }
+        }
+        return;
+    }
+
+    if (!currentTarget) {
+        if (spectatorCam.targetId !== null) {
+            spectatorCam.transitionTimer = spectatorCam.transitionDuration;
+            spectatorCam.arcInitialized = false;
+            return;
+        }
+        currentTarget = pickBestSpectateTarget(candidates);
+        spectatorCam.targetId = currentTarget ? currentTarget.id : null;
+    }
+
+    if (currentTarget) {
+        spectatorCam.lastTargetX = currentTarget.x;
+        spectatorCam.lastTargetY = currentTarget.y;
+        const followAlpha = 1 - Math.pow(1 - 0.08, timeScale);
+        spectatorCam.x += (currentTarget.x - spectatorCam.x) * followAlpha;
+        spectatorCam.y += (currentTarget.y - spectatorCam.y) * followAlpha;
+        const zoomAlpha = 1 - Math.pow(1 - 0.08, timeScale);
+        spectatorCam.zoom += (1.0 - spectatorCam.zoom) * zoomAlpha;
+    }
+}
+
 const interpMaps = {
     players: new Map(),
     bots: new Map(),
@@ -946,7 +1167,8 @@ function syncClientFromServerState(data) {
 }
 
 function stepOnlineInterpolation(dtSec) {
-    if (!isOnlineFfaActive() || !onlineConnected) return;
+    const onlineLive = (inMenu || isOnlineFfaActive()) && onlineConnected;
+    if (!onlineLive) return;
 
     if (typeof selfTargetPos.x === 'number' && typeof selfTargetPos.y === 'number') {
         const selfAlpha = getFrameAlpha(dtSec, 22);
@@ -965,24 +1187,27 @@ function stepOnlineInterpolation(dtSec) {
     onlineBullets = stepInterpolatedEntities(interpMaps.bullets, dtSec, 26, 26, 20);
 }
 
-function connectOnlineFfa(nick) {
+let spectatorReconnectTimer = null;
+
+function connectSpectatorSocket() {
     if (!ONLINE_SERVER_URL) return;
-    if (onlineSocket) {
-        try { onlineSocket.close(); } catch {}
-        onlineSocket = null;
+    if (onlineSocket && (onlineSocket.readyState === WebSocket.OPEN || onlineSocket.readyState === WebSocket.CONNECTING)) {
+        return;
     }
-    clearInterpolationBuffers();
-    selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
-    onlineConnected = false;
-    onlineWaitingState = true;
-    setConnectingOverlay(true);
+    if (spectatorReconnectTimer) {
+        clearTimeout(spectatorReconnectTimer);
+        spectatorReconnectTimer = null;
+    }
 
     const ws = new WebSocket(ONLINE_SERVER_URL);
     onlineSocket = ws;
 
     ws.addEventListener('open', () => {
-        const modeId = GAME_MODES[currentModeIndex]?.id || 'ffa';
-        ws.send(JSON.stringify({ type: 'join', nick: nick || 'Tank', mode: modeId }));
+        onlineConnected = true;
+        if (!inMenu && isOnlineFfaActive()) {
+            const modeId = GAME_MODES[currentModeIndex]?.id || 'ffa';
+            ws.send(JSON.stringify({ type: 'join', nick: playerNickname || 'Tank', mode: modeId }));
+        }
     });
 
     ws.addEventListener('message', (ev) => {
@@ -995,15 +1220,19 @@ function connectOnlineFfa(nick) {
             onlineConnected = true;
         } else if (data.type === 'state') {
             onlineConnected = true;
-            onlineWaitingState = false;
-            setConnectingOverlay(false);
+            if (!inMenu && isOnlineFfaActive()) {
+                onlineWaitingState = false;
+                setConnectingOverlay(false);
+            }
             syncClientFromServerState(data);
         } else if (data.type === 'dead') {
-            player.hp = 0;
-            player.displayHp = 0;
-            selfTargetPos.hp = 0;
-            isGameOver = true;
-            menuTriggeredOnDeath = false;
+            if (!inMenu) {
+                player.hp = 0;
+                player.displayHp = 0;
+                selfTargetPos.hp = 0;
+                isGameOver = true;
+                menuTriggeredOnDeath = false;
+            }
         }
     });
 
@@ -1012,6 +1241,14 @@ function connectOnlineFfa(nick) {
         if (!inMenu && isOnlineFfaActive()) {
             onlineWaitingState = true;
             setConnectingOverlay(true);
+        }
+        if (!spectatorReconnectTimer) {
+            spectatorReconnectTimer = setTimeout(() => {
+                spectatorReconnectTimer = null;
+                if (inMenu || isOnlineFfaActive()) {
+                    connectSpectatorSocket();
+                }
+            }, 1500);
         }
     });
 
@@ -1022,6 +1259,29 @@ function connectOnlineFfa(nick) {
             setConnectingOverlay(true);
         }
     });
+}
+
+function connectOnlineFfa(nick) {
+    if (!ONLINE_SERVER_URL) return;
+    selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
+    const modeId = GAME_MODES[currentModeIndex]?.id || 'ffa';
+
+    if (onlineSocket && onlineSocket.readyState === WebSocket.OPEN) {
+        onlineWaitingState = true;
+        setConnectingOverlay(true);
+        onlineSocket.send(JSON.stringify({ type: 'join', nick: nick || 'Tank', mode: modeId }));
+        return;
+    }
+
+    if (onlineSocket) {
+        try { onlineSocket.close(); } catch {}
+        onlineSocket = null;
+    }
+    clearInterpolationBuffers();
+    onlineConnected = false;
+    onlineWaitingState = true;
+    setConnectingOverlay(true);
+    connectSpectatorSocket();
 }
 
 function sendOnlineInput(moveX, moveY, angle, shooting) {
@@ -1039,16 +1299,32 @@ function sendOnlineInput(moveX, moveY, angle, shooting) {
 }
 
 function startGameFromMenu() {
+    const prevCamX = spectatorCam.x;
+    const prevCamY = spectatorCam.y;
+    const prevCamZoom = spectatorCam.zoom;
+
     playerNickname = nickInput.value.trim().slice(0, 18);
     localStorage.setItem('tflanks_nick', playerNickname);
     autofireEnabled = false;
     autospinEnabled = false;
     toasts.length = 0;
-    clearInterpolationBuffers();
     selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
-    rebuildWorldShapes();
-    resetLeaderboardBots();
+    if (!isOnlineFfaActive()) {
+        clearInterpolationBuffers();
+        rebuildWorldShapes();
+        resetLeaderboardBots();
+    }
     resetPlayer();
+
+    // Плавный переход камеры из режима наблюдателя на танк игрока
+    spectatorCam.targetId = null;
+    spectatorCam.transitionTimer = 0;
+    spectatorCam.arcInitialized = false;
+    spectatorCam.x = prevCamX;
+    spectatorCam.y = prevCamY;
+    spectatorCam.zoom = prevCamZoom;
+    spectatorCam.handoverBlend = 1.0;
+
     inMenu = false;
     menuOverlay.classList.add('hidden');
     if (isOnlineFfaActive()) {
@@ -1069,7 +1345,12 @@ function openMainMenu() {
     joysticks.move.active = false;
     joysticks.aim.active = false;
     mouseDown = false;
+    spectatorCam.handoverBlend = 0;
+    spectatorCam.targetId = null;
+    spectatorCam.transitionTimer = 0;
+    spectatorCam.arcInitialized = false;
     menuOverlay.classList.remove('hidden');
+    connectSpectatorSocket();
 }
 
 bindReliableTap(playBtn, startGameFromMenu);
@@ -2153,7 +2434,7 @@ function drawRadar(ctx) {
             drawGreyRadarDot(bot.x, bot.y, 6.5);
         }
 
-        if (isOnlineFfaActive() && onlineConnected) {
+        if (useOnlineRender) {
             for (const op of onlinePlayers) {
                 if (op.id === onlineSelfId || op.hp <= 0 || op.alive === false) continue;
                 drawGreyRadarDot(op.x, op.y, 7.2);
@@ -4288,13 +4569,33 @@ function updateAmbientShapes() {
 }
 
 function update(dtSec = 1 / 60) {
-    updateLeaderboardBots();
+    if (!onlineConnected) {
+        updateLeaderboardBots();
+    }
     updateSmoothStatLevels();
     updateClassCardsAnimation();
-    if (inMenu || sandboxPickerOpen || onlineWaitingState) {
+    if (inMenu) {
+        if (onlineConnected) {
+            stepOnlineInterpolation(dtSec);
+        } else {
+            updateAmbientShapes();
+        }
+        updateSpectatorCamera(dtSec);
+        return;
+    }
+    if (sandboxPickerOpen || onlineWaitingState) {
         if (!isOnlineFfaActive()) updateAmbientShapes();
         else stepOnlineInterpolation(dtSec);
         return;
+    }
+    if (spectatorCam.handoverBlend > 0) {
+        const blendAlpha = 1 - Math.pow(1 - 0.12, Math.max(0.25, Math.min(2.5, dtSec * 60)));
+        spectatorCam.x += (player.x - spectatorCam.x) * blendAlpha;
+        spectatorCam.y += (player.y - spectatorCam.y) * blendAlpha;
+        spectatorCam.handoverBlend *= Math.pow(0.86, Math.max(0.25, Math.min(2.5, dtSec * 60)));
+        if (spectatorCam.handoverBlend < 0.01 && Math.hypot(player.x - spectatorCam.x, player.y - spectatorCam.y) < 1.5) {
+            spectatorCam.handoverBlend = 0;
+        }
     }
 
     if (isGameOver) {
@@ -4732,27 +5033,50 @@ function draw() {
     ctx.fillRect(0, 0, width, height);
 
     ctx.save();
-    const camZoom = getCameraZoom();
+    const arenaWorldSize = inMenu ? DEFAULT_WORLD_SIZE : getWorldSize();
+    const baseCamZoom = getCameraZoom();
+    let camX = player.x;
+    let camY = player.y;
+    let camZoom = baseCamZoom;
+
+    if (inMenu) {
+        camX = spectatorCam.x;
+        camY = spectatorCam.y;
+        const responsiveBase = (width < 900 || height < 560)
+            ? Math.max(0.58, Math.min(0.88, Math.min(width / 820, height / 540)))
+            : 1.0;
+        camZoom = responsiveBase * spectatorCam.zoom;
+    } else if (spectatorCam.handoverBlend > 0) {
+        const b = spectatorCam.handoverBlend;
+        camX = player.x + (spectatorCam.x - player.x) * b;
+        camY = player.y + (spectatorCam.y - player.y) * b;
+        const responsiveBase = (width < 900 || height < 560)
+            ? Math.max(0.58, Math.min(0.88, Math.min(width / 820, height / 540)))
+            : 1.0;
+        const specZoom = responsiveBase * spectatorCam.zoom;
+        camZoom = baseCamZoom + (specZoom - baseCamZoom) * b;
+    }
+
     ctx.translate(width / 2, height / 2);
     ctx.scale(camZoom, camZoom);
-    ctx.translate(-player.x, -player.y);
+    ctx.translate(-camX, -camY);
 
     const viewWorldW = width / camZoom;
     const viewWorldH = height / camZoom;
-    const worldLeft = player.x - viewWorldW / 2;
-    const worldTop = player.y - viewWorldH / 2;
+    const worldLeft = camX - viewWorldW / 2;
+    const worldTop = camY - viewWorldH / 2;
 
     const gridSize = 45;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.05)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    for (let x = 0; x <= getWorldSize(); x += gridSize) {
+    for (let x = 0; x <= arenaWorldSize; x += gridSize) {
         ctx.moveTo(x, 0);
-        ctx.lineTo(x, getWorldSize());
+        ctx.lineTo(x, arenaWorldSize);
     }
-    for (let y = 0; y <= getWorldSize(); y += gridSize) {
+    for (let y = 0; y <= arenaWorldSize; y += gridSize) {
         ctx.moveTo(0, y);
-        ctx.lineTo(getWorldSize(), y);
+        ctx.lineTo(arenaWorldSize, y);
     }
     ctx.stroke();
 
@@ -4763,16 +5087,17 @@ function draw() {
     const outerH = viewWorldH + 280;
     ctx.beginPath();
     ctx.rect(outerX, outerY, outerW, outerH);
-    ctx.rect(0, 0, getWorldSize(), getWorldSize());
+    ctx.rect(0, 0, arenaWorldSize, arenaWorldSize);
     ctx.fillStyle = 'rgba(26, 26, 26, 0.24)';
     ctx.fill('evenodd');
     ctx.restore();
 
     ctx.strokeStyle = 'rgba(24, 24, 24, 0.45)';
     ctx.lineWidth = 10;
-    ctx.strokeRect(0, 0, getWorldSize(), getWorldSize());
+    ctx.strokeRect(0, 0, arenaWorldSize, arenaWorldSize);
 
-    const renderShapes = (isOnlineFfaActive() && onlineConnected) ? onlineShapes : shapes;
+    const useOnlineRender = (inMenu || isOnlineFfaActive()) && onlineConnected;
+    const renderShapes = useOnlineRender ? onlineShapes : shapes;
     for (const s of renderShapes) {
         const softColor = blendHexColor(s.color, '#ffffff', s.glowIntensity || 0);
         ctx.save();
@@ -4822,8 +5147,8 @@ function draw() {
         }
     }
 
-    if (GAME_MODES[currentModeIndex]?.id === 'ffa') {
-        const renderBots = (isOnlineFfaActive() && onlineConnected) ? onlineBots : worldBots;
+    if (inMenu || GAME_MODES[currentModeIndex]?.id === 'ffa') {
+        const renderBots = useOnlineRender ? onlineBots : worldBots;
         for (const bot of renderBots) {
             if (bot.respawnTimer > 0) continue;
             const botClass = bot.tankClass || 'tank';
@@ -4853,16 +5178,95 @@ function draw() {
 
             ctx.save();
             ctx.rotate(bAngle);
+            const botScale = bRadius / 26;
+            ctx.scale(botScale, botScale);
+            const bBs = bot.barrelState || null;
             if (botClass === 'twin') {
-                drawBotGun(0 - bRecoil, -18.5, 44, 18.5, 2.5);
-                drawBotGun(0 - bRecoil, 0, 44, 18.5, 2.5);
+                drawBotGun(0 - (bBs ? bBs.twinRecoilTop : bRecoil), -18.5, 44, 18.5, 2.5);
+                drawBotGun(0 - (bBs ? bBs.twinRecoilBot : bRecoil), 0, 44, 18.5, 2.5);
             } else if (botClass === 'sniper') {
                 drawBotGun(0 - bRecoil, -9.5, 55, 19, 3);
+            } else if (botClass === 'longshot') {
+                drawBotGun(0 - bRecoil, -11.25, 64, 22.5, 3.2);
+            } else if (botClass === 'repeater') {
+                drawBotGun(24 - (bBs ? bBs.repeaterSubRecoil : bRecoil), -8.2, 36, 16.4, 2.8);
+                drawBotGun(0 - bRecoil, -9.5, 55, 19, 3);
+            } else if (botClass === 'deadeye') {
+                drawBotGun(0 - bRecoil, -12.77, 74.56, 25.54, 3.4);
             } else if (botClass === 'heavy') {
                 drawBotGun(0 - bRecoil, -13.25, 45, 26.5, 3.2);
+            } else if (botClass === 'big') {
+                drawBotGun(0 - bRecoil, -15.5, 46, 31, 3.5);
+            } else if (botClass === 'mega') {
+                drawBotGun(0 - bRecoil, -19.0, 52, 38, 4.2);
             } else if (botClass === 'flank_guard') {
                 drawBotGun(0 - bRecoil, -10.5, 43, 21, 3);
-                drawBotGun(-39 + bBackRecoil, -9.5, 39, 19, 3);
+                drawBotGun(-39 + (bBs ? bBs.flankRecoilBack : bBackRecoil), -9.5, 39, 19, 3);
+            } else if (botClass === 'twin_flank') {
+                drawBotGun(0 - (bBs ? bBs.twinRecoilTop : bRecoil), -18.5, 44, 18.5, 2.5);
+                drawBotGun(0 - (bBs ? bBs.twinRecoilBot : bRecoil), 0, 44, 18.5, 2.5);
+                drawBotGun(-44 + (bBs ? bBs.twinFlankRecoilBackTop : bRecoil), -18.5, 44, 18.5, 2.5);
+                drawBotGun(-44 + (bBs ? bBs.twinFlankRecoilBackBot : bRecoil), 0, 44, 18.5, 2.5);
+            } else if (botClass === 'crossfire') {
+                drawBotGun(0 - bRecoil, -10.5, 44, 21, 3);
+                drawBotGun(-44 + bRecoil, -10.5, 44, 21, 3);
+                drawBotGun(-10.5, -44 + bRecoil, 21, 44, 3);
+                drawBotGun(-10.5, 0 - bRecoil, 21, 44, 3);
+            } else if (botClass === 'star') {
+                const sDiag = bBs ? bBs.starDiagRecoil : bRecoil;
+                const sStr = bBs ? bBs.starStraightRecoil : bRecoil;
+                for (let d = 0; d < 4; d++) {
+                    ctx.save();
+                    ctx.rotate((Math.PI / 4) + (d * Math.PI) / 2);
+                    drawBotGun(0 - sDiag, -10.5, 44, 21, 3);
+                    ctx.restore();
+                }
+                for (let s = 0; s < 4; s++) {
+                    ctx.save();
+                    ctx.rotate((s * Math.PI) / 2);
+                    drawBotGun(0 - sStr, -10.5, 44, 21, 3);
+                    ctx.restore();
+                }
+            } else if (botClass === 'triad') {
+                for (let tIdx = 0; tIdx < TRIAD_BRANCH_ANGLES.length; tIdx++) {
+                    ctx.save();
+                    ctx.rotate(TRIAD_BRANCH_ANGLES[tIdx]);
+                    drawBotGun(0 - (bBs ? bBs.triadRecoilTop[tIdx] : bRecoil), -18.5, 44, 18.5, 2.5);
+                    drawBotGun(0 - (bBs ? bBs.triadRecoilBot[tIdx] : bRecoil), 0, 44, 18.5, 2.5);
+                    ctx.restore();
+                }
+            } else if (botClass === 'jet') {
+                drawBotGun(0 - bRecoil, -10.5, 43, 21, 3);
+                ctx.save();
+                ctx.rotate(Math.PI - 0.42);
+                drawBotGun(0 - (bBs ? bBs.jetBackRecoilTop : bRecoil), -7.8, 40, 15.6, 2.8);
+                ctx.restore();
+                ctx.save();
+                ctx.rotate(Math.PI + 0.42);
+                drawBotGun(0 - (bBs ? bBs.jetBackRecoilBot : bRecoil), -7.8, 40, 15.6, 2.8);
+                ctx.restore();
+            } else if (botClass === 'rocket') {
+                drawBotGun(0 - bRecoil, -10.5, 43, 21, 3);
+                const rDefs = [
+                    { a: 132 * Math.PI / 180, l: 43 * 0.90 },
+                    { a: -132 * Math.PI / 180, l: 43 * 0.90 },
+                    { a: 150 * Math.PI / 180, l: 43 * 0.98 },
+                    { a: -150 * Math.PI / 180, l: 43 * 0.98 }
+                ];
+                for (let r = 0; r < rDefs.length; r++) {
+                    ctx.save();
+                    ctx.rotate(rDefs[r].a);
+                    drawBotGun(0 - (bBs ? bBs.rocketRearRecoil[r] : bRecoil), -10.5, rDefs[r].l, 21, 3);
+                    ctx.restore();
+                }
+            } else if (botClass === 'wing' || botClass === 'falcon') {
+                for (let w = 0; w < WING_BACK_SPREAD_ANGLES.length; w++) {
+                    ctx.save();
+                    ctx.rotate(Math.PI + WING_BACK_SPREAD_ANGLES[w]);
+                    drawBotGun(0 - (bBs ? bBs.wingRearRecoil[w] : bRecoil), -10.5, 42, 21, 3);
+                    ctx.restore();
+                }
+                drawBotGun(0 - bRecoil, -10.5, 43, 21, 3);
             } else {
                 drawBotGun(0 - bRecoil, -11, 44, 22, 3);
             }
@@ -4885,7 +5289,7 @@ function draw() {
             drawHealthBar(ctx, bot.x, bot.y + bRadius + 14, 52, 9, bot.displayHp ?? bot.hp, bot.maxHp, '#fc7677');
         }
 
-        const renderNetBullets = (isOnlineFfaActive() && onlineConnected) ? onlineBullets : botBullets;
+        const renderNetBullets = useOnlineRender ? onlineBullets : botBullets;
         for (const bb of renderNetBullets) {
             const lifeRatio = Math.max(0, (bb.life ?? 20) / Math.max(1, bb.maxLife ?? 35));
             const fadeFactor = Math.max(0, Math.min(1, Math.pow(lifeRatio, 2.2) * 1.35));
@@ -4930,16 +5334,95 @@ function draw() {
 
                 ctx.save();
                 ctx.rotate(opAngle);
+                const opScale = opRadius / 26;
+                ctx.scale(opScale, opScale);
+                const opBs = op.barrelState || null;
                 if (opClass === 'twin') {
-                    drawNetGun(0 - opRecoil, -18.5, 44, 18.5, 2.5);
-                    drawNetGun(0 - opRecoil, 0, 44, 18.5, 2.5);
+                    drawNetGun(0 - (opBs ? opBs.twinRecoilTop : opRecoil), -18.5, 44, 18.5, 2.5);
+                    drawNetGun(0 - (opBs ? opBs.twinRecoilBot : opRecoil), 0, 44, 18.5, 2.5);
                 } else if (opClass === 'sniper') {
                     drawNetGun(0 - opRecoil, -9.5, 55, 19, 3);
+                } else if (opClass === 'longshot') {
+                    drawNetGun(0 - opRecoil, -11.25, 64, 22.5, 3.2);
+                } else if (opClass === 'repeater') {
+                    drawNetGun(24 - (opBs ? opBs.repeaterSubRecoil : opRecoil), -8.2, 36, 16.4, 2.8);
+                    drawNetGun(0 - opRecoil, -9.5, 55, 19, 3);
+                } else if (opClass === 'deadeye') {
+                    drawNetGun(0 - opRecoil, -12.77, 74.56, 25.54, 3.4);
                 } else if (opClass === 'heavy') {
                     drawNetGun(0 - opRecoil, -13.25, 45, 26.5, 3.2);
+                } else if (opClass === 'big') {
+                    drawNetGun(0 - opRecoil, -15.5, 46, 31, 3.5);
+                } else if (opClass === 'mega') {
+                    drawNetGun(0 - opRecoil, -19.0, 52, 38, 4.2);
                 } else if (opClass === 'flank_guard') {
                     drawNetGun(0 - opRecoil, -10.5, 43, 21, 3);
-                    drawNetGun(-39 + opRecoil, -9.5, 39, 19, 3);
+                    drawNetGun(-39 + (opBs ? opBs.flankRecoilBack : opRecoil), -9.5, 39, 19, 3);
+                } else if (opClass === 'twin_flank') {
+                    drawNetGun(0 - (opBs ? opBs.twinRecoilTop : opRecoil), -18.5, 44, 18.5, 2.5);
+                    drawNetGun(0 - (opBs ? opBs.twinRecoilBot : opRecoil), 0, 44, 18.5, 2.5);
+                    drawNetGun(-44 + (opBs ? opBs.twinFlankRecoilBackTop : opRecoil), -18.5, 44, 18.5, 2.5);
+                    drawNetGun(-44 + (opBs ? opBs.twinFlankRecoilBackBot : opRecoil), 0, 44, 18.5, 2.5);
+                } else if (opClass === 'crossfire') {
+                    drawNetGun(0 - opRecoil, -10.5, 44, 21, 3);
+                    drawNetGun(-44 + opRecoil, -10.5, 44, 21, 3);
+                    drawNetGun(-10.5, -44 + opRecoil, 21, 44, 3);
+                    drawNetGun(-10.5, 0 - opRecoil, 21, 44, 3);
+                } else if (opClass === 'star') {
+                    const sDiag = opBs ? opBs.starDiagRecoil : opRecoil;
+                    const sStr = opBs ? opBs.starStraightRecoil : opRecoil;
+                    for (let d = 0; d < 4; d++) {
+                        ctx.save();
+                        ctx.rotate((Math.PI / 4) + (d * Math.PI) / 2);
+                        drawNetGun(0 - sDiag, -10.5, 44, 21, 3);
+                        ctx.restore();
+                    }
+                    for (let s = 0; s < 4; s++) {
+                        ctx.save();
+                        ctx.rotate((s * Math.PI) / 2);
+                        drawNetGun(0 - sStr, -10.5, 44, 21, 3);
+                        ctx.restore();
+                    }
+                } else if (opClass === 'triad') {
+                    for (let tIdx = 0; tIdx < TRIAD_BRANCH_ANGLES.length; tIdx++) {
+                        ctx.save();
+                        ctx.rotate(TRIAD_BRANCH_ANGLES[tIdx]);
+                        drawNetGun(0 - (opBs ? opBs.triadRecoilTop[tIdx] : opRecoil), -18.5, 44, 18.5, 2.5);
+                        drawNetGun(0 - (opBs ? opBs.triadRecoilBot[tIdx] : opRecoil), 0, 44, 18.5, 2.5);
+                        ctx.restore();
+                    }
+                } else if (opClass === 'jet') {
+                    drawNetGun(0 - opRecoil, -10.5, 43, 21, 3);
+                    ctx.save();
+                    ctx.rotate(Math.PI - 0.42);
+                    drawNetGun(0 - (opBs ? opBs.jetBackRecoilTop : opRecoil), -7.8, 40, 15.6, 2.8);
+                    ctx.restore();
+                    ctx.save();
+                    ctx.rotate(Math.PI + 0.42);
+                    drawNetGun(0 - (opBs ? opBs.jetBackRecoilBot : opRecoil), -7.8, 40, 15.6, 2.8);
+                    ctx.restore();
+                } else if (opClass === 'rocket') {
+                    drawNetGun(0 - opRecoil, -10.5, 43, 21, 3);
+                    const rDefs = [
+                        { a: 132 * Math.PI / 180, l: 43 * 0.90 },
+                        { a: -132 * Math.PI / 180, l: 43 * 0.90 },
+                        { a: 150 * Math.PI / 180, l: 43 * 0.98 },
+                        { a: -150 * Math.PI / 180, l: 43 * 0.98 }
+                    ];
+                    for (let r = 0; r < rDefs.length; r++) {
+                        ctx.save();
+                        ctx.rotate(rDefs[r].a);
+                        drawNetGun(0 - (opBs ? opBs.rocketRearRecoil[r] : opRecoil), -10.5, rDefs[r].l, 21, 3);
+                        ctx.restore();
+                    }
+                } else if (opClass === 'wing' || opClass === 'falcon') {
+                    for (let w = 0; w < WING_BACK_SPREAD_ANGLES.length; w++) {
+                        ctx.save();
+                        ctx.rotate(Math.PI + WING_BACK_SPREAD_ANGLES[w]);
+                        drawNetGun(0 - (opBs ? opBs.wingRearRecoil[w] : opRecoil), -10.5, 42, 21, 3);
+                        ctx.restore();
+                    }
+                    drawNetGun(0 - opRecoil, -10.5, 43, 21, 3);
                 } else {
                     drawNetGun(0 - opRecoil, -11, 44, 22, 3);
                 }
@@ -5012,6 +5495,8 @@ function loop(nowMs = performance.now()) {
     draw();
     requestAnimationFrame(loop);
 }
+initSpectatorCameraPosition();
+connectSpectatorSocket();
 requestAnimationFrame(loop);
 </script>
 </body>
