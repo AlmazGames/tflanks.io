@@ -1287,8 +1287,8 @@ function syncBotStatsAndClass(bot) {
 function spawnBotBullet(bot, angle, speedMult, radius, life, damageMult, muzzleDist) {
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
-    const rangeLife = Math.round(life * 1.9);
-    const baseSpeed = (3.1 + Math.min(1.15, (getBotLevel(bot.score) - 1) * 0.04)) * speedMult;
+    const rangeLife = Math.max(8, Math.round(life * 0.76));
+    const baseSpeed = (3.1 + Math.min(1.15, (getBotLevel(bot.score) - 1) * 0.04)) * speedMult * 1.02;
     const baseDmg = (11.5 + Math.min(18, (getBotLevel(bot.score) - 1) * 0.7)) * damageMult;
 
     botBullets.push({
@@ -2520,8 +2520,8 @@ function spawnClassBullet(angle, speedMult, radius, life, damageMult, penMult, m
     const bx = player.x + cosA * (muzzleDist * gs) + perpX * (sideOffset * gs);
     const by = player.y + sinA * (muzzleDist * gs) + perpY * (sideOffset * gs);
 
-    const rangeLife = Math.round(life * 2.25);
-    const bSpeed = getEffectiveBulletSpeed() * speedMult * 1.28;
+    const rangeLife = Math.max(8, Math.round(life * 0.90));
+    const bSpeed = getEffectiveBulletSpeed() * speedMult * 1.02;
     const bDamage = getEffectiveBulletDamage() * damageMult;
     const bPen = getEffectiveBulletPenetration() * penMult;
 
@@ -2632,8 +2632,8 @@ function fireRocketRearBarrel(idx) {
     const tipX = player.x + cosB * (rb.len * gs);
     const tipY = player.y + sinB * (rb.len * gs);
 
-    const rangeLife = Math.round(30 * 1.95);
-    const bSpeed = getEffectiveBulletSpeed() * 1.18 * 1.25;
+    const rangeLife = Math.max(8, Math.round(30 * 0.78));
+    const bSpeed = getEffectiveBulletSpeed() * 1.18 * 1.02;
     const bDamage = getEffectiveBulletDamage() * 0.56;
     const bPen = getEffectiveBulletPenetration() * 0.78;
 
@@ -4783,11 +4783,11 @@ function draw() {
 
     if (!inMenu) {
         for (const b of bullets) {
-            const lifeRatio = Math.max(0, b.life / b.maxLife);
+            const lifeRatio = Math.max(0, b.life / Math.max(1, b.maxLife));
             const dmgRatio = b.initialDamage ? Math.max(0.25, Math.min(1, b.damage / b.initialDamage)) : 1;
             const darkness = Math.round((1 - dmgRatio) * 38);
             const fillCol = darkenColor(b.color, darkness);
-            const fadeFactor = Math.max(0.15, Math.min(1, lifeRatio * 1.4));
+            const fadeFactor = Math.max(0, Math.min(1, Math.pow(lifeRatio, 2.2) * 1.35));
 
             ctx.save();
             ctx.globalAlpha = fadeFactor;
@@ -4886,7 +4886,7 @@ function draw() {
         const renderNetBullets = (isOnlineFfaActive() && onlineConnected) ? onlineBullets : botBullets;
         for (const bb of renderNetBullets) {
             const lifeRatio = Math.max(0, (bb.life ?? 20) / Math.max(1, bb.maxLife ?? 35));
-            const fadeFactor = Math.max(0.15, Math.min(1, lifeRatio * 1.4));
+            const fadeFactor = Math.max(0, Math.min(1, Math.pow(lifeRatio, 2.2) * 1.35));
             const bCol = bb.color || '#fc7677';
             ctx.save();
             ctx.globalAlpha = fadeFactor;
