@@ -1148,39 +1148,43 @@ function computeBotSteering(bot, targetEnemy, targetShape, lowHp) {
     }
   }
 
-  // 3. Безопасная дистанция от вражеских танков (избегаем случайного тарана о танки с высоким Body Damage)
+  // 3. Безопасная дистанция от других танков (минимальный радиус разведения, без отталкивания от текущей цели для brawler/flanker)
+  const ignoreCurrentTargetRepulsion = (bot.style === 'brawler' || bot.style === 'flanker') && targetEnemy;
+
   for (const p of players.values()) {
     if (!p.alive || p.hp <= 0) continue;
+    if (ignoreCurrentTargetRepulsion && targetEnemy.id === p.id) continue;
     const dx = bot.x - p.x;
     const dy = bot.y - p.y;
     const dist = Math.hypot(dx, dy);
-    const enemySafeDist = bot.radius + p.radius + 60;
+    const enemySafeDist = bot.radius + p.radius + 12;
     if (dist > 0.001 && dist < enemySafeDist) {
       const f = (enemySafeDist - dist) / enemySafeDist;
       const nx = dx / dist;
       const ny = dy / dist;
       const tangX = -ny * bot.strafePhase;
       const tangY = nx * bot.strafePhase;
-      steerX += nx * f * 2.1 + tangX * f * 0.9;
-      steerY += ny * f * 2.1 + tangY * f * 0.9;
+      steerX += nx * f * 1.5 + tangX * f * 0.75;
+      steerY += ny * f * 1.5 + tangY * f * 0.75;
     }
   }
 
   for (let k = 0; k < bots.length; k++) {
     const other = bots[k];
     if (!other || other.id === bot.id || other.respawnTimer > 0 || other.hp <= 0) continue;
+    if (ignoreCurrentTargetRepulsion && targetEnemy.id === other.id) continue;
     const dx = bot.x - other.x;
     const dy = bot.y - other.y;
     const dist = Math.hypot(dx, dy);
-    const allySafeDist = bot.radius + other.radius + 45;
+    const allySafeDist = bot.radius + other.radius + 12;
     if (dist > 0.001 && dist < allySafeDist) {
       const f = (allySafeDist - dist) / allySafeDist;
-      steerX += (dx / dist) * f * 1.6;
-      steerY += (dy / dist) * f * 1.6;
+      steerX += (dx / dist) * f * 1.35;
+      steerY += (dy / dist) * f * 1.35;
     }
   }
 
-  // 4. Основная цель движения: бой/стрейф с врагом, отступление при низком HP или фарм фигур
+  // 4. Основная цель движения: 4 уникальные боевые тактики по bot.style, отступление при низком HP или фарм фигур
   if (targetEnemy) {
     const toEnemyX = targetEnemy.x - bot.x;
     const toEnemyY = targetEnemy.y - bot.y;
@@ -1194,12 +1198,52 @@ function computeBotSteering(bot, targetEnemy, targetShape, lowHp) {
       // Отступление от врага с небольшим зигзагом/стрейфом
       steerX += -dirX * 1.95 + strafeX * 0.65;
       steerY += -dirY * 1.95 + strafeY * 0.65;
+    } else if (bot.style === 'brawler') {
+      // Штурмовик (Kiro / Mega): постоянно давит вперёд на дистанцию ~110–130 px с лёгким диагональным смещением
+      const targetDist = 120;
+      const rangeError = enemyDist - targetDist;
+      const radialDrive = rangeError > 0
+        ? Math.max(0.55, Math.min(1.55, rangeError / 95))
+        : Math.max(-0.35, rangeError / 110);
+      const diagOffset = 0.38;
+      steerX += dirX * radialDrive + strafeX * diagOffset;
+      steerY += dirY * radialDrive + strafeY * diagOffset;
+    } else if (bot.style === 'flanker') {
+      // Фланговый обходчик (Vexor / Rocket): закручивает врага по кругу/дуге (orbitDir) со сближением под углом 60–90°
+      const orbitTangX = -dirY * bot.orbitDir;
+      const orbitTangY = dirX * bot.orbitDir;
+      const targetOrbitDist = 155;
+      const rangeError = enemyDist - targetOrbitDist;
+      // При сближении (angle ~60-75°) сочетаем мощный касательный вектор и резкий заход в бок/спину
+      const radialDrive = enemyDist > targetOrbitDist
+        ? Math.max(0.45, Math.min(1.15, rangeError / 140))
+        : Math.max(-0.45, rangeError / 130);
+      const orbitWeight = 1.65;
+      steerX += dirX * radialDrive + orbitTangX * orbitWeight;
+      steerY += dirY * radialDrive + orbitTangY * orbitWeight;
+    } else if (bot.style === 'sniper') {
+      // Дальнобойный стрелок (Neko / Deadeye): держит дистанцию ~360–400 px, отступает при сближении врага и смещается по перпендикуляру
+      const sniperMinDist = 360;
+      const sniperMaxDist = 400;
+      let radialDrive = 0;
+      if (enemyDist < sniperMinDist) {
+        // Враг пытается сблизиться — активно разрываем дистанцию
+        radialDrive = -Math.min(1.45, 0.55 + (sniperMinDist - enemyDist) / 140);
+      } else if (enemyDist > sniperMaxDist) {
+        radialDrive = Math.min(0.95, (enemyDist - sniperMaxDist) / 160);
+      }
+      const perpWeight = 0.95;
+      steerX += dirX * radialDrive + strafeX * perpWeight;
+      steerY += dirY * radialDrive + strafeY * perpWeight;
     } else {
-      const preferredRange = getBotPreferredCombatRange(bot);
-      const rangeError = enemyDist - preferredRange;
-      // Плавное удержание дистанции стрельбы + активный стрейф влево-вправо
-      const radialDrive = Math.max(-1.05, Math.min(1.05, rangeError / 130));
-      const strafeWeight = bot.style === 'sniper' ? 0.85 : 1.15;
+      // Импульсный дуэлянт (strafer, iajaj / Star): 65% времени держит ~190 px со стрейфом, 35% (по strafeTimer) делает рывок вперёд до ~120 px
+      const isLungePhase = (bot.strafeTimer % 20) < 7;
+      const targetDist = isLungePhase ? 120 : 190;
+      const rangeError = enemyDist - targetDist;
+      const radialDrive = isLungePhase
+        ? Math.max(-0.45, Math.min(1.45, rangeError / 85))
+        : Math.max(-1.05, Math.min(1.05, rangeError / 115));
+      const strafeWeight = isLungePhase ? 0.55 : 1.35;
       steerX += dirX * radialDrive + strafeX * strafeWeight;
       steerY += dirY * radialDrive + strafeY * strafeWeight;
     }
@@ -1439,7 +1483,11 @@ function stepPhysics() {
     }
 
     const diff = normalizeAngle(desiredAngle - bot.angle);
-    const turnRate = lowHp ? 0.24 : 0.16;
+    let styleTurnRate = 0.18;
+    if (bot.style === 'flanker' || bot.style === 'strafer') styleTurnRate = 0.22;
+    else if (bot.style === 'brawler') styleTurnRate = 0.14;
+    else if (bot.style === 'sniper') styleTurnRate = 0.20;
+    const turnRate = lowHp ? 0.24 : styleTurnRate;
     bot.angle = normalizeAngle(bot.angle + diff * turnRate);
 
     if (bot.reload > 0) bot.reload = Math.max(0, bot.reload - STEP_SCALE);
