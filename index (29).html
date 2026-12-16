@@ -1,0 +1,4597 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Tflanks.io</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --diep-font: 'Fredoka', 'Arial Rounded MT Bold', 'Trebuchet MS', 'Segoe UI', sans-serif;
+        }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            font-family: var(--diep-font);
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            min-height: 100dvh;
+            overflow: hidden;
+            overscroll-behavior: none;
+            background-color: #cdcdcd;
+            font-family: var(--diep-font);
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100dvh;
+            touch-action: none;
+        }
+        button, a, input, .tab-btn, .mode-arrow, .changelog-card, .panel-list {
+            touch-action: manipulation;
+        }
+
+        /* --- ЛОББИ В СТИЛЕ SCENEXE2, НО ЧИСТОЕ И С МЯГКИМИ УГЛАМИ --- */
+        #menuOverlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(65, 65, 65, 0.56);
+            backdrop-filter: blur(2.5px);
+            -webkit-backdrop-filter: blur(2.5px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: safe center;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
+            padding: max(14px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
+            z-index: 20;
+            opacity: 1;
+            transform: scale(1);
+            transition: opacity 0.32s ease, transform 0.32s ease;
+        }
+        @media (max-width: 720px) {
+            #menuOverlay {
+                justify-content: flex-start;
+                padding-top: 12px;
+                gap: 10px;
+            }
+            .game-title {
+                margin-bottom: 6px !important;
+                font-size: 34px !important;
+            }
+            .lobby-grid {
+                gap: 10px !important;
+            }
+            .changelog-card {
+                max-height: 155px;
+            }
+            .panel-list {
+                max-height: 88px !important;
+            }
+        }
+        #menuOverlay.hidden {
+            opacity: 0;
+            transform: scale(0.985);
+            pointer-events: none;
+        }
+
+        .game-title {
+            font-size: clamp(36px, 6.2vw, 56px);
+            font-weight: 700;
+            color: #ffffff;
+            letter-spacing: 0.4px;
+            margin-bottom: clamp(18px, 3.5vh, 30px);
+            text-shadow:
+                -2.5px -2.5px 0 #363636,
+                 2.5px -2.5px 0 #363636,
+                -2.5px  2.5px 0 #363636,
+                 2.5px  2.5px 0 #363636,
+                 0px    4.5px 0 #262626;
+        }
+        .game-title span {
+            color: #5cd6f7;
+        }
+
+        .lobby-grid {
+            display: flex;
+            align-items: stretch;
+            justify-content: center;
+            gap: 18px;
+            width: 100%;
+            max-width: 720px;
+            flex-wrap: wrap;
+        }
+
+        /* Центральная колонка: Gamemode + Ник + PLAY */
+        .center-panel {
+            flex: 1 1 290px;
+            max-width: 340px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .gamemode-label {
+            font-size: 19px;
+            font-weight: 700;
+            color: #ffffff;
+            letter-spacing: 0.2px;
+            text-shadow:
+                -1.8px -1.8px 0 #363636,
+                 1.8px -1.8px 0 #363636,
+                -1.8px  1.8px 0 #363636,
+                 1.8px  1.8px 0 #363636;
+        }
+
+        .gamemode-box {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 10px;
+            border-radius: 14px;
+            background: #e05a5b;
+            border: 3.5px solid #963839;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.18);
+            transition: background 0.25s ease, border-color 0.25s ease;
+        }
+
+        .mode-arrow {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            border: 2.5px solid rgba(0, 0, 0, 0.25);
+            background: rgba(255, 255, 255, 0.18);
+            color: #ffffff;
+            font-size: 20px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.12s ease, background 0.15s ease;
+        }
+        .mode-arrow:active {
+            transform: scale(0.92);
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .mode-info {
+            text-align: center;
+            color: #ffffff;
+        }
+        .mode-name {
+            font-size: 19px;
+            font-weight: 700;
+            text-shadow: 0 2px 0 rgba(0, 0, 0, 0.28);
+        }
+        .mode-sub {
+            font-size: 11px;
+            font-weight: 600;
+            opacity: 0.92;
+        }
+
+        .nick-row {
+            width: 100%;
+            display: flex;
+            gap: 8px;
+            margin-top: 2px;
+        }
+
+        #nickInput {
+            flex: 1;
+            min-width: 0;
+            height: 44px;
+            padding: 0 12px;
+            border-radius: 12px;
+            border: 3.5px solid #484848;
+            background: #f5f5f5;
+            color: #2b2b2b;
+            font-size: 16px;
+            font-weight: 700;
+            outline: none;
+            user-select: text;
+            -webkit-user-select: text;
+            touch-action: manipulation;
+        }
+        #nickInput:focus {
+            background: #ffffff;
+            border-color: #00b2e1;
+        }
+
+        #playBtn {
+            height: 44px;
+            padding: 0 18px;
+            border-radius: 12px;
+            border: 3.5px solid #2d7d44;
+            background: #55c977;
+            color: #ffffff;
+            font-size: 17px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            text-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.25);
+            box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18);
+            transition: transform 0.12s ease, background 0.15s ease;
+        }
+        #playBtn:hover {
+            background: #63d484;
+        }
+        #playBtn:active {
+            transform: scale(0.95);
+        }
+
+        #wikiBtn {
+            height: 44px;
+            padding: 0 18px;
+            border-radius: 12px;
+            border: 3.5px solid #2b7a94;
+            background: linear-gradient(180deg, #62dcfb 0%, #38bdf0 100%);
+            color: #ffffff;
+            font-size: 17px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            text-shadow:
+                -1.6px -1.6px 0 #2b7a94,
+                 1.6px -1.6px 0 #2b7a94,
+                -1.6px  1.6px 0 #2b7a94,
+                 1.6px  1.6px 0 #2b7a94,
+                 0px    2px 0 rgba(0, 0, 0, 0.25);
+            box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18);
+            transition: transform 0.12s ease, filter 0.15s ease;
+        }
+        #wikiBtn:hover {
+            filter: brightness(1.06);
+        }
+        #wikiBtn:active {
+            transform: scale(0.95);
+        }
+
+        /* Карточка Changelog / Keybinds справа */
+        .changelog-card {
+            flex: 1 1 260px;
+            max-width: 310px;
+            background: rgba(52, 52, 52, 0.78);
+            border: 3.5px solid rgba(35, 35, 35, 0.85);
+            border-radius: 16px;
+            padding: 12px 14px;
+            color: #f0f0f0;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.18);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .changelog-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.12);
+            padding-bottom: 6px;
+        }
+        .tab-buttons {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .tab-btn {
+            background: #474747;
+            border: 2px solid #2c2c2c;
+            border-radius: 8px;
+            padding: 2px 9px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #d6d6d6;
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+        }
+        .tab-btn:active {
+            transform: scale(0.95);
+        }
+        .tab-btn.active {
+            background: #00b2e1;
+            border-color: #007fa1;
+            color: #ffffff;
+        }
+        .changelog-ver {
+            font-size: 11px;
+            font-weight: 700;
+            color: #9de3f7;
+            white-space: nowrap;
+        }
+
+        .panel-list {
+            max-height: 142px;
+            overflow-y: auto;
+            touch-action: pan-y;
+            padding-right: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.42;
+            color: #e2e2e2;
+        }
+        .panel-list::-webkit-scrollbar {
+            width: 5px;
+        }
+        .panel-list::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.25);
+            border-radius: 99px;
+        }
+        .changelog-entry {
+            margin-bottom: 8px;
+        }
+        .changelog-entry:last-child {
+            margin-bottom: 0;
+        }
+        .changelog-date {
+            font-weight: 700;
+            color: #ffffff;
+            font-size: 11.5px;
+            margin-bottom: 2px;
+        }
+        .changelog-entry ul {
+            padding-left: 15px;
+        }
+        .changelog-entry li {
+            margin-bottom: 2px;
+        }
+
+        .keybinds-list {
+            display: none;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .keybinds-list.active {
+            display: flex;
+        }
+        .changelog-list.hidden-tab {
+            display: none;
+        }
+        .keybind-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: rgba(34, 34, 34, 0.45);
+            border: 1.5px solid rgba(255, 255, 255, 0.08);
+            border-radius: 8px;
+            padding: 5px 8px;
+        }
+        .key-chip {
+            background: #636363;
+            border: 2px solid #2e2e2e;
+            border-radius: 6px;
+            padding: 1px 7px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #ffffff;
+            white-space: nowrap;
+        }
+        .key-desc {
+            font-size: 11.5px;
+            color: #ececec;
+            text-align: right;
+        }
+
+        #connectingOverlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(24, 24, 24, 0.72);
+            backdrop-filter: blur(2px);
+            -webkit-backdrop-filter: blur(2px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 25;
+            pointer-events: auto;
+        }
+        #connectingOverlay.visible {
+            display: flex;
+        }
+        .connecting-label {
+            color: #ffffff;
+            font-size: clamp(26px, 4.5vw, 40px);
+            font-weight: 700;
+            letter-spacing: 0.8px;
+            text-shadow:
+                -2px -2px 0 #2b2b2b,
+                 2px -2px 0 #2b2b2b,
+                -2px  2px 0 #2b2b2b,
+                 2px  2px 0 #2b2b2b,
+                 0px  4px 0 rgba(0, 0, 0, 0.35);
+            animation: connectingPulse 1.35s ease-in-out infinite;
+        }
+        @keyframes connectingPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.62; transform: scale(0.985); }
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+<div id="connectingOverlay"><div class="connecting-label">Connecting...</div></div>
+
+<div id="menuOverlay">
+    <div class="game-title">Tflanks<span>.io</span></div>
+
+    <div class="lobby-grid">
+        <div class="center-panel">
+            <div class="gamemode-label">Gamemode</div>
+            <div class="gamemode-box" id="gamemodeBox" style="background: #e05a5b; border-color: #963839;">
+                <button class="mode-arrow" id="prevModeBtn" type="button" aria-label="Предыдущий режим">&lt;</button>
+                <div class="mode-info">
+                    <div class="mode-name" id="modeName">Free For All</div>
+                    <div class="mode-sub" id="modeSub">Классический спокойный мир</div>
+                </div>
+                <button class="mode-arrow" id="nextModeBtn" type="button" aria-label="Следующий режим">&gt;</button>
+            </div>
+
+            <div class="nick-row">
+                <input id="nickInput" type="text" maxlength="18" placeholder="Введи ник..." autocomplete="off">
+                <button id="playBtn" type="button">PLAY</button>
+                <a id="wikiBtn" href="https://tflanksio.fandom.com/ru/" target="_blank" rel="noopener noreferrer">Wiki</a>
+            </div>
+        </div>
+
+        <div class="changelog-card">
+            <div class="changelog-header">
+                <div class="tab-buttons">
+                    <button class="tab-btn active" id="changelogTabBtn" type="button">Changelog</button>
+                    <button class="tab-btn" id="keybindsTabBtn" type="button">Keybinds</button>
+                </div>
+                <span class="changelog-ver">ALPHA 0.1.43</span>
+            </div>
+
+            <div class="panel-list changelog-list" id="changelogPanel">
+                <div class="changelog-entry">
+                    <div class="changelog-date">ALPHA 0.1.43 — 15 Декабря 2026</div>
+                    <ul>
+                        <li>Добавлен танк 45-го уровня Mega как финальная эволюция для ветки Big при достижении 45-го уровня.</li>
+                        <li>Mega выполнен в общем стиле игры с одним огромным массивным стволом (~22.5% шире и чуть длиннее ствола Big), скруглёнными краями и затемнённой обводкой.</li>
+                        <li>Выпускает гигантский снаряд с максимальным уроном и пробитием в игре, медленной перезарядкой и сильной отдачей; добавлен в Sandbox, лидерборд и превью.</li>
+                    </ul>
+                </div>
+                <div class="changelog-entry">
+                    <div class="changelog-date">ALPHA 0.1.42 — 15 Декабря 2026</div>
+                    <ul>
+                        <li>Добавлена эволюция 45-го уровня Triad для ветки Twin Flank: при достижении 45-го уровня на танке Twin Flank открывается выбор класса Triad.</li>
+                        <li>Triad выполнен в едином стиле игры: 3 направления по кругу под углами 0°, 120° и 240° (треугольником), на каждом по 2 параллельных стандартных ствола как у Twin (итого 6 стволов) со скруглёнными краями и обводкой.</li>
+                        <li>В каждой паре стволы стреляют по очереди (как у Twin / Twin Flank), создавая плотный огонь сразу в 3 стороны; характеристики снарядов сбалансированы для 45-го уровня.</li>
+                        <li>Класс Triad добавлен в меню выбора Sandbox, мини-иконки лидерборда и превью карточек эволюции.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="panel-list keybinds-list" id="keybindsPanel">
+                <div class="keybind-row">
+                    <span class="key-chip">WASD / Стрелки</span>
+                    <span class="key-desc">Движение танка</span>
+                </div>
+                <div class="keybind-row">
+                    <span class="key-chip">Мышь + ЛКМ</span>
+                    <span class="key-desc">Прицел и выстрел</span>
+                </div>
+                <div class="keybind-row">
+                    <span class="key-chip">E</span>
+                    <span class="key-desc">Autofire (ON / OFF)</span>
+                </div>
+                <div class="keybind-row">
+                    <span class="key-chip">C</span>
+                    <span class="key-desc">Медленный Autospin</span>
+                </div>
+                <div class="keybind-row">
+                    <span class="key-chip">ESC</span>
+                    <span class="key-desc">Открыть меню</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const DIEP_CANVAS_FONT = '700 14px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+const DIEP_TOAST_FONT = '700 15px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+const DIEP_BIG_NICK_FONT = '700 24px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+const DIEP_SCORE_FONT = '700 13px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+const DIEP_LEVEL_FONT = '700 15px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+
+let width = window.innerWidth;
+let height = window.innerHeight;
+let dpr = Math.min(window.devicePixelRatio || 1, 2);
+let sniperZoomMult = 1.0;
+
+function resize() {
+    const rect = canvas.getBoundingClientRect();
+    width = Math.max(320, Math.round(rect.width || window.innerWidth));
+    height = Math.max(320, Math.round(rect.height || window.innerHeight));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', resize);
+}
+resize();
+
+// --- НАСТРОЙКИ РЕЖИМА И МЕНЮ ---
+const GAME_MODES = [
+    {
+        id: 'ffa',
+        name: 'Free For All',
+        sub: 'Классический спокойный мир',
+        bg: '#e05a5b',
+        border: '#963839',
+        worldSize: 2400,
+        shapeCount: 65,
+        ramMult: 1.0,
+        regenMult: 1.0
+    },
+    {
+        id: 'sandbox',
+        name: 'Sandbox',
+        sub: 'Малая арена и выбор любого танка',
+        bg: '#f2c94c',
+        border: '#9e7d19',
+        worldSize: 370,
+        shapeCount: 0,
+        ramMult: 0.0,
+        regenMult: 2.0
+    }
+];
+
+let currentModeIndex = 0;
+let inMenu = true;
+let playerNickname = localStorage.getItem('tflanks_nick') || '';
+let autofireEnabled = false;
+let autospinEnabled = false;
+
+const toasts = [];
+function pushToast(text, accentColor = '#00b2e1') {
+    toasts.unshift({
+        text,
+        accentColor,
+        y: -36,
+        targetY: 0,
+        alpha: 0,
+        life: 115,
+        maxLife: 115
+    });
+    if (toasts.length > 8) {
+        toasts.length = 8;
+    }
+}
+
+const menuOverlay = document.getElementById('menuOverlay');
+const gamemodeBox = document.getElementById('gamemodeBox');
+const modeNameEl = document.getElementById('modeName');
+const modeSubEl = document.getElementById('modeSub');
+const nickInput = document.getElementById('nickInput');
+const playBtn = document.getElementById('playBtn');
+const changelogTabBtn = document.getElementById('changelogTabBtn');
+const keybindsTabBtn = document.getElementById('keybindsTabBtn');
+const changelogPanel = document.getElementById('changelogPanel');
+const keybindsPanel = document.getElementById('keybindsPanel');
+
+function switchRightTab(tab) {
+    if (tab === 'keybinds') {
+        keybindsTabBtn.classList.add('active');
+        changelogTabBtn.classList.remove('active');
+        keybindsPanel.classList.add('active');
+        changelogPanel.classList.add('hidden-tab');
+    } else {
+        changelogTabBtn.classList.add('active');
+        keybindsTabBtn.classList.remove('active');
+        changelogPanel.classList.remove('hidden-tab');
+        keybindsPanel.classList.remove('active');
+    }
+}
+
+changelogTabBtn.addEventListener('click', () => switchRightTab('changelog'));
+keybindsTabBtn.addEventListener('click', () => switchRightTab('keybinds'));
+
+nickInput.value = playerNickname;
+
+function updateModeUI() {
+    const mode = GAME_MODES[currentModeIndex];
+    modeNameEl.textContent = mode.name;
+    modeSubEl.textContent = mode.sub;
+    gamemodeBox.style.background = mode.bg;
+    gamemodeBox.style.borderColor = mode.border;
+}
+updateModeUI();
+
+function bindReliableTap(el, handler) {
+    if (!el) return;
+    let lastFire = 0;
+    const run = (e) => {
+        const now = Date.now();
+        if (now - lastFire < 220) return;
+        lastFire = now;
+        e.stopPropagation();
+        handler(e);
+    };
+    el.addEventListener('pointerup', run);
+    el.addEventListener('click', run);
+}
+
+bindReliableTap(document.getElementById('prevModeBtn'), () => {
+    currentModeIndex = (currentModeIndex - 1 + GAME_MODES.length) % GAME_MODES.length;
+    updateModeUI();
+});
+
+bindReliableTap(document.getElementById('nextModeBtn'), () => {
+    currentModeIndex = (currentModeIndex + 1) % GAME_MODES.length;
+    updateModeUI();
+});
+
+nickInput.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    setTimeout(() => nickInput.focus(), 0);
+});
+nickInput.addEventListener('touchstart', (e) => {
+    e.stopPropagation();
+}, { passive: true });
+
+// --- ПОДКЛЮЧЕНИЕ К ОНЛАЙН-СЕРВЕРУ FFA (WebSocket) ---
+const connectingOverlayEl = document.getElementById('connectingOverlay');
+const ONLINE_SERVER_URL = window.TFLANKS_WS_URL || (
+    location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+        ? 'ws://localhost:8080'
+        : `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`
+);
+
+let onlineSocket = null;
+let onlineConnected = false;
+let onlineWaitingState = false;
+let onlineSelfId = null;
+let onlinePlayers = [];
+let onlineBots = [];
+let onlineShapes = [];
+let onlineBullets = [];
+let lastInputSendTime = 0;
+
+function setConnectingOverlay(show) {
+    if (!connectingOverlayEl) return;
+    if (show) connectingOverlayEl.classList.add('visible');
+    else connectingOverlayEl.classList.remove('visible');
+}
+
+function isOnlineFfaActive() {
+    return GAME_MODES[currentModeIndex]?.id === 'ffa' && Boolean(ONLINE_SERVER_URL);
+}
+
+function syncClientFromServerState(data) {
+    onlineSelfId = data.selfId;
+    if (data.self) {
+        if (Math.hypot(data.self.x - player.x, data.self.y - player.y) > 220) {
+            player.x = data.self.x;
+            player.y = data.self.y;
+        } else {
+            player.x += (data.self.x - player.x) * 0.45;
+            player.y += (data.self.y - player.y) * 0.45;
+        }
+        player.hp = data.self.hp;
+        player.maxHp = data.self.maxHp;
+        player.displayHp += (data.self.hp - player.displayHp) * 0.35;
+        if (typeof data.self.radius === 'number') player.radius = data.self.radius;
+        if (typeof data.self.recoil === 'number') player.recoilOffset = data.self.recoil;
+        score = data.self.score;
+        if (data.self.tankClass && (data.self.tankClass !== 'tank' || selectedTankClass === 'tank')) {
+            selectedTankClass = data.self.tankClass;
+        }
+        if (typeof data.self.upgradePoints === 'number') {
+            upgradePoints = Math.max(upgradePoints, data.self.upgradePoints);
+        }
+        if (data.self.stats) {
+            for (const k of Object.keys(data.self.stats)) {
+                if (Object.prototype.hasOwnProperty.call(statLevels, k)) {
+                    statLevels[k] = data.self.stats[k];
+                }
+            }
+        }
+    }
+    onlinePlayers = Array.isArray(data.players) ? data.players : [];
+    onlineBots = Array.isArray(data.bots) ? data.bots : [];
+    onlineShapes = Array.isArray(data.shapes) ? data.shapes : [];
+    onlineBullets = Array.isArray(data.bullets) ? data.bullets : [];
+}
+
+function connectOnlineFfa(nick) {
+    if (!ONLINE_SERVER_URL) return;
+    if (onlineSocket) {
+        try { onlineSocket.close(); } catch {}
+        onlineSocket = null;
+    }
+    onlineConnected = false;
+    onlineWaitingState = true;
+    setConnectingOverlay(true);
+
+    const ws = new WebSocket(ONLINE_SERVER_URL);
+    onlineSocket = ws;
+
+    ws.addEventListener('open', () => {
+        ws.send(JSON.stringify({ type: 'join', nick: nick || 'Tank' }));
+    });
+
+    ws.addEventListener('message', (ev) => {
+        let data;
+        try { data = JSON.parse(ev.data); } catch { return; }
+        if (!data || !data.type) return;
+
+        if (data.type === 'welcome') {
+            onlineSelfId = data.id;
+            onlineConnected = true;
+        } else if (data.type === 'state') {
+            onlineConnected = true;
+            onlineWaitingState = false;
+            setConnectingOverlay(false);
+            syncClientFromServerState(data);
+        } else if (data.type === 'dead') {
+            player.hp = 0;
+            player.displayHp = 0;
+            isGameOver = true;
+            menuTriggeredOnDeath = false;
+        }
+    });
+
+    ws.addEventListener('close', () => {
+        onlineConnected = false;
+        if (!inMenu && isOnlineFfaActive()) {
+            onlineWaitingState = true;
+            setConnectingOverlay(true);
+        }
+    });
+
+    ws.addEventListener('error', () => {
+        onlineConnected = false;
+        if (!inMenu && isOnlineFfaActive()) {
+            onlineWaitingState = true;
+            setConnectingOverlay(true);
+        }
+    });
+}
+
+function sendOnlineInput(moveX, moveY, angle, shooting) {
+    if (!onlineConnected || !onlineSocket || onlineSocket.readyState !== 1) return;
+    const now = performance.now();
+    if (now - lastInputSendTime < 33) return;
+    lastInputSendTime = now;
+    onlineSocket.send(JSON.stringify({
+        type: 'input',
+        moveX,
+        moveY,
+        angle,
+        shooting
+    }));
+}
+
+function startGameFromMenu() {
+    playerNickname = nickInput.value.trim().slice(0, 18);
+    localStorage.setItem('tflanks_nick', playerNickname);
+    autofireEnabled = false;
+    autospinEnabled = false;
+    toasts.length = 0;
+    rebuildWorldShapes();
+    resetLeaderboardBots();
+    resetPlayer();
+    inMenu = false;
+    menuOverlay.classList.add('hidden');
+    if (isOnlineFfaActive()) {
+        connectOnlineFfa(playerNickname);
+    } else {
+        onlineWaitingState = false;
+        setConnectingOverlay(false);
+    }
+}
+
+function openMainMenu() {
+    if (inMenu) return;
+    inMenu = true;
+    onlineWaitingState = false;
+    setConnectingOverlay(false);
+    autofireEnabled = false;
+    autospinEnabled = false;
+    joysticks.move.active = false;
+    joysticks.aim.active = false;
+    mouseDown = false;
+    menuOverlay.classList.remove('hidden');
+}
+
+bindReliableTap(playBtn, startGameFromMenu);
+bindReliableTap(changelogTabBtn, () => switchRightTab('changelog'));
+bindReliableTap(keybindsTabBtn, () => switchRightTab('keybinds'));
+nickInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+        startGameFromMenu();
+    }
+});
+
+// --- УТИЛИТЫ ДЛЯ ЦВЕТА И ГЕОМЕТРИИ ---
+function parseHex(hex) {
+    const clean = hex.replace('#', '');
+    const num = parseInt(clean, 16);
+    return {
+        r: (num >> 16) & 0xff,
+        g: (num >> 8) & 0xff,
+        b: num & 0xff
+    };
+}
+
+function toHex(r, g, b) {
+    const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+    return '#' + ((1 << 24) + (clamp(r) << 16) + (clamp(g) << 8) + clamp(b)).toString(16).slice(1);
+}
+
+function darkenColor(hex, percent) {
+    const { r, g, b } = parseHex(hex);
+    const amt = Math.round(2.55 * percent);
+    return toHex(r - amt, g - amt, b - amt);
+}
+
+function blendHexColor(baseHex, targetHex, t) {
+    const clampedT = Math.max(0, Math.min(1, t));
+    const a = parseHex(baseHex);
+    const b = parseHex(targetHex);
+    return toHex(
+        a.r + (b.r - a.r) * clampedT,
+        a.g + (b.g - a.g) * clampedT,
+        a.b + (b.b - a.b) * clampedT
+    );
+}
+
+function randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function formatNumber(val) {
+    return Math.floor(val).toLocaleString('ru-RU').replace(/ /g, ' ');
+}
+
+function drawRoundedPolygon(ctx, x, y, radius, sides, angle, cornerRadius, fillColor, strokeWidth = 5) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    const points = [];
+    for (let i = 0; i < sides; i++) {
+        const a = (i * 2 * Math.PI) / sides;
+        points.push({
+            x: Math.cos(a) * radius,
+            y: Math.sin(a) * radius
+        });
+    }
+
+    ctx.beginPath();
+    for (let i = 0; i < sides; i++) {
+        const p1 = points[i];
+        const p2 = points[(i + 1) % sides];
+        const p0 = points[(i - 1 + sides) % sides];
+
+        const v1 = { x: p0.x - p1.x, y: p0.y - p1.y };
+        const v2 = { x: p2.x - p1.x, y: p2.y - p1.y };
+        const len1 = Math.hypot(v1.x, v1.y);
+        const len2 = Math.hypot(v2.x, v2.y);
+
+        const r = Math.min(cornerRadius, len1 / 2, len2 / 2);
+
+        const startX = p1.x + (v1.x / len1) * r;
+        const startY = p1.y + (v1.y / len1) * r;
+        const endX = p1.x + (v2.x / len2) * r;
+        const endY = p1.y + (v2.y / len2) * r;
+
+        if (i === 0) ctx.moveTo(startX, startY);
+        else ctx.lineTo(startX, startY);
+
+        ctx.arcTo(p1.x, p1.y, endX, endY, r);
+    }
+    ctx.closePath();
+
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+
+    ctx.lineWidth = strokeWidth;
+    ctx.strokeStyle = darkenColor(fillColor, 28);
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    ctx.restore();
+}
+
+function drawHealthBar(ctx, x, y, width, height, hp, maxHp, color) {
+    if (hp >= maxHp - 0.1 || hp <= 0.05) return;
+    const ratio = Math.max(0, Math.min(1, hp / maxHp));
+    const r = height / 2;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x - width / 2, y, width, height, r);
+    ctx.fillStyle = 'rgba(40, 40, 40, 0.5)';
+    ctx.fill();
+
+    if (ratio > 0) {
+        ctx.beginPath();
+        ctx.roundRect(x - width / 2 + 1.5, y + 1.5, Math.max(height - 3, (width - 3) * ratio), height - 3, r);
+        ctx.fillStyle = color;
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+const WING_BACK_SPREAD_ANGLES = [-65 * Math.PI / 180, -35 * Math.PI / 180, 35 * Math.PI / 180, 65 * Math.PI / 180];
+function getWingRearBarrelWorldAngles(baseFacingAngle) {
+    return WING_BACK_SPREAD_ANGLES.map(offset => baseFacingAngle + Math.PI + offset);
+}
+
+const TRIAD_BRANCH_ANGLES = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
+
+const DIEP_LEADER_FONT = '700 12px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+
+const BOT_ROSTER_CONFIG = [
+    { id: 'bot_0', name: '[bot] iajaj', style: 'strafer', preferredClass: 'twin',        baseSpeed: 1.62, aimJitter: 0.06, skill: 1.25 },
+    { id: 'bot_1', name: '[bot] Vexor', style: 'rammer',  preferredClass: 'flank_guard', baseSpeed: 1.78, aimJitter: 0.12, skill: 1.20 },
+    { id: 'bot_2', name: '[bot] Kiro',  style: 'rusher',  preferredClass: 'heavy',       baseSpeed: 1.62, aimJitter: 0.10, skill: 1.15 },
+    { id: 'bot_3', name: '[bot] Neko',  style: 'spinner', preferredClass: 'sniper',      baseSpeed: 1.54, aimJitter: 0.05, skill: 1.18 },
+    { id: 'bot_4', name: '[bot] Zorg',  style: 'rammer',  preferredClass: 'twin',        baseSpeed: 1.72, aimJitter: 0.10, skill: 1.10 },
+    { id: 'bot_5', name: '[bot] Mita',  style: 'strafer', preferredClass: 'flank_guard', baseSpeed: 1.60, aimJitter: 0.09, skill: 1.12 },
+    { id: 'bot_6', name: '[bot] Lex',   style: 'rusher',  preferredClass: 'tank',        baseSpeed: 1.66, aimJitter: 0.08, skill: 1.08 },
+    { id: 'bot_7', name: '[bot] Rex',   style: 'spinner', preferredClass: 'tank',        baseSpeed: 1.58, aimJitter: 0.11, skill: 1.05 }
+];
+
+const botBullets = [];
+
+function createFreshBotState(cfg, idx) {
+    const ws = GAME_MODES[0].worldSize;
+    const angleSpread = (idx / BOT_ROSTER_CONFIG.length) * Math.PI * 2;
+    const distFromCenter = ws * (0.14 + 0.16 * ((idx % 3) / 2));
+    return {
+        id: cfg.id,
+        name: cfg.name,
+        style: cfg.style || 'strafer',
+        preferredClass: cfg.preferredClass,
+        tankClass: 'tank',
+        x: Math.max(80, Math.min(ws - 80, ws / 2 + Math.cos(angleSpread) * distFromCenter)),
+        y: Math.max(80, Math.min(ws - 80, ws / 2 + Math.sin(angleSpread) * distFromCenter)),
+        vx: 0,
+        vy: 0,
+        recoilVx: 0,
+        recoilVy: 0,
+        radius: 26,
+        angle: angleSpread,
+        color: '#fc7677',
+        speed: cfg.baseSpeed,
+        aimJitter: cfg.aimJitter,
+        skill: cfg.skill,
+        hp: 100,
+        displayHp: 100,
+        maxHp: 100,
+        score: 180 + idx * 120,
+        aggroTimer: 0,
+        aggroTargetId: null,
+        orbitDir: idx % 2 === 0 ? 1 : -1,
+        dashCooldown: 40 + idx * 15,
+        reloadTimer: 10 + idx * 5,
+        recoilOffset: 0,
+        recoilVel: 0,
+        backRecoilOffset: 0,
+        backRecoilVel: 0,
+        sideToggle: 0,
+        respawnTimer: 0,
+        aiDecisionTimer: idx * 3,
+        wanderAngle: angleSpread + 0.6,
+        targetShapeId: null,
+        fillRatio: 0
+    };
+}
+
+const worldBots = BOT_ROSTER_CONFIG.map((cfg, idx) => createFreshBotState(cfg, idx));
+
+function ensureWorldBotsInitialized() {
+    if (!Array.isArray(worldBots) || worldBots.length !== BOT_ROSTER_CONFIG.length) return;
+    for (let i = 0; i < BOT_ROSTER_CONFIG.length; i++) {
+        if (!worldBots[i]) worldBots[i] = createFreshBotState(BOT_ROSTER_CONFIG[i], i);
+    }
+}
+
+function resetLeaderboardBots() {
+    ensureWorldBotsInitialized();
+}
+
+function getBotLevel(botScore) {
+    return getLevelState(Math.max(0, botScore || 0)).level;
+}
+
+function syncBotStatsAndClass(bot) {
+    const lvl = getBotLevel(bot.score);
+    const tierBonus = Math.min(28, (lvl - 1) * 1.4);
+    bot.maxHp = 100 + tierBonus * 2.2;
+    if (bot.hp > bot.maxHp) bot.hp = bot.maxHp;
+    if (lvl >= CLASS_UNLOCK_LEVEL) bot.tankClass = bot.preferredClass;
+    else bot.tankClass = 'tank';
+}
+
+function spawnBotBullet(bot, angle, speedMult, radius, life, damageMult, muzzleDist) {
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    const rangeLife = Math.round(life * 1.9);
+    const baseSpeed = (3.1 + Math.min(1.15, (getBotLevel(bot.score) - 1) * 0.04)) * speedMult;
+    const baseDmg = (11.5 + Math.min(18, (getBotLevel(bot.score) - 1) * 0.7)) * damageMult;
+
+    botBullets.push({
+        ownerId: bot.id,
+        ownerName: bot.name,
+        x: bot.x + cosA * muzzleDist,
+        y: bot.y + sinA * muzzleDist,
+        vx: cosA * baseSpeed + bot.vx * 0.08,
+        vy: sinA * baseSpeed + bot.vy * 0.08,
+        radius,
+        color: bot.color,
+        life: rangeLife,
+        maxLife: rangeLife,
+        damage: baseDmg,
+        hitCooldowns: new Map(),
+        piercePower: 1.5
+    });
+}
+
+function fireBotWeapon(bot) {
+    const cosA = Math.cos(bot.angle);
+    const sinA = Math.sin(bot.angle);
+    const jitter = (Math.random() - 0.5) * bot.aimJitter;
+    const shotAngle = bot.angle + jitter;
+
+    if (bot.tankClass === 'twin') {
+        const isTop = bot.sideToggle === 0;
+        bot.sideToggle = 1 - bot.sideToggle;
+        const perpX = -sinA * (isTop ? -6.25 : 6.25);
+        const perpY = cosA * (isTop ? -6.25 : 6.25);
+        const bSpd = 2.62;
+        const bDmg = 8.4 + Math.min(12, (getBotLevel(bot.score) - 1) * 0.45);
+        botBullets.push({
+            ownerId: bot.id,
+            ownerName: bot.name,
+            x: bot.x + cosA * 42 + perpX,
+            y: bot.y + sinA * 42 + perpY,
+            vx: cosA * bSpd,
+            vy: sinA * bSpd,
+            radius: 7.4,
+            color: bot.color,
+            life: 34,
+            maxLife: 34,
+            damage: bDmg
+        });
+        bot.recoilOffset = Math.min(10, bot.recoilOffset + 3.2);
+        bot.recoilVx -= cosA * 0.35;
+        bot.recoilVy -= sinA * 0.35;
+        bot.reloadTimer = 34;
+    } else if (bot.tankClass === 'sniper') {
+        spawnBotBullet(bot, shotAngle, 1.38, 8.6, 52, 1.35, 54);
+        bot.recoilOffset = Math.min(13, bot.recoilOffset + 4.2);
+        bot.recoilVx -= cosA * 0.9;
+        bot.recoilVy -= sinA * 0.9;
+        bot.reloadTimer = 68;
+    } else if (bot.tankClass === 'heavy') {
+        spawnBotBullet(bot, shotAngle, 0.96, 11.4, 37, 1.24, 44);
+        bot.recoilOffset = Math.min(14, bot.recoilOffset + 4.4);
+        bot.recoilVx -= cosA * 1.15;
+        bot.recoilVy -= sinA * 1.15;
+        bot.reloadTimer = 60;
+    } else if (bot.tankClass === 'flank_guard') {
+        const isFront = bot.sideToggle === 0;
+        bot.sideToggle = 1 - bot.sideToggle;
+        if (isFront) {
+            spawnBotBullet(bot, shotAngle, 1.0, 9.2, 35, 0.92, 42);
+            bot.recoilOffset = Math.min(12, bot.recoilOffset + 3.8);
+        } else {
+            const backA = bot.angle + Math.PI;
+            spawnBotBullet(bot, backA + jitter * 0.5, 0.96, 8.8, 34, 0.88, 40);
+            bot.backRecoilOffset = Math.min(12, bot.backRecoilOffset + 3.8);
+        }
+        bot.reloadTimer = 35;
+    } else {
+        spawnBotBullet(bot, shotAngle, 1.0, 9.6, 35, 1.0, 42);
+        bot.recoilOffset = Math.min(12, bot.recoilOffset + 3.5);
+        bot.recoilVx -= cosA * 0.7;
+        bot.recoilVy -= sinA * 0.7;
+        bot.reloadTimer = 54;
+    }
+}
+
+function awardBotScore(bot, pts) {
+    if (!bot || pts <= 0) return;
+    bot.score += pts;
+    syncBotStatsAndClass(bot);
+}
+
+function killBot(bot) {
+    if (!bot || bot.respawnTimer > 0) return;
+    bot.hp = 0;
+    bot.displayHp = 0;
+    bot.respawnTimer = 240;
+}
+
+function updateWorldBotsAndBullets() {
+    ensureWorldBotsInitialized();
+    const ffaMode = GAME_MODES[0];
+    const ws = ffaMode.worldSize;
+
+    for (let i = 0; i < worldBots.length; i++) {
+        const bot = worldBots[i];
+        syncBotStatsAndClass(bot);
+
+        if (bot.respawnTimer > 0) {
+            bot.respawnTimer--;
+            if (bot.respawnTimer <= 0) {
+                const ang = Math.random() * Math.PI * 2;
+                bot.x = Math.max(80, Math.min(ws - 80, ws * 0.5 + Math.cos(ang) * ws * 0.25));
+                bot.y = Math.max(80, Math.min(ws - 80, ws * 0.5 + Math.sin(ang) * ws * 0.25));
+                bot.vx = 0;
+                bot.vy = 0;
+                bot.recoilVx = 0;
+                bot.recoilVy = 0;
+                bot.hp = bot.maxHp;
+                bot.displayHp = bot.maxHp;
+                bot.score = Math.floor(bot.score * 0.25);
+                syncBotStatsAndClass(bot);
+            }
+            continue;
+        }
+
+        if (bot.aggroTimer > 0) bot.aggroTimer--;
+        if (bot.dashCooldown > 0) bot.dashCooldown--;
+
+        const lowHp = bot.hp < bot.maxHp * 0.35;
+
+        bot.aiDecisionTimer--;
+        if (bot.aiDecisionTimer <= 0) {
+            bot.aiDecisionTimer = 9 + ((i * 3) % 8);
+            if (Math.random() < 0.25) bot.orbitDir *= -1;
+
+            let bestEnemy = null;
+            let bestEnemyDist = 520;
+
+            if (!inMenu && !isGameOver && GAME_MODES[currentModeIndex]?.id === 'ffa') {
+                const dP = Math.hypot(player.x - bot.x, player.y - bot.y);
+                const aggroBonus = (bot.aggroTargetId === 'player' && bot.aggroTimer > 0) ? 260 : 0;
+                if (dP < bestEnemyDist + aggroBonus) {
+                    bestEnemyDist = dP;
+                    bestEnemy = { x: player.x, y: player.y, isPlayer: true, id: 'player' };
+                }
+            }
+
+            for (let k = 0; k < worldBots.length; k++) {
+                if (k === i) continue;
+                const other = worldBots[k];
+                if (!other || other.respawnTimer > 0) continue;
+                const dB = Math.hypot(other.x - bot.x, other.y - bot.y);
+                const aggroBonus = (bot.aggroTargetId === other.id && bot.aggroTimer > 0) ? 240 : 0;
+                if (dB < bestEnemyDist + aggroBonus) {
+                    bestEnemyDist = dB;
+                    bestEnemy = { x: other.x, y: other.y, isPlayer: false, id: other.id };
+                }
+            }
+
+            if (bestEnemy) {
+                bot.combatTarget = bestEnemy;
+                bot.targetShapeId = null;
+                const toEnemy = Math.atan2(bestEnemy.y - bot.y, bestEnemy.x - bot.x);
+
+                if (lowHp) {
+                    bot.wanderAngle = toEnemy + Math.PI + bot.orbitDir * 0.45;
+                } else if (bot.style === 'rammer') {
+                    bot.wanderAngle = toEnemy + Math.sin(performance.now() * 0.008 + i) * 0.18;
+                    if (bestEnemyDist < 260 && bot.dashCooldown <= 0) {
+                        bot.vx += Math.cos(toEnemy) * 2.4;
+                        bot.vy += Math.sin(toEnemy) * 2.4;
+                        bot.dashCooldown = 75;
+                    }
+                } else if (bot.style === 'spinner') {
+                    bot.wanderAngle = toEnemy + bot.orbitDir * (bestEnemyDist > 190 ? 0.65 : 1.35);
+                } else if (bot.style === 'rusher') {
+                    if (bestEnemyDist > 165) {
+                        bot.wanderAngle = toEnemy + bot.orbitDir * 0.22;
+                    } else {
+                        bot.wanderAngle = toEnemy + bot.orbitDir * 1.45;
+                    }
+                } else {
+                    if (bestEnemyDist > 210) {
+                        bot.wanderAngle = toEnemy + bot.orbitDir * 0.35;
+                    } else if (bestEnemyDist < 110) {
+                        bot.wanderAngle = toEnemy + Math.PI - bot.orbitDir * 0.55;
+                    } else {
+                        bot.wanderAngle = toEnemy + bot.orbitDir * 1.25;
+                    }
+                }
+            } else {
+                bot.combatTarget = null;
+                let bestShape = null;
+                let bestScore = Infinity;
+                const activeRenderShapes = (isOnlineFfaActive() && onlineConnected) ? onlineShapes : shapes;
+                for (const s of activeRenderShapes) {
+                    if (s.dying) continue;
+                    const d = Math.hypot(s.x - bot.x, s.y - bot.y);
+                    if (d < 640) {
+                        const weight = d / (1 + Math.sqrt(s.mass));
+                        if (weight < bestScore) {
+                            bestScore = weight;
+                            bestShape = s;
+                        }
+                    }
+                }
+
+                if (bestShape) {
+                    bot.targetShapeId = bestShape;
+                    const toAngle = Math.atan2(bestShape.y - bot.y, bestShape.x - bot.x);
+                    const dist = Math.hypot(bestShape.x - bot.x, bestShape.y - bot.y);
+                    if (dist > 110) {
+                        bot.wanderAngle = toAngle;
+                    } else {
+                        bot.wanderAngle = toAngle + bot.orbitDir * 1.35;
+                    }
+                } else {
+                    bot.targetShapeId = null;
+                    bot.wanderAngle += (Math.random() - 0.5) * 1.45;
+                }
+            }
+
+            const margin = 110;
+            if (bot.x < margin) bot.wanderAngle = 0;
+            else if (bot.x > ws - margin) bot.wanderAngle = Math.PI;
+            if (bot.y < margin) bot.wanderAngle = Math.PI * 0.5;
+            else if (bot.y > ws - margin) bot.wanderAngle = -Math.PI * 0.5;
+        }
+
+        const speedMultBot = lowHp ? 1.25 : (bot.style === 'rammer' ? 1.22 : 1.05);
+        const moveAcc = bot.speed * 0.095 * speedMultBot;
+        bot.vx += Math.cos(bot.wanderAngle) * moveAcc;
+        bot.vy += Math.sin(bot.wanderAngle) * moveAcc;
+        bot.vx *= 0.915;
+        bot.vy *= 0.915;
+
+        bot.recoilVx *= 0.965;
+        bot.recoilVy *= 0.965;
+
+        bot.x += bot.vx + bot.recoilVx;
+        bot.y += bot.vy + bot.recoilVy;
+
+        if (bot.x < bot.radius) { bot.x = bot.radius; bot.vx = Math.abs(bot.vx) * 0.6; bot.recoilVx = Math.abs(bot.recoilVx) * 0.6; }
+        if (bot.x > ws - bot.radius) { bot.x = ws - bot.radius; bot.vx = -Math.abs(bot.vx) * 0.6; bot.recoilVx = -Math.abs(bot.recoilVx) * 0.6; }
+        if (bot.y < bot.radius) { bot.y = bot.radius; bot.vy = Math.abs(bot.vy) * 0.6; bot.recoilVy = Math.abs(bot.recoilVy) * 0.6; }
+        if (bot.y > ws - bot.radius) { bot.y = ws - bot.radius; bot.vy = -Math.abs(bot.vy) * 0.6; bot.recoilVy = -Math.abs(bot.recoilVy) * 0.6; }
+
+        let desiredAngle = bot.wanderAngle;
+        let wantsFire = false;
+
+        let liveEnemy = null;
+        let liveEnemyDist = 520;
+        if (!inMenu && !isGameOver && GAME_MODES[currentModeIndex]?.id === 'ffa') {
+            const dP = Math.hypot(player.x - bot.x, player.y - bot.y);
+            if (dP < liveEnemyDist) {
+                liveEnemyDist = dP;
+                liveEnemy = { x: player.x, y: player.y };
+            }
+        }
+        for (let k = 0; k < worldBots.length; k++) {
+            if (k === i) continue;
+            const other = worldBots[k];
+            if (!other || other.respawnTimer > 0) continue;
+            const dB = Math.hypot(other.x - bot.x, other.y - bot.y);
+            if (dB < liveEnemyDist) {
+                liveEnemyDist = dB;
+                liveEnemy = { x: other.x, y: other.y };
+            }
+        }
+
+        if (liveEnemy) {
+            desiredAngle = Math.atan2(liveEnemy.y - bot.y, liveEnemy.x - bot.x);
+            wantsFire = (!lowHp || bot.aggroTimer > 0) && liveEnemyDist < 360;
+        } else if (bot.targetShapeId && !bot.targetShapeId.dying) {
+            const distToShape = Math.hypot(bot.targetShapeId.x - bot.x, bot.targetShapeId.y - bot.y);
+            if (distToShape < 420) {
+                desiredAngle = Math.atan2(bot.targetShapeId.y - bot.y, bot.targetShapeId.x - bot.x);
+                wantsFire = distToShape < 290;
+            }
+        }
+
+        let diffAngle = desiredAngle - bot.angle;
+        while (diffAngle > Math.PI) diffAngle -= Math.PI * 2;
+        while (diffAngle < -Math.PI) diffAngle += Math.PI * 2;
+        const turnRate = bot.style === 'spinner' ? 0.14 : 0.105;
+        bot.angle += diffAngle * (turnRate * bot.skill);
+
+        if (bot.reloadTimer > 0) bot.reloadTimer--;
+        if (wantsFire && bot.reloadTimer <= 0) {
+            fireBotWeapon(bot);
+        }
+
+        bot.recoilOffset *= 0.88;
+        bot.backRecoilOffset *= 0.88;
+
+        if (bot.hp < bot.maxHp) {
+            bot.hp = Math.min(bot.maxHp, bot.hp + 0.035);
+        }
+
+        for (let j = 0; j < shapes.length; j++) {
+            const s = shapes[j];
+            if (s.dying) continue;
+            const dx = bot.x - s.x;
+            const dy = bot.y - s.y;
+            const dist = Math.hypot(dx, dy);
+            const minDist = bot.radius + s.radius;
+            if (dist < minDist && dist > 0) {
+                const overlap = minDist - dist;
+                const nx = dx / dist;
+                const ny = dy / dist;
+                bot.recoilVx += nx * overlap * 0.015;
+                bot.recoilVy += ny * overlap * 0.015;
+                s.vx -= nx * overlap * 0.025 / Math.pow(s.mass, 0.45);
+                s.vy -= ny * overlap * 0.025 / Math.pow(s.mass, 0.45);
+
+                s.hp = Math.max(0, s.hp - 0.36);
+                bot.hp = Math.max(0, bot.hp - (0.16 + s.mass * 0.025));
+                pulseShapeGlow(s, 0.4);
+
+                if (s.hp <= 0) {
+                    awardBotScore(bot, s.score);
+                    beginShapeDeath(s);
+                }
+                if (bot.hp <= 0) {
+                    killBot(bot);
+                    break;
+                }
+            }
+        }
+
+        if (bot.respawnTimer > 0) continue;
+
+        if (!inMenu && !isGameOver && GAME_MODES[currentModeIndex]?.id === 'ffa') {
+            const dxP = player.x - bot.x;
+            const dyP = player.y - bot.y;
+            const distP = Math.hypot(dxP, dyP);
+            const minDistP = player.radius + bot.radius;
+            if (distP < minDistP && distP > 0) {
+                const overlapP = minDistP - distP;
+                const nxP = dxP / distP;
+                const nyP = dyP / distP;
+                player.recoilVx += nxP * overlapP * 0.016;
+                player.recoilVy += nyP * overlapP * 0.016;
+                bot.recoilVx -= nxP * overlapP * 0.016;
+                bot.recoilVy -= nyP * overlapP * 0.016;
+
+                player.hp = Math.max(0, player.hp - 0.28);
+                bot.hp = Math.max(0, bot.hp - (0.26 * getEffectiveBodyDamageMult()));
+                if (bot.hp <= 0) {
+                    addScore(Math.max(150, Math.round(bot.score * 0.35)));
+                    killBot(bot);
+                }
+                if (player.hp <= 0) {
+                    isGameOver = true;
+                    menuTriggeredOnDeath = false;
+                    autofireEnabled = false;
+                    autospinEnabled = false;
+                    joysticks.move.active = false;
+                    joysticks.aim.active = false;
+                    mouseDown = false;
+                }
+            }
+        }
+
+        bot.displayHp += (bot.hp - bot.displayHp) * 0.16;
+        if (Math.abs(bot.hp - bot.displayHp) < 0.05) bot.displayHp = bot.hp;
+    }
+
+    for (let i = 0; i < worldBots.length; i++) {
+        const a = worldBots[i];
+        if (a.respawnTimer > 0) continue;
+        for (let j = i + 1; j < worldBots.length; j++) {
+            const b = worldBots[j];
+            if (b.respawnTimer > 0) continue;
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy);
+            const minDist = a.radius + b.radius;
+            if (dist < minDist && dist > 0) {
+                const overlap = (minDist - dist) * 0.5;
+                const nx = dx / dist;
+                const ny = dy / dist;
+                a.x -= nx * overlap;
+                a.y -= ny * overlap;
+                b.x += nx * overlap;
+                b.y += ny * overlap;
+                a.hp = Math.max(0, a.hp - 0.18);
+                b.hp = Math.max(0, b.hp - 0.18);
+                if (a.hp <= 0) {
+                    awardBotScore(b, Math.max(80, Math.round(a.score * 0.25)));
+                    killBot(a);
+                }
+                if (b.hp <= 0) {
+                    awardBotScore(a, Math.max(80, Math.round(b.score * 0.25)));
+                    killBot(b);
+                }
+            }
+        }
+    }
+
+    for (let i = botBullets.length - 1; i >= 0; i--) {
+        const bb = botBullets[i];
+        bb.x += bb.vx;
+        bb.y += bb.vy;
+        bb.vx *= 0.95;
+        bb.vy *= 0.95;
+        bb.life--;
+
+        if (bb.life <= 0) {
+            botBullets.splice(i, 1);
+            continue;
+        }
+
+        const shooterBot = worldBots.find(w => w.id === bb.ownerId) || null;
+        let hitSomething = false;
+
+        for (let j = 0; j < shapes.length; j++) {
+            const s = shapes[j];
+            if (s.dying) continue;
+            if (Math.hypot(bb.x - s.x, bb.y - s.y) < bb.radius + s.radius) {
+                s.hp = Math.max(0, s.hp - bb.damage);
+                pulseShapeGlow(s, 0.45);
+                s.vx += bb.vx * (0.045 / Math.pow(s.mass, 0.72));
+                s.vy += bb.vy * (0.045 / Math.pow(s.mass, 0.72));
+                hitSomething = true;
+                if (s.hp <= 0) {
+                    awardBotScore(shooterBot, s.score);
+                    beginShapeDeath(s);
+                }
+                break;
+            }
+        }
+
+        if (!inMenu && !isGameOver && GAME_MODES[currentModeIndex]?.id === 'ffa') {
+            for (let pIdx = bullets.length - 1; pIdx >= 0; pIdx--) {
+                const pb = bullets[pIdx];
+                if (Math.hypot(bb.x - pb.x, bb.y - pb.y) < bb.radius + pb.radius) {
+                    const pDmg = pb.damage * (pb.penetration || 1) * 0.55;
+                    const bDmg = bb.damage * 0.55;
+                    bb.damage -= pDmg;
+                    pb.damage -= bDmg;
+                    bb.vx *= 0.84;
+                    bb.vy *= 0.84;
+                    pb.vx *= 0.84;
+                    pb.vy *= 0.84;
+                    if (pb.damage <= 0.4) {
+                        bullets.splice(pIdx, 1);
+                    }
+                    if (bb.damage <= 0.35) {
+                        hitSomething = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!hitSomething && !inMenu && !isGameOver && GAME_MODES[currentModeIndex]?.id === 'ffa') {
+            if (Math.hypot(bb.x - player.x, bb.y - player.y) < bb.radius + player.radius) {
+                player.hp = Math.max(0, player.hp - bb.damage * 0.65);
+                player.recoilVx += bb.vx * 0.08;
+                player.recoilVy += bb.vy * 0.08;
+                hitSomething = true;
+                if (player.hp <= 0) {
+                    isGameOver = true;
+                    menuTriggeredOnDeath = false;
+                    autofireEnabled = false;
+                    autospinEnabled = false;
+                    joysticks.move.active = false;
+                    joysticks.aim.active = false;
+                    mouseDown = false;
+                }
+            }
+        }
+
+        if (!hitSomething) {
+            for (const other of worldBots) {
+                if (other.id === bb.ownerId || other.respawnTimer > 0) continue;
+                if (Math.hypot(bb.x - other.x, bb.y - other.y) < bb.radius + other.radius) {
+                    other.hp = Math.max(0, other.hp - bb.damage);
+                    other.aggroTargetId = bb.ownerId;
+                    other.aggroTimer = 210;
+                    other.recoilVx += bb.vx * 0.07;
+                    other.recoilVy += bb.vy * 0.07;
+                    hitSomething = true;
+                    if (other.hp <= 0) {
+                        awardBotScore(shooterBot, Math.max(100, Math.round(other.score * 0.3)));
+                        killBot(other);
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (hitSomething) {
+            botBullets.splice(i, 1);
+        }
+    }
+}
+
+function updateLeaderboardBots() {
+    if (isOnlineFfaActive()) return;
+    updateWorldBotsAndBullets();
+}
+
+function formatCompactScore(val) {
+    const n = Math.floor(val);
+    if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+    if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+    return String(n);
+}
+
+function drawLeaderRowBar(ctx, barX, y, barW, barH, ratio, fillColor, label) {
+    ctx.beginPath();
+    ctx.roundRect(barX, y, barW, barH, barH / 2);
+    ctx.fillStyle = 'rgba(48, 48, 48, 0.72)';
+    ctx.fill();
+
+    if (ratio > 0.005) {
+        const fillW = Math.max(barH - 4, (barW - 4) * ratio);
+        ctx.beginPath();
+        ctx.roundRect(barX + 2, y + 2, fillW, barH - 4, (barH - 4) / 2);
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+    }
+
+    ctx.beginPath();
+    ctx.roundRect(barX, y, barW, barH, barH / 2);
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = 'rgba(34, 34, 34, 0.82)';
+    ctx.stroke();
+
+    ctx.font = DIEP_LEADER_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = 'rgba(30, 30, 30, 0.88)';
+    ctx.strokeText(label, barX + barW / 2, y + barH / 2 + 0.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(label, barX + barW / 2, y + barH / 2 + 0.5);
+}
+
+const leaderSmoothRatios = new Map();
+
+function getSmoothLeaderRatio(id, targetRatio) {
+    const prev = leaderSmoothRatios.has(id) ? leaderSmoothRatios.get(id) : targetRatio;
+    const next = prev + (targetRatio - prev) * 0.1;
+    const snapped = Math.abs(targetRatio - next) < 0.0008 ? targetRatio : next;
+    leaderSmoothRatios.set(id, snapped);
+    return snapped;
+}
+
+function drawLeaderboard(ctx) {
+    if (inMenu) return;
+
+    const playerEntry = {
+        id: 'player',
+        name: playerNickname || 'Tank',
+        score: Math.max(0, Math.floor(score)),
+        color: '#00b2e1',
+        tankClass: selectedTankClass,
+        isPlayer: true,
+        angle: 0
+    };
+
+    const isSandbox = GAME_MODES[currentModeIndex]?.id === 'sandbox';
+    const sourceBots = (isOnlineFfaActive() && onlineConnected) ? onlineBots : worldBots;
+    const sourceOtherPlayers = (isOnlineFfaActive() && onlineConnected)
+        ? onlinePlayers.filter(p => p.id !== onlineSelfId && p.hp > 0).map(p => ({
+            id: p.id,
+            name: p.name || 'Tank',
+            score: Math.max(0, Math.floor(p.score || 0)),
+            color: '#fc7677',
+            tankClass: p.tankClass || 'tank',
+            isPlayer: false,
+            angle: 0
+        }))
+        : [];
+    const entries = isSandbox
+        ? [playerEntry]
+        : [
+            playerEntry,
+            ...sourceOtherPlayers,
+            ...sourceBots.map(b => ({
+                id: b.id,
+                name: b.name,
+                score: Math.max(0, Math.floor(b.score || 0)),
+                color: '#fc7677',
+                tankClass: b.tankClass || 'tank',
+                isPlayer: false,
+                angle: 0
+            }))
+        ];
+
+    entries.sort((a, b) => b.score - a.score);
+    const topLimit = 7;
+    const topEntries = entries.slice(0, topLimit);
+    const topScore = Math.max(1, topEntries[0] ? topEntries[0].score : 1);
+    const playerInTop = topEntries.some(e => e.isPlayer);
+
+    const isCompactScreen = width < 820;
+    const barW = isCompactScreen
+        ? Math.min(144, Math.max(114, width * 0.19))
+        : Math.min(182, Math.max(138, width * 0.22));
+    const barH = isCompactScreen ? 15.5 : 19;
+    const rowGap = isCompactScreen ? 3.5 : 5;
+    const iconRadius = isCompactScreen ? 6.0 : 7.5;
+    const iconSlotW = iconRadius * 3.0;
+    const rightMargin = isCompactScreen ? 10 : 14;
+    const topMargin = isCompactScreen ? 10 : 14;
+
+    ctx.save();
+
+    topEntries.forEach((entry, idx) => {
+        const y = topMargin + idx * (barH + rowGap);
+        const barX = width - rightMargin - barW;
+        const iconX = barX - iconSlotW / 2 - 12;
+        const iconY = y + barH / 2;
+
+        drawMiniTankIcon(ctx, iconX, iconY, 0, entry.color, iconRadius, entry.tankClass);
+        const targetRatio = idx === 0 ? 1 : Math.max(0, Math.min(1, entry.score / topScore));
+        const ratio = getSmoothLeaderRatio(entry.id, targetRatio);
+        const label = `${entry.name} — ${formatCompactScore(entry.score)}`;
+        drawLeaderRowBar(ctx, barX, y, barW, barH, ratio, entry.color, label);
+    });
+
+    if (!playerInTop && !isGameOver) {
+        const selfY = topMargin + topEntries.length * (barH + rowGap) + 7;
+        const barX = width - rightMargin - barW;
+        const iconX = barX - iconSlotW / 2 - 12;
+        const iconY = selfY + barH / 2;
+
+        drawMiniTankIcon(ctx, iconX, iconY, 0, playerEntry.color, iconRadius, playerEntry.tankClass);
+        const targetSelfRatio = Math.max(0, Math.min(1, playerEntry.score / topScore));
+        const selfRatio = getSmoothLeaderRatio(playerEntry.id, targetSelfRatio);
+        const selfLabel = `${playerEntry.name} — ${formatCompactScore(playerEntry.score)}`;
+        drawLeaderRowBar(ctx, barX, selfY, barW, barH, selfRatio, playerEntry.color, selfLabel);
+    }
+
+    ctx.restore();
+}
+
+const DIEP_UPGRADE_FONT = '700 11px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+const DIEP_UPGRADE_HEADER_FONT = '700 12.5px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+
+function drawUpgradeBars(ctx) {
+    upgradeHitboxes.length = 0;
+    if (inMenu || isGameOver || upgradeSlideProgress <= 0.005) return;
+
+    const leftStats = STAT_DEFS.filter(s => s.side === 'left');
+    const rightStats = STAT_DEFS.filter(s => s.side === 'right');
+
+    const isCompact = width < 820;
+    const barW = isCompact
+        ? Math.min(156, Math.max(122, width * 0.21))
+        : Math.min(186, Math.max(148, width * 0.19));
+    const barH = isCompact ? 17 : 18;
+    const rowGap = isCompact ? 4 : 5;
+    const colHeight = 4 * barH + 3 * rowGap;
+
+    const targetBaseY = height - 14 - colHeight;
+    const slideOffsetY = (1 - upgradeSlideProgress) * (colHeight + 48);
+    const baseY = targetBaseY + slideOffsetY;
+
+    const leftX = isCompact ? 12 : 16;
+    const rightX = width - (isCompact ? 12 : 16) - barW;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, upgradeSlideProgress * 1.15));
+
+    ctx.font = DIEP_UPGRADE_HEADER_FONT;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(30, 30, 30, 0.85)';
+    const ptsText = `Points: ${upgradePoints}`;
+    ctx.strokeText(ptsText, leftX + 4, baseY - 5);
+    ctx.fillStyle = '#ffe869';
+    ctx.fillText(ptsText, leftX + 4, baseY - 5);
+
+    function renderAlignedColumn(list, x) {
+        list.forEach((st, idx) => {
+            const y = baseY + idx * (barH + rowGap);
+            const curLvl = statLevels[st.id] || 0;
+            const targetFill = curLvl / MAX_STAT_LEVEL;
+            statSmoothFill[st.id] += (targetFill - statSmoothFill[st.id]) * 0.14;
+            if (Math.abs(targetFill - statSmoothFill[st.id]) < 0.001) {
+                statSmoothFill[st.id] = targetFill;
+            }
+
+            const plusW = Math.min(20, barH);
+            const plusPad = 2;
+            const plusBoxW = plusW - plusPad * 2;
+            const plusBoxH = barH - plusPad * 2;
+            const plusX = x + barW - plusW + plusPad;
+            const plusY = y + plusPad;
+
+            ctx.beginPath();
+            ctx.roundRect(x, y, barW, barH, barH / 2);
+            ctx.fillStyle = 'rgba(48, 48, 48, 0.72)';
+            ctx.fill();
+
+            if (statSmoothFill[st.id] > 0.004) {
+                const maxInnerW = barW - 4 - (curLvl < MAX_STAT_LEVEL ? plusW : 0);
+                const fillW = Math.max(barH - 4, Math.max(4, maxInnerW) * statSmoothFill[st.id]);
+                ctx.beginPath();
+                ctx.roundRect(x + 2, y + 2, fillW, barH - 4, (barH - 4) / 2);
+                ctx.fillStyle = st.color;
+                ctx.fill();
+            }
+
+            ctx.beginPath();
+            ctx.roundRect(x, y, barW, barH, barH / 2);
+            ctx.lineWidth = 2.2;
+            ctx.strokeStyle = 'rgba(34, 34, 34, 0.82)';
+            ctx.stroke();
+
+            ctx.font = DIEP_UPGRADE_FONT;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.lineWidth = 2.6;
+            ctx.strokeStyle = 'rgba(28, 28, 28, 0.9)';
+            const textX = x + 9;
+            ctx.strokeText(st.label, textX, y + barH / 2 + 0.5);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(st.label, textX, y + barH / 2 + 0.5);
+
+            const lvlText = `${curLvl}/${MAX_STAT_LEVEL}`;
+            ctx.textAlign = 'right';
+            const lvlX = curLvl < MAX_STAT_LEVEL ? (plusX - 5) : (x + barW - 8);
+            ctx.strokeText(lvlText, lvlX, y + barH / 2 + 0.5);
+            ctx.fillStyle = '#f3f3f3';
+            ctx.fillText(lvlText, lvlX, y + barH / 2 + 0.5);
+
+            if (curLvl < MAX_STAT_LEVEL) {
+                const canClick = upgradePoints > 0;
+                ctx.beginPath();
+                ctx.roundRect(plusX, plusY, plusBoxW, plusBoxH, plusBoxH / 2);
+                ctx.fillStyle = canClick ? '#ffe869' : 'rgba(255, 232, 105, 0.35)';
+                ctx.fill();
+                ctx.lineWidth = 1.8;
+                ctx.strokeStyle = canClick ? '#9e8414' : 'rgba(158, 132, 20, 0.45)';
+                ctx.stroke();
+
+                ctx.font = DIEP_UPGRADE_HEADER_FONT;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.lineWidth = 2.4;
+                ctx.strokeStyle = 'rgba(42, 34, 6, 0.85)';
+                ctx.strokeText('+', plusX + plusBoxW / 2, plusY + plusBoxH / 2 + 0.5);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText('+', plusX + plusBoxW / 2, plusY + plusBoxH / 2 + 0.5);
+
+                if (canClick) {
+                    upgradeHitboxes.push({
+                        statId: st.id,
+                        x: plusX - 4,
+                        y: y - 2,
+                        w: plusBoxW + 8,
+                        h: barH + 4
+                    });
+                }
+            }
+        });
+    }
+
+    renderAlignedColumn(leftStats, leftX);
+    renderAlignedColumn(rightStats, rightX);
+
+    ctx.restore();
+}
+
+function handleUpgradeTapOrClick(clientX, clientY) {
+    if (inMenu || isGameOver || upgradePoints <= 0) return false;
+    for (let i = upgradeHitboxes.length - 1; i >= 0; i--) {
+        const hb = upgradeHitboxes[i];
+        if (clientX >= hb.x && clientX <= hb.x + hb.w && clientY >= hb.y && clientY <= hb.y + hb.h) {
+            return spendUpgradePoint(hb.statId);
+        }
+    }
+    return false;
+}
+
+function drawRadar(ctx) {
+    const size = width < 820
+        ? Math.min(108, Math.max(84, Math.min(width, height) * 0.21))
+        : Math.min(138, Math.max(106, Math.min(width, height) * 0.22));
+    const margin = 16;
+    const x = margin;
+    const y = margin;
+    const cornerRadius = 18;
+
+    ctx.save();
+
+    ctx.beginPath();
+    ctx.roundRect(x, y, size, size, cornerRadius);
+    ctx.fillStyle = 'rgba(245, 245, 245, 0.45)';
+    ctx.fill();
+
+    const innerPad = 8;
+    const innerSize = size - innerPad * 2;
+    const radarShapes = (isOnlineFfaActive() && onlineConnected) ? onlineShapes : shapes;
+    for (const s of radarShapes) {
+        if (s.dying) continue;
+        const rx = x + innerPad + (s.x / getWorldSize()) * innerSize;
+        const ry = y + innerPad + (s.y / getWorldSize()) * innerSize;
+        ctx.beginPath();
+        ctx.roundRect(rx - 2, ry - 2, 4, 4, 1.5);
+        ctx.fillStyle = s.color;
+        ctx.globalAlpha = 0.72;
+        ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    if (GAME_MODES[currentModeIndex]?.id === 'ffa') {
+        const radarBots = (isOnlineFfaActive() && onlineConnected) ? onlineBots : worldBots;
+        for (const bot of radarBots) {
+            if (bot.respawnTimer > 0) continue;
+            const bDot = 6.5;
+            const bx = x + innerPad + Math.max(0, Math.min(1, bot.x / getWorldSize())) * innerSize - bDot / 2;
+            const by = y + innerPad + Math.max(0, Math.min(1, bot.y / getWorldSize())) * innerSize - bDot / 2;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bDot, bDot, 2);
+            ctx.fillStyle = '#fc7677';
+            ctx.fill();
+            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = darkenColor('#fc7677', 28);
+            ctx.stroke();
+        }
+    }
+
+    if (!isGameOver) {
+        const dotSize = 8;
+        const normX = Math.max(0, Math.min(1, player.x / getWorldSize()));
+        const normY = Math.max(0, Math.min(1, player.y / getWorldSize()));
+        const px = x + innerPad + normX * innerSize - dotSize / 2;
+        const py = y + innerPad + normY * innerSize - dotSize / 2;
+        ctx.beginPath();
+        ctx.roundRect(px, py, dotSize, dotSize, 2.5);
+        ctx.fillStyle = player.color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = darkenColor(player.color, 28);
+        ctx.stroke();
+    }
+
+    ctx.beginPath();
+    ctx.roundRect(x, y, size, size, cornerRadius);
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = 'rgba(70, 70, 70, 0.22)';
+    ctx.stroke();
+
+    ctx.restore();
+}
+
+function updateAndDrawToasts(ctx) {
+    if (toasts.length === 0) return;
+
+    const baseTop = 16;
+    const stepY = 36;
+
+    for (let i = toasts.length - 1; i >= 0; i--) {
+        const t = toasts[i];
+        t.targetY = baseTop + i * stepY;
+        t.y += (t.targetY - t.y) * 0.22;
+
+        t.life--;
+        const fadeIn = Math.min(1, (t.maxLife - t.life) / 10);
+        const fadeOut = Math.min(1, t.life / 24);
+        t.alpha = Math.max(0, Math.min(fadeIn, fadeOut));
+
+        if (t.life <= 0) {
+            toasts.splice(i, 1);
+        }
+    }
+
+    ctx.save();
+    ctx.font = DIEP_TOAST_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (const t of toasts) {
+        if (t.alpha <= 0.01) continue;
+        const textWidth = ctx.measureText(t.text).width;
+        const boxW = Math.max(150, textWidth + 34);
+        const boxH = 29;
+        const boxX = width / 2 - boxW / 2;
+        const boxY = t.y;
+
+        ctx.save();
+        ctx.globalAlpha = t.alpha;
+
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, boxH, 10);
+        ctx.fillStyle = 'rgba(54, 54, 54, 0.82)';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = darkenColor(t.accentColor, 24);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.roundRect(boxX + 6, boxY + 7, 5, boxH - 14, 2.5);
+        ctx.fillStyle = t.accentColor;
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(t.text, width / 2 + 4, boxY + boxH / 2 + 0.5);
+        ctx.restore();
+    }
+
+    ctx.restore();
+}
+
+const BASE_LEVEL_THRESHOLDS = [
+    0, 500, 550, 625, 700, 825, 950, 1150,
+    1375, 1625, 1900, 2200, 2550, 2950, 3400, 3900,
+    4450, 5050, 5700, 6400, 7200, 8100, 9100, 10200,
+    11400, 12700, 14100, 15600, 17200, 19000, 21000
+];
+
+const levelThresholds = [...BASE_LEVEL_THRESHOLDS];
+let smoothProgress = 0;
+
+function ensureLevelThresholds(targetIndex) {
+    while (levelThresholds.length <= targetIndex + 2) {
+        const idx = levelThresholds.length;
+        const prev = levelThresholds[idx - 1];
+        const prevStep = idx >= 2 ? (levelThresholds[idx - 1] - levelThresholds[idx - 2]) : 500;
+        const step = Math.round(prevStep * 1.24 + 140 + idx * 28);
+        levelThresholds.push(prev + step);
+    }
+}
+
+function getLevelState(currentScore) {
+    let level = 1;
+    ensureLevelThresholds(level);
+    while (currentScore >= levelThresholds[level]) {
+        level++;
+        ensureLevelThresholds(level);
+    }
+    const prevBound = levelThresholds[level - 1];
+    const nextBound = levelThresholds[level];
+    const span = Math.max(1, nextBound - prevBound);
+    const targetProgress = Math.max(0, Math.min(1, (currentScore - prevBound) / span));
+    return {
+        level,
+        prevBound,
+        nextBound,
+        targetProgress
+    };
+}
+
+function drawBottomHud(ctx) {
+    if (inMenu) return;
+
+    const { level, targetProgress } = getLevelState(score);
+    smoothProgress += (targetProgress - smoothProgress) * 0.14;
+    if (Math.abs(targetProgress - smoothProgress) < 0.001) {
+        smoothProgress = targetProgress;
+    }
+
+    const barW = Math.min(320, Math.max(220, width * 0.35));
+    const centerX = width / 2;
+
+    const scoreBarH = 19;
+    const levelBarH = 22;
+    const gap = 5;
+    const bottomMargin = 14;
+
+    const levelBarY = height - bottomMargin - levelBarH;
+    const scoreBarY = levelBarY - gap - scoreBarH;
+
+    ctx.save();
+
+    const displayNick = playerNickname || 'Tank';
+    ctx.font = DIEP_BIG_NICK_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = 'rgba(38, 38, 38, 0.85)';
+    ctx.strokeText(displayNick, centerX, scoreBarY - 8);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(displayNick, centerX, scoreBarY - 8);
+
+    const scoreX = centerX - barW / 2;
+    ctx.beginPath();
+    ctx.roundRect(scoreX, scoreBarY, barW, scoreBarH, scoreBarH / 2);
+    ctx.fillStyle = 'rgba(56, 56, 56, 0.68)';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(38, 38, 38, 0.78)';
+    ctx.stroke();
+
+    ctx.font = DIEP_SCORE_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 2.8;
+    ctx.strokeStyle = 'rgba(34, 34, 34, 0.82)';
+    const scoreLabel = `Score: ${formatNumber(score)}`;
+    ctx.strokeText(scoreLabel, centerX, scoreBarY + scoreBarH / 2 + 0.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(scoreLabel, centerX, scoreBarY + scoreBarH / 2 + 0.5);
+
+    const lvlX = centerX - barW / 2;
+    ctx.beginPath();
+    ctx.roundRect(lvlX, levelBarY, barW, levelBarH, levelBarH / 2);
+    ctx.fillStyle = 'rgba(56, 56, 56, 0.72)';
+    ctx.fill();
+
+    if (smoothProgress > 0.004) {
+        const fillW = Math.max(levelBarH - 4, (barW - 4) * smoothProgress);
+        ctx.beginPath();
+        ctx.roundRect(lvlX + 2, levelBarY + 2, fillW, levelBarH - 4, (levelBarH - 4) / 2);
+        ctx.fillStyle = '#f5c842';
+        ctx.fill();
+    }
+
+    ctx.beginPath();
+    ctx.roundRect(lvlX, levelBarY, barW, levelBarH, levelBarH / 2);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(38, 38, 38, 0.78)';
+    ctx.stroke();
+
+    ctx.font = DIEP_LEVEL_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = 'rgba(42, 42, 42, 0.82)';
+    const lvlLabel = `Lvl ${level} ${getCurrentTankLabel()}`;
+    ctx.strokeText(lvlLabel, centerX, levelBarY + levelBarH / 2 + 0.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(lvlLabel, centerX, levelBarY + levelBarH / 2 + 0.5);
+
+    ctx.restore();
+}
+
+const DEFAULT_WORLD_SIZE = 2400;
+function getWorldSize() {
+    return (GAME_MODES[currentModeIndex] && GAME_MODES[currentModeIndex].worldSize) || DEFAULT_WORLD_SIZE;
+}
+let score = 0;
+let isGameOver = false;
+let menuTriggeredOnDeath = false;
+
+let upgradePoints = 0;
+let lastEarnedLevel = 1;
+const MAX_STAT_LEVEL = 10;
+
+const STAT_DEFS = [
+    { id: 'reload',          side: 'left',  label: 'Reload',           color: '#6ee38a' },
+    { id: 'bulletSpeed',     side: 'left',  label: 'Bullet Speed',     color: '#5cd6f7' },
+    { id: 'bulletDamage',    side: 'left',  label: 'Bullet Damage',    color: '#fc7677' },
+    { id: 'bulletPenetration', side: 'left', label: 'Bullet Penetration', color: '#ff9f5a' },
+    { id: 'movementSpeed',   side: 'right', label: 'Movement Speed',   color: '#5cd6f7' },
+    { id: 'bodyDamage',      side: 'right', label: 'Body Damage',      color: '#fc7677' },
+    { id: 'healthRegen',     side: 'right', label: 'Health Regen',     color: '#6ee38a' },
+    { id: 'maxHealth',       side: 'right', label: 'Max Health',       color: '#ffe869' }
+];
+
+const statLevels = {
+    reload: 0,
+    bulletSpeed: 0,
+    bulletDamage: 0,
+    bulletPenetration: 0,
+    movementSpeed: 0,
+    bodyDamage: 0,
+    healthRegen: 0,
+    maxHealth: 0
+};
+
+const statSmoothFill = {
+    reload: 0,
+    bulletSpeed: 0,
+    bulletDamage: 0,
+    bulletPenetration: 0,
+    movementSpeed: 0,
+    bodyDamage: 0,
+    healthRegen: 0,
+    maxHealth: 0
+};
+
+const upgradeHitboxes = [];
+
+function resetUpgrades() {
+    upgradePoints = 0;
+    lastEarnedLevel = 1;
+    upgradeSlideProgress = 0;
+    for (const st of STAT_DEFS) {
+        statLevels[st.id] = 0;
+        statSmoothFill[st.id] = 0;
+        statSmoothLevel[st.id] = 0;
+    }
+    upgradeHitboxes.length = 0;
+}
+
+const statSmoothLevel = {
+    reload: 0,
+    bulletSpeed: 0,
+    bulletDamage: 0,
+    bulletPenetration: 0,
+    movementSpeed: 0,
+    bodyDamage: 0,
+    healthRegen: 0,
+    maxHealth: 0
+};
+
+let upgradeSlideProgress = 0;
+
+function updateSmoothStatLevels() {
+    for (const st of STAT_DEFS) {
+        const target = statLevels[st.id] || 0;
+        const cur = statSmoothLevel[st.id] || 0;
+        const next = cur + (target - cur) * 0.12;
+        statSmoothLevel[st.id] = Math.abs(target - next) < 0.002 ? target : next;
+    }
+    const wantVisible = (!inMenu && !isGameOver && upgradePoints > 0) ? 1 : 0;
+    const nextSlide = upgradeSlideProgress + (wantVisible - upgradeSlideProgress) * 0.14;
+    upgradeSlideProgress = Math.abs(wantVisible - nextSlide) < 0.002 ? wantVisible : nextSlide;
+}
+
+function getEffectiveReloadTime() {
+    const lvl = statSmoothLevel.reload;
+    return Math.max(32, Math.round(58 * (1 - lvl * 0.045)));
+}
+
+function getEffectiveBulletSpeed() {
+    const lvl = statSmoothLevel.bulletSpeed;
+    return 2.9 * (1 + lvl * 0.033);
+}
+
+function getEffectiveBulletDamage() {
+    const lvl = statSmoothLevel.bulletDamage;
+    return 15 * (1 + lvl * 0.05);
+}
+
+function getEffectiveBulletPenetration() {
+    const lvl = statSmoothLevel.bulletPenetration;
+    return 1 + lvl * 0.08;
+}
+
+function getEffectiveMoveSpeed() {
+    const lvl = statSmoothLevel.movementSpeed;
+    return 1.55 * (1 + lvl * 0.04);
+}
+
+function getEffectiveBodyDamageMult() {
+    const lvl = statSmoothLevel.bodyDamage;
+    return 1 + lvl * 0.06;
+}
+
+function getEffectiveRegenPerTick() {
+    const lvl = statSmoothLevel.healthRegen;
+    return 0.04 * (1 + lvl * 0.15);
+}
+
+function getEffectiveMaxHp() {
+    const lvl = statSmoothLevel.maxHealth;
+    return 100 + lvl * 12;
+}
+
+function spendUpgradePoint(statId) {
+    if (inMenu || isGameOver) return false;
+    if (upgradePoints <= 0) return false;
+    const cur = statLevels[statId] || 0;
+    if (cur >= MAX_STAT_LEVEL) return false;
+
+    const prevMaxHp = getEffectiveMaxHp();
+    statLevels[statId] = cur + 1;
+    upgradePoints--;
+
+    const newMaxHp = getEffectiveMaxHp();
+    if (newMaxHp > prevMaxHp) {
+        const diff = newMaxHp - prevMaxHp;
+        player.maxHp = newMaxHp;
+        player.hp = Math.min(player.maxHp, player.hp + diff);
+    }
+    player.reloadTime = getEffectiveReloadTime();
+    if (isOnlineFfaActive() && onlineConnected && onlineSocket && onlineSocket.readyState === 1) {
+        onlineSocket.send(JSON.stringify({ type: 'upgrade_stat', statId }));
+    }
+    return true;
+}
+
+function checkLevelUpPoints() {
+    if (inMenu || isGameOver) return;
+    const { level } = getLevelState(score);
+    if (level > lastEarnedLevel) {
+        const gained = level - lastEarnedLevel;
+        lastEarnedLevel = level;
+        upgradePoints += gained;
+    }
+}
+
+function spawnClassBullet(angle, speedMult, radius, life, damageMult, penMult, muzzleDist, sideOffset = 0) {
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    const perpX = -sinA;
+    const perpY = cosA;
+
+    const gs = smoothGunScale;
+    const bx = player.x + cosA * (muzzleDist * gs) + perpX * (sideOffset * gs);
+    const by = player.y + sinA * (muzzleDist * gs) + perpY * (sideOffset * gs);
+
+    const rangeLife = Math.round(life * 2.25);
+    const bSpeed = getEffectiveBulletSpeed() * speedMult * 1.28;
+    const bDamage = getEffectiveBulletDamage() * damageMult;
+    const bPen = getEffectiveBulletPenetration() * penMult;
+
+    bullets.push({
+        x: bx,
+        y: by,
+        vx: cosA * bSpeed + player.vx * 0.12,
+        vy: sinA * bSpeed + player.vy * 0.12,
+        radius: radius * gs,
+        color: player.color,
+        life: rangeLife,
+        maxLife: rangeLife,
+        damage: bDamage,
+        initialDamage: bDamage,
+        penetration: bPen,
+        hitCooldowns: new Map(),
+        piercePower: Math.max(1.4, bPen * 1.45)
+    });
+}
+
+function fireTwinFlankBarrel(barrelCode) {
+    const a = player.angle;
+    const cosA = Math.cos(a);
+    const sinA = Math.sin(a);
+    if (barrelCode === 'frontTop') {
+        spawnClassBullet(a, 0.98, 7.6, 35, 0.68, 0.84, 42, -6.25);
+        twinRecoilTopVel = Math.max(twinRecoilTopVel, 1.45);
+        twinRecoilTop = Math.min(12, Math.max(twinRecoilTop, 3.8));
+        player.recoilVx -= cosA * 0.38;
+        player.recoilVy -= sinA * 0.38;
+    } else if (barrelCode === 'frontBot') {
+        spawnClassBullet(a, 0.98, 7.6, 35, 0.68, 0.84, 42, 6.25);
+        twinRecoilBotVel = Math.max(twinRecoilBotVel, 1.45);
+        twinRecoilBot = Math.min(12, Math.max(twinRecoilBot, 3.8));
+        player.recoilVx -= cosA * 0.38;
+        player.recoilVy -= sinA * 0.38;
+    } else if (barrelCode === 'backBoth') {
+        const backA = a + Math.PI;
+        const bCos = Math.cos(backA);
+        const bSin = Math.sin(backA);
+        spawnClassBullet(backA, 0.96, 7.6, 34, 0.66, 0.82, 42, -6.25);
+        spawnClassBullet(backA, 0.96, 7.6, 34, 0.66, 0.82, 42, 6.25);
+        twinFlankRecoilBackTopVel = Math.max(twinFlankRecoilBackTopVel, 1.45);
+        twinFlankRecoilBackTop = Math.min(12, Math.max(twinFlankRecoilBackTop, 3.8));
+        twinFlankRecoilBackBotVel = Math.max(twinFlankRecoilBackBotVel, 1.45);
+        twinFlankRecoilBackBot = Math.min(12, Math.max(twinFlankRecoilBackBot, 3.8));
+        player.recoilVx -= bCos * 0.72;
+        player.recoilVy -= bSin * 0.72;
+    }
+}
+
+function fireTriadAllBranchesStep(shotBaseAngle = player.angle) {
+    for (let bIdx = 0; bIdx < TRIAD_BRANCH_ANGLES.length; bIdx++) {
+        const dir = shotBaseAngle + TRIAD_BRANCH_ANGLES[bIdx];
+        const isTop = triadBranchToggles[bIdx] === 0;
+        triadBranchToggles[bIdx] = 1 - triadBranchToggles[bIdx];
+        const sideOffset = isTop ? -6.25 : 6.25;
+
+        spawnClassBullet(dir, 1.06, 8.6, 39, 0.84, 0.96, 42, sideOffset);
+
+        if (isTop) {
+            triadRecoilTopVel[bIdx] = Math.max(triadRecoilTopVel[bIdx], 1.5);
+            triadRecoilTop[bIdx] = Math.min(12, Math.max(triadRecoilTop[bIdx], 3.8));
+        } else {
+            triadRecoilBotVel[bIdx] = Math.max(triadRecoilBotVel[bIdx], 1.5);
+            triadRecoilBot[bIdx] = Math.min(12, Math.max(triadRecoilBot[bIdx], 3.8));
+        }
+
+        player.recoilVx -= Math.cos(dir) * 0.24;
+        player.recoilVy -= Math.sin(dir) * 0.24;
+    }
+}
+
+function fireJetThrusters() {
+    const a = player.angle;
+    const cosA = Math.cos(a);
+    const sinA = Math.sin(a);
+    const jetSpread = 0.42;
+    const backAngle1 = a + Math.PI - jetSpread;
+    const backAngle2 = a + Math.PI + jetSpread;
+
+    spawnClassBullet(backAngle1, 1.05, 7.2, 31, 0.62, 0.78, 40, 0);
+    spawnClassBullet(backAngle2, 1.05, 7.2, 31, 0.62, 0.78, 40, 0);
+
+    jetBackRecoilTopVel = Math.max(jetBackRecoilTopVel, 1.65);
+    jetBackRecoilTop = Math.min(13, Math.max(jetBackRecoilTop, 4.4));
+    jetBackRecoilBotVel = Math.max(jetBackRecoilBotVel, 1.65);
+    jetBackRecoilBot = Math.min(13, Math.max(jetBackRecoilBot, 4.4));
+
+    player.recoilVx += cosA * 1.45;
+    player.recoilVy += sinA * 1.45;
+}
+
+function fireRocketRearBarrel(idx) {
+    const frontGunLen = 43;
+    const rocketBarrels = [
+        { angleOffset: 132 * Math.PI / 180, len: frontGunLen * 0.90 },
+        { angleOffset: -132 * Math.PI / 180, len: frontGunLen * 0.90 },
+        { angleOffset: 150 * Math.PI / 180, len: frontGunLen * 0.98 },
+        { angleOffset: -150 * Math.PI / 180, len: frontGunLen * 0.98 }
+    ];
+    const rb = rocketBarrels[idx];
+    const barrelAngle = player.angle + rb.angleOffset;
+    const cosB = Math.cos(barrelAngle);
+    const sinB = Math.sin(barrelAngle);
+    const gs = smoothGunScale;
+
+    const tipX = player.x + cosB * (rb.len * gs);
+    const tipY = player.y + sinB * (rb.len * gs);
+
+    const rangeLife = Math.round(30 * 1.95);
+    const bSpeed = getEffectiveBulletSpeed() * 1.18 * 1.25;
+    const bDamage = getEffectiveBulletDamage() * 0.56;
+    const bPen = getEffectiveBulletPenetration() * 0.78;
+
+    bullets.push({
+        x: tipX,
+        y: tipY,
+        vx: cosB * bSpeed + player.vx * 0.1,
+        vy: sinB * bSpeed + player.vy * 0.1,
+        radius: 9.2 * gs,
+        color: player.color,
+        life: rangeLife,
+        maxLife: rangeLife,
+        damage: bDamage,
+        penetration: bPen,
+        hitCooldowns: new Map(),
+        piercePower: Math.max(1.2, bPen * 1.35)
+    });
+
+    rocketRearRecoilVel[idx] = Math.max(rocketRearRecoilVel[idx], 1.25);
+    rocketRearRecoil[idx] = Math.min(6.5, Math.max(rocketRearRecoil[idx], 3.2));
+
+    const forwardX = Math.cos(player.angle);
+    const forwardY = Math.sin(player.angle);
+    player.recoilVx += forwardX * 0.92;
+    player.recoilVy += forwardY * 0.92;
+}
+
+function fireWingRearPair(pairIdx, shotBaseAngle = player.angle) {
+    const worldAngles = getWingRearBarrelWorldAngles(shotBaseAngle);
+    const indices = pairIdx === 0 ? [1, 2] : [0, 3];
+    for (const idx of indices) {
+        const dir = worldAngles[idx];
+        spawnClassBullet(dir, 1.06, 9.2, 39, 0.94, 0.98, 42, 0);
+        wingRearRecoilVel[idx] = Math.max(wingRearRecoilVel[idx], 1.65);
+        wingRearRecoil[idx] = Math.min(13, Math.max(wingRearRecoil[idx], 4.2));
+        player.recoilVx -= Math.cos(dir) * 0.62;
+        player.recoilVy -= Math.sin(dir) * 0.62;
+    }
+}
+
+const CLASS_UNLOCK_LEVEL = 15;
+const TWIN_EVOLUTION_LEVEL = 30;
+const TIER45_EVOLUTION_LEVEL = 45;
+
+const TANK_CLASSES = {
+    tank: {
+        id: 'tank', label: 'Tank', tier: 1, zoom: 1.0, reloadMult: 1.0,
+        card: { cardBg: '#d8d8d8', cardBorder: '#666666', barBg: 'rgba(64, 64, 64, 0.78)' },
+        evolutions: [],
+        drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -11, 44, 22, 3),
+        drawPreview: (ctx, { drawBarrel }) => drawBarrel(0, -4.5, 22, 9, 1.5),
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => drawMiniBarrel(0, -radius * 0.5, radius * 1.65, radius * 1.0, 1.5),
+        shoot: ({ cosA, sinA }) => {
+            spawnClassBullet(player.angle, 1.0, 10, 36, 1.0, 1.0, 42, 0);
+            player.recoilVx -= cosA * 0.95;
+            player.recoilVy -= sinA * 0.95;
+            player.recoilVel = Math.max(player.recoilVel, 1.45);
+            player.recoilOffset = Math.min(13, Math.max(player.recoilOffset, 3.5));
+        },
+        resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
+    },
+    twin: {
+        id: 'twin', label: 'Twin', tier: 15, zoom: 1.0, reloadMult: 0.62,
+        card: { cardBg: '#7be3f2', cardBorder: '#439aa8', barBg: 'rgba(54, 134, 148, 0.72)' },
+        evolutions: ['crossfire', 'twin_flank', 'big'],
+        drawBarrels: (ctx, { drawGun }) => {
+            drawGun(0 - twinRecoilTop, -18.5, 44, 18.5, 2.5);
+            drawGun(0 - twinRecoilBot, 0, 44, 18.5, 2.5);
+        },
+        drawPreview: (ctx, { drawBarrel }) => {
+            drawBarrel(0, -9.2, 21, 9.2, 1.5);
+            drawBarrel(0, 0, 21, 9.2, 1.5);
+        },
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+            const thick = radius * 0.88;
+            drawMiniBarrel(0, -thick, radius * 1.55, thick, 1.2);
+            drawMiniBarrel(0, 0, radius * 1.55, thick, 1.2);
+        },
+        shoot: ({ cosA, sinA }) => {
+            const isTop = twinSideToggle === 0;
+            twinSideToggle = 1 - twinSideToggle;
+            const sideOffset = isTop ? -6.25 : 6.25;
+            spawnClassBullet(player.angle, 0.98, 7.6, 35, 0.72, 0.86, 42, sideOffset);
+            if (isTop) {
+                twinRecoilTopVel = Math.max(twinRecoilTopVel, 1.45);
+                twinRecoilTop = Math.min(12, Math.max(twinRecoilTop, 3.8));
+            } else {
+                twinRecoilBotVel = Math.max(twinRecoilBotVel, 1.45);
+                twinRecoilBot = Math.min(12, Math.max(twinRecoilBot, 3.8));
+            }
+            player.recoilVx -= cosA * 0.52;
+            player.recoilVy -= sinA * 0.52;
+        },
+        resetState: () => { twinSideToggle = 0; twinRecoilTop = 0; twinRecoilTopVel = 0; twinRecoilBot = 0; twinRecoilBotVel = 0; }
+    },
+    sniper: {
+        id: 'sniper', label: 'Sniper', tier: 15, zoom: 0.85, reloadMult: 1.32,
+        card: { cardBg: '#b8ee8c', cardBorder: '#6ea345', barBg: 'rgba(84, 132, 48, 0.72)' },
+        evolutions: ['big', 'longshot', 'repeater'],
+        drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -9.5, 55, 19, 3),
+        drawPreview: (ctx, { drawBarrel }) => drawBarrel(0, -3.9, 25, 7.8, 1.5),
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => drawMiniBarrel(0, -radius * 0.42, radius * 2.05, radius * 0.84, 1.4),
+        shoot: ({ cosA, sinA }) => {
+            spawnClassBullet(player.angle, 1.26, 8.6, 48, 1.12, 1.02, 54, 0);
+            player.recoilVx -= cosA * 1.25;
+            player.recoilVy -= sinA * 1.25;
+            player.recoilVel = Math.max(player.recoilVel, 1.75);
+            player.recoilOffset = Math.min(15, Math.max(player.recoilOffset, 4.5));
+        },
+        resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
+    },
+    heavy: {
+        id: 'heavy', label: 'Heavy', tier: 15, zoom: 1.0, reloadMult: 1.12,
+        card: { cardBg: '#f4898a', cardBorder: '#a84748', barBg: 'rgba(138, 52, 54, 0.72)' },
+        evolutions: ['big'],
+        drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -13.25, 45, 26.5, 3.2),
+        drawPreview: (ctx, { drawBarrel }) => drawBarrel(0, -5.6, 23, 11.2, 1.7),
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => drawMiniBarrel(0, -radius * 0.62, radius * 1.72, radius * 1.24, 1.5),
+        shoot: ({ cosA, sinA }) => {
+            spawnClassBullet(player.angle, 0.96, 11.6, 38, 1.24, 1.20, 44, 0);
+            player.recoilVx -= cosA * 1.32;
+            player.recoilVy -= sinA * 1.32;
+            player.recoilVel = Math.max(player.recoilVel, 1.72);
+            player.recoilOffset = Math.min(14.5, Math.max(player.recoilOffset, 4.4));
+        },
+        resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
+    },
+    flank_guard: {
+        id: 'flank_guard', label: 'Flank Guard', tier: 15, zoom: 1.0, reloadMult: 0.60,
+        card: { cardBg: '#f7de86', cardBorder: '#a88f38', barBg: 'rgba(136, 112, 36, 0.72)' },
+        evolutions: ['twin_flank', 'crossfire', 'jet'],
+        drawBarrels: (ctx, { drawGun }) => {
+            drawGun(0 - player.recoilOffset, -10.5, 43, 21, 3);
+            drawGun(-39 + flankRecoilBack, -9.5, 39, 19, 3);
+        },
+        drawPreview: (ctx, { drawBarrel }) => {
+            drawBarrel(0, -4.4, 20, 8.8, 1.5);
+            drawBarrel(-19, -4.0, 19, 8.0, 1.5);
+        },
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+            drawMiniBarrel(0, -radius * 0.48, radius * 1.55, radius * 0.96, 1.4);
+            drawMiniBarrel(-radius * 1.45, -radius * 0.44, radius * 1.45, radius * 0.88, 1.4);
+        },
+        shoot: ({ cosA, sinA }) => {
+            const isFrontShot = flankSideToggle === 0;
+            flankSideToggle = 1 - flankSideToggle;
+            if (isFrontShot) {
+                spawnClassBullet(player.angle, 1.02, 9.6, 36, 0.95, 0.96, 43, 0);
+                player.recoilVx -= cosA * 0.95;
+                player.recoilVy -= sinA * 0.95;
+                player.recoilVel = Math.max(player.recoilVel, 1.65);
+                player.recoilOffset = Math.min(14, Math.max(player.recoilOffset, 4.5));
+            } else {
+                const backAngle = player.angle + Math.PI;
+                const backCos = Math.cos(backAngle);
+                const backSin = Math.sin(backAngle);
+                spawnClassBullet(backAngle, 0.98, 9.2, 35, 0.90, 0.92, 41, 0);
+                player.recoilVx -= backCos * 0.95;
+                player.recoilVy -= backSin * 0.95;
+                flankRecoilBackVel = Math.max(flankRecoilBackVel, 1.65);
+                flankRecoilBack = Math.min(14, Math.max(flankRecoilBack, 4.5));
+            }
+        },
+        resetState: () => { flankRecoilBack = 0; flankRecoilBackVel = 0; flankSideToggle = 0; player.recoilOffset = 0; player.recoilVel = 0; }
+    },
+    crossfire: {
+        id: 'crossfire', label: 'Crossfire', tier: 30, zoom: 1.0, reloadMult: 0.96,
+        card: { cardBg: '#7be3f2', cardBorder: '#439aa8', barBg: 'rgba(54, 134, 148, 0.72)' },
+        evolutions: ['star', 'triad'],
+        drawBarrels: (ctx, { drawGun }) => {
+            drawGun(0 - player.recoilOffset, -10.5, 44, 21, 3);
+            drawGun(-44 + player.recoilOffset, -10.5, 44, 21, 3);
+            drawGun(-10.5, -44 + player.recoilOffset, 21, 44, 3);
+            drawGun(-10.5, 0 - player.recoilOffset, 21, 44, 3);
+        },
+        drawPreview: (ctx, { drawBarrel }) => {
+            drawBarrel(-19, -4.4, 38, 8.8, 1.5);
+            drawBarrel(-4.4, -19, 8.8, 38, 1.5);
+        },
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+            const thick = radius * 0.86;
+            drawMiniBarrel(-radius * 1.55, -thick * 0.5, radius * 3.1, thick, 1.2);
+            drawMiniBarrel(-thick * 0.5, -radius * 1.55, thick, radius * 3.1, 1.2);
+        },
+        shoot: () => {
+            for (let k = 0; k < 4; k++) {
+                const dir = player.angle + (k * Math.PI) / 2;
+                spawnClassBullet(dir, 0.98, 8.8, 36, 0.78, 0.90, 42, 0);
+            }
+            player.recoilVel = Math.max(player.recoilVel, 1.45);
+            player.recoilOffset = Math.min(13, Math.max(player.recoilOffset, 3.8));
+        },
+        resetState: () => { crossfireRecoilSide = 0; crossfireRecoilSideVel = 0; player.recoilOffset = 0; player.recoilVel = 0; }
+    },
+    twin_flank: {
+        id: 'twin_flank', label: 'Twin Flank', tier: 30, zoom: 1.0, reloadMult: 0.95,
+        card: { cardBg: '#b8ee8c', cardBorder: '#6ea345', barBg: 'rgba(84, 132, 48, 0.72)' },
+        evolutions: ['triad'],
+        drawBarrels: (ctx, { drawGun }) => {
+            drawGun(0 - twinRecoilTop, -18.5, 44, 18.5, 2.5);
+            drawGun(0 - twinRecoilBot, 0, 44, 18.5, 2.5);
+            drawGun(-44 + twinFlankRecoilBackTop, -18.5, 44, 18.5, 2.5);
+            drawGun(-44 + twinFlankRecoilBackBot, 0, 44, 18.5, 2.5);
+        },
+        drawPreview: (ctx, { drawBarrel }) => {
+            drawBarrel(0, -9.0, 20, 9.0, 1.5);
+            drawBarrel(0, 0, 20, 9.0, 1.5);
+            drawBarrel(-20, -9.0, 20, 9.0, 1.5);
+            drawBarrel(-20, 0, 20, 9.0, 1.5);
+        },
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+            const thick = radius * 0.88;
+            drawMiniBarrel(0, -thick, radius * 1.55, thick, 1.2);
+            drawMiniBarrel(0, 0, radius * 1.55, thick, 1.2);
+            drawMiniBarrel(-radius * 1.55, -thick, radius * 1.55, thick, 1.2);
+            drawMiniBarrel(-radius * 1.55, 0, radius * 1.55, thick, 1.2);
+        },
+        shoot: () => {
+            fireTwinFlankBarrel('frontTop');
+            delayedTankShots.push({ delay: 6, barrel: 'frontBot' });
+            delayedTankShots.push({ delay: 13, barrel: 'backBoth' });
+        },
+        resetState: () => {
+            twinSideToggle = 0; twinRecoilTop = 0; twinRecoilTopVel = 0; twinRecoilBot = 0; twinRecoilBotVel = 0;
+            twinFlankRecoilBackTop = 0; twinFlankRecoilBackTopVel = 0; twinFlankRecoilBackBot = 0; twinFlankRecoilBackBotVel = 0;
+        }
+    },
+    big: {
+        id: 'big', label: 'Big', tier: 30, zoom: 1.0, reloadMult: 1.24,
+        card: { cardBg: '#f4898a', cardBorder: '#a84748', barBg: 'rgba(138, 52, 54, 0.72)' },
+        evolutions: ['mega'],
+        drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -15.5, 46, 31, 3.5),
+        drawPreview: (ctx, { drawBarrel }) => drawBarrel(0, -7.8, 22, 15.6, 2.0),
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+            const thick = radius * 1.52;
+            drawMiniBarrel(0, -thick * 0.5, radius * 1.7, thick, 1.5);
+        },
+        shoot: ({ cosA, sinA }) => {
+            spawnClassBullet(player.angle, 0.92, 13.6, 40, 1.45, 1.38, 44, 0);
+            player.recoilVx -= cosA * 1.45;
+            player.recoilVy -= sinA * 1.45;
+            player.recoilVel = Math.max(player.recoilVel, 1.85);
+            player.recoilOffset = Math.min(15, Math.max(player.recoilOffset, 5.2));
+        },
+        resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
+    },
+    jet: {
+        id: 'jet', label: 'Jet', tier: 30, zoom: 1.0, reloadMult: 0.88,
+        card: { cardBg: '#f7de86', cardBorder: '#a88f38', barBg: 'rgba(136, 112, 36, 0.72)' },
+        evolutions: ['rocket', 'wing'],
+        drawBarrels: (ctx, { drawGun }) => {
+            drawGun(0 - player.recoilOffset, -10.5, 43, 21, 3);
+            const jetSpread = 0.42;
+            ctx.save();
+            ctx.rotate(Math.PI - jetSpread);
+            drawGun(0 - jetBackRecoilTop, -7.8, 40, 15.6, 2.8);
+            ctx.restore();
+
+            ctx.save();
+            ctx.rotate(Math.PI + jetSpread);
+            drawGun(0 - jetBackRecoilBot, -7.8, 40, 15.6, 2.8);
+            ctx.restore();
+        },
+        drawPreview: (ctx, { drawBarrel }) => {
+            drawBarrel(0, -4.4, 20.5, 8.8, 1.5);
+            for (const sign of [-1, 1]) {
+                ctx.save();
+                ctx.rotate(Math.PI + sign * 0.42);
+                drawBarrel(0, -3.5, 19.5, 7.0, 1.4);
+                ctx.restore();
+            }
+        },
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+            drawMiniBarrel(0, -radius * 0.48, radius * 1.65, radius * 0.96, 1.4);
+            for (const sign of [-1, 1]) {
+                ctx.save();
+                ctx.rotate(Math.PI + sign * 0.42);
+                drawMiniBarrel(0, -radius * 0.36, radius * 1.5, radius * 0.72, 1.3);
+                ctx.restore();
+            }
+        },
+        shoot: ({ cosA, sinA }) => {
+            spawnClassBullet(player.angle, 1.04, 9.6, 36, 0.96, 0.96, 43, 0);
+            player.recoilVx -= cosA * 0.55;
+            player.recoilVy -= sinA * 0.55;
+            player.recoilVel = Math.max(player.recoilVel, 1.65);
+            player.recoilOffset = Math.min(14, Math.max(player.recoilOffset, 4.5));
+            delayedTankShots.push({ delay: 6, barrel: 'jetThrusters' });
+        },
+        resetState: () => { jetBackRecoilTop = 0; jetBackRecoilTopVel = 0; jetBackRecoilBot = 0; jetBackRecoilBotVel = 0; player.recoilOffset = 0; player.recoilVel = 0; }
+    },
+    longshot: {
+        id: 'longshot', label: 'Longshot', tier: 30, zoom: 0.78, reloadMult: 1.56,
+        card: { cardBg: '#b8ee8c', cardBorder: '#6ea345', barBg: 'rgba(84, 132, 48, 0.72)' },
+        evolutions: ['deadeye'],
+        drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -11.25, 64, 22.5, 3.2),
+        drawPreview: (ctx, { drawBarrel }) => drawBarrel(0, -4.6, 29, 9.2, 1.6),
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => drawMiniBarrel(0, -radius * 0.50, radius * 2.35, radius * 1.00, 1.5),
+        shoot: ({ cosA, sinA }) => {
+            spawnClassBullet(player.angle, 1.48, 9.4, 64, 1.22, 1.12, 63, 0);
+            player.recoilVx -= cosA * 1.45;
+            player.recoilVy -= sinA * 1.45;
+            player.recoilVel = Math.max(player.recoilVel, 1.9);
+            player.recoilOffset = Math.min(16, Math.max(player.recoilOffset, 5.0));
+        },
+        resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
+    },
+    repeater: {
+        id: 'repeater', label: 'Repeater', tier: 30, zoom: 0.85, reloadMult: 1.42,
+        card: { cardBg: '#7be3f2', cardBorder: '#439aa8', barBg: 'rgba(54, 134, 148, 0.72)' },
+        evolutions: ['deadeye'],
+        drawBarrels: (ctx, { drawGun }) => {
+            drawGun(24 - repeaterSubRecoil, -8.2, 36, 16.4, 2.8);
+            drawGun(0 - player.recoilOffset, -9.5, 55, 19, 3);
+        },
+        drawPreview: (ctx, { drawBarrel }) => {
+            drawBarrel(10.5, -3.5, 16.5, 7.0, 1.4);
+            drawBarrel(0, -3.9, 25, 7.8, 1.5);
+        },
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+            drawMiniBarrel(radius * 0.9, -radius * 0.36, radius * 1.35, radius * 0.72, 1.3);
+            drawMiniBarrel(0, -radius * 0.42, radius * 2.05, radius * 0.84, 1.4);
+        },
+        shoot: ({ cosA, sinA }) => {
+            spawnClassBullet(player.angle, 1.26, 8.6, 48, 1.10, 1.0, 54, 0);
+            player.recoilVx -= cosA * 1.2;
+            player.recoilVy -= sinA * 1.2;
+            player.recoilVel = Math.max(player.recoilVel, 1.75);
+            player.recoilOffset = Math.min(15, Math.max(player.recoilOffset, 4.5));
+            delayedTankShots.push({ delay: 8, barrel: 'repeaterSub' });
+        },
+        resetState: () => { repeaterSubRecoil = 0; repeaterSubRecoilVel = 0; player.recoilOffset = 0; player.recoilVel = 0; }
+    },
+    star: {
+        id: 'star', label: 'Star', tier: 45, zoom: 1.0, reloadMult: 0.56,
+        card: { cardBg: '#f7de86', cardBorder: '#a88f38', barBg: 'rgba(136, 112, 36, 0.72)' },
+        evolutions: [],
+        drawBarrels: (ctx, { drawGun }) => {
+            for (let d = 0; d < 4; d++) {
+                ctx.save();
+                ctx.rotate((Math.PI / 4) + (d * Math.PI) / 2);
+                drawGun(0 - starDiagRecoil, -10.5, 44, 21, 3);
+                ctx.restore();
+            }
+            for (let s = 0; s < 4; s++) {
+                ctx.save();
+                ctx.rotate((s * Math.PI) / 2);
+                drawGun(0 - starStraightRecoil, -10.5, 44, 21, 3);
+                ctx.restore();
+            }
+        },
+        drawPreview: (ctx, { drawBarrel }) => {
+            drawBarrel(-19, -4.2, 38, 8.4, 1.5);
+            drawBarrel(-4.2, -19, 8.4, 38, 1.5);
+            ctx.save();
+            ctx.rotate(Math.PI / 4);
+            drawBarrel(-19, -4.2, 38, 8.4, 1.5);
+            drawBarrel(-4.2, -19, 8.4, 38, 1.5);
+            ctx.restore();
+        },
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+            const thick = radius * 0.84;
+            drawMiniBarrel(-radius * 1.55, -thick * 0.5, radius * 3.1, thick, 1.2);
+            drawMiniBarrel(-thick * 0.5, -radius * 1.55, thick, radius * 3.1, 1.2);
+            ctx.save();
+            ctx.rotate(Math.PI / 4);
+            drawMiniBarrel(-radius * 1.55, -thick * 0.5, radius * 3.1, thick, 1.2);
+            drawMiniBarrel(-thick * 0.5, -radius * 1.55, thick, radius * 3.1, 1.2);
+            ctx.restore();
+        },
+        shoot: () => {
+            const isStraight = starPhaseToggle === 0;
+            starPhaseToggle = 1 - starPhaseToggle;
+            const baseOffset = isStraight ? 0 : (Math.PI / 4);
+            for (let k = 0; k < 4; k++) {
+                const dir = player.angle + baseOffset + (k * Math.PI) / 2;
+                spawnClassBullet(dir, 1.04, 9.2, 39, 0.88, 0.98, 42, 0);
+            }
+            if (isStraight) {
+                starStraightRecoilVel = Math.max(starStraightRecoilVel, 1.55);
+                starStraightRecoil = Math.min(13, Math.max(starStraightRecoil, 4.0));
+            } else {
+                starDiagRecoilVel = Math.max(starDiagRecoilVel, 1.55);
+                starDiagRecoil = Math.min(13, Math.max(starDiagRecoil, 4.0));
+            }
+        },
+        resetState: () => { starPhaseToggle = 0; starStraightRecoil = 0; starStraightRecoilVel = 0; starDiagRecoil = 0; starDiagRecoilVel = 0; }
+    },
+    rocket: {
+        id: 'rocket', label: 'Rocket', tier: 45, zoom: 1.0, reloadMult: 0.62,
+        card: { cardBg: '#fc7677', cardBorder: '#a84748', barBg: 'rgba(138, 52, 54, 0.72)' },
+        evolutions: [],
+        drawBarrels: (ctx, { drawGun }) => {
+            const frontGunLen = 43;
+            const gunWidth = 21;
+            drawGun(0 - player.recoilOffset, -gunWidth * 0.5, frontGunLen, gunWidth, 3);
+            const rocketBarrels = [
+                { angleRad: 132 * Math.PI / 180, len: frontGunLen * 0.90, recoilIdx: 0 },
+                { angleRad: -132 * Math.PI / 180, len: frontGunLen * 0.90, recoilIdx: 1 },
+                { angleRad: 150 * Math.PI / 180, len: frontGunLen * 0.98, recoilIdx: 2 },
+                { angleRad: -150 * Math.PI / 180, len: frontGunLen * 0.98, recoilIdx: 3 }
+            ];
+            for (let i = 0; i < rocketBarrels.length; i++) {
+                const rb = rocketBarrels[i];
+                const rIdx = rb.recoilIdx;
+                ctx.save();
+                ctx.rotate(rb.angleRad);
+                drawGun(0 - rocketRearRecoil[rIdx], -gunWidth * 0.5, rb.len, gunWidth, 3);
+                ctx.restore();
+            }
+        },
+        drawPreview: (ctx, { drawBarrel }) => {
+            const frontW = 20.5;
+            const barrelH = 8.8;
+            drawBarrel(0, -barrelH * 0.5, frontW, barrelH, 1.5);
+            const rocketPreviewBarrels = [
+                { angleRad: 132 * Math.PI / 180, lenMult: 0.90 },
+                { angleRad: -132 * Math.PI / 180, lenMult: 0.90 },
+                { angleRad: 150 * Math.PI / 180, lenMult: 0.98 },
+                { angleRad: -150 * Math.PI / 180, lenMult: 0.98 }
+            ];
+            for (const rb of rocketPreviewBarrels) {
+                ctx.save();
+                ctx.rotate(rb.angleRad);
+                drawBarrel(0, -barrelH * 0.5, frontW * rb.lenMult, barrelH, 1.5);
+                ctx.restore();
+            }
+        },
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+            const frontLen = radius * 1.65;
+            const barrelThick = radius * 0.96;
+            drawMiniBarrel(0, -barrelThick * 0.5, frontLen, barrelThick, 1.4);
+            const rocketMiniBarrels = [
+                { angleRad: 132 * Math.PI / 180, lenMult: 0.90 },
+                { angleRad: -132 * Math.PI / 180, lenMult: 0.90 },
+                { angleRad: 150 * Math.PI / 180, lenMult: 0.98 },
+                { angleRad: -150 * Math.PI / 180, lenMult: 0.98 }
+            ];
+            for (const rb of rocketMiniBarrels) {
+                ctx.save();
+                ctx.rotate(rb.angleRad);
+                drawMiniBarrel(0, -barrelThick * 0.5, frontLen * rb.lenMult, barrelThick, 1.4);
+                ctx.restore();
+            }
+        },
+        shoot: ({ cosA, sinA }) => {
+            spawnClassBullet(player.angle, 1.12, 9.8, 38, 1.02, 1.02, 43, 0);
+            player.recoilVx -= cosA * 0.35;
+            player.recoilVy -= sinA * 0.35;
+            player.recoilVel = Math.max(player.recoilVel, 1.65);
+            player.recoilOffset = Math.min(14, Math.max(player.recoilOffset, 4.4));
+            const seqOrder = rocketRearToggle === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
+            rocketRearToggle = 1 - rocketRearToggle;
+            fireRocketRearBarrel(seqOrder[0]);
+            delayedTankShots.push({ delay: 4, rocketBarrelIdx: seqOrder[1] });
+            delayedTankShots.push({ delay: 8, rocketBarrelIdx: seqOrder[2] });
+            delayedTankShots.push({ delay: 12, rocketBarrelIdx: seqOrder[3] });
+        },
+        resetState: () => { rocketRearRecoil = [0, 0, 0, 0]; rocketRearRecoilVel = [0, 0, 0, 0]; rocketRearToggle = 0; player.recoilOffset = 0; player.recoilVel = 0; }
+    },
+    wing: {
+        id: 'wing', label: 'Wing', tier: 45, zoom: 1.0, reloadMult: 0.78,
+        card: { cardBg: '#7be3f2', cardBorder: '#439aa8', barBg: 'rgba(54, 134, 148, 0.72)' },
+        evolutions: [],
+        drawBarrels: (ctx, { drawGun }) => {
+            for (const idx of [0, 3]) {
+                ctx.save();
+                ctx.rotate(Math.PI + WING_BACK_SPREAD_ANGLES[idx]);
+                drawGun(0 - wingRearRecoil[idx], -10.5, 42, 21, 3);
+                ctx.restore();
+            }
+            for (const idx of [1, 2]) {
+                ctx.save();
+                ctx.rotate(Math.PI + WING_BACK_SPREAD_ANGLES[idx]);
+                drawGun(0 - wingRearRecoil[idx], -10.5, 42, 21, 3);
+                ctx.restore();
+            }
+            drawGun(0 - player.recoilOffset, -10.5, 43, 21, 3);
+        },
+        drawPreview: (ctx, { drawBarrel }) => {
+            for (const angOff of [WING_BACK_SPREAD_ANGLES[0], WING_BACK_SPREAD_ANGLES[3]]) {
+                ctx.save();
+                ctx.rotate(Math.PI + angOff);
+                drawBarrel(0, -4.4, 20.0, 8.8, 1.5);
+                ctx.restore();
+            }
+            for (const angOff of [WING_BACK_SPREAD_ANGLES[1], WING_BACK_SPREAD_ANGLES[2]]) {
+                ctx.save();
+                ctx.rotate(Math.PI + angOff);
+                drawBarrel(0, -4.4, 20.0, 8.8, 1.5);
+                ctx.restore();
+            }
+            drawBarrel(0, -4.4, 20.5, 8.8, 1.5);
+        },
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+            for (const angOff of [WING_BACK_SPREAD_ANGLES[0], WING_BACK_SPREAD_ANGLES[3]]) {
+                ctx.save();
+                ctx.rotate(Math.PI + angOff);
+                drawMiniBarrel(0, -radius * 0.48, radius * 1.60, radius * 0.96, 1.4);
+                ctx.restore();
+            }
+            for (const angOff of [WING_BACK_SPREAD_ANGLES[1], WING_BACK_SPREAD_ANGLES[2]]) {
+                ctx.save();
+                ctx.rotate(Math.PI + angOff);
+                drawMiniBarrel(0, -radius * 0.48, radius * 1.60, radius * 0.96, 1.4);
+                ctx.restore();
+            }
+            drawMiniBarrel(0, -radius * 0.48, radius * 1.65, radius * 0.96, 1.4);
+        },
+        shoot: () => {
+            const shotAngle = player.angle;
+            const shotCos = Math.cos(shotAngle);
+            const shotSin = Math.sin(shotAngle);
+            spawnClassBullet(shotAngle, 1.10, 10.2, 40, 1.12, 1.08, 43, 0);
+            player.recoilVx -= shotCos * 0.65;
+            player.recoilVy -= shotSin * 0.65;
+            player.recoilVel = Math.max(player.recoilVel, 1.7);
+            player.recoilOffset = Math.min(14.5, Math.max(player.recoilOffset, 4.6));
+            fireWingRearPair(0, shotAngle);
+            delayedTankShots.push({ delay: 7, barrel: 'wingRearB', baseAngle: shotAngle });
+        },
+        resetState: () => { wingRearRecoil = [0, 0, 0, 0]; wingRearRecoilVel = [0, 0, 0, 0]; wingRearToggle = 0; player.recoilOffset = 0; player.recoilVel = 0; }
+    },
+    triad: {
+        id: 'triad', label: 'Triad', tier: 45, zoom: 1.0, reloadMult: 0.68,
+        card: { cardBg: '#b8ee8c', cardBorder: '#6ea345', barBg: 'rgba(84, 132, 48, 0.72)' },
+        evolutions: [],
+        drawBarrels: (ctx, { drawGun }) => {
+            for (let bIdx = 0; bIdx < TRIAD_BRANCH_ANGLES.length; bIdx++) {
+                ctx.save();
+                ctx.rotate(TRIAD_BRANCH_ANGLES[bIdx]);
+                drawGun(0 - triadRecoilTop[bIdx], -18.5, 44, 18.5, 2.5);
+                drawGun(0 - triadRecoilBot[bIdx], 0, 44, 18.5, 2.5);
+                ctx.restore();
+            }
+        },
+        drawPreview: (ctx, { drawBarrel }) => {
+            const thick = 7.4;
+            const len = 17.5;
+            for (const branchAngle of TRIAD_BRANCH_ANGLES) {
+                ctx.save();
+                ctx.rotate(branchAngle);
+                drawBarrel(0, -thick, len, thick, 1.4);
+                drawBarrel(0, 0, len, thick, 1.4);
+                ctx.restore();
+            }
+        },
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+            const thick = radius * 0.78;
+            const len = radius * 1.45;
+            for (const branchAngle of TRIAD_BRANCH_ANGLES) {
+                ctx.save();
+                ctx.rotate(branchAngle);
+                drawMiniBarrel(0, -thick, len, thick, 1.2);
+                drawMiniBarrel(0, 0, len, thick, 1.2);
+                ctx.restore();
+            }
+        },
+        shoot: () => {
+            fireTriadAllBranchesStep(player.angle);
+            delayedTankShots.push({ delay: 7, barrel: 'triadNextPair' });
+        },
+        resetState: () => {
+            triadBranchToggles = [0, 0, 0];
+            triadRecoilTop = [0, 0, 0]; triadRecoilTopVel = [0, 0, 0];
+            triadRecoilBot = [0, 0, 0]; triadRecoilBotVel = [0, 0, 0];
+        }
+    },
+    mega: {
+        id: 'mega', label: 'Mega', tier: 45, zoom: 1.0, reloadMult: 2.05,
+        card: { cardBg: '#fc7677', cardBorder: '#9e3638', barBg: 'rgba(138, 46, 48, 0.76)' },
+        evolutions: [],
+        drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -19.0, 52, 38, 4.2),
+        drawPreview: (ctx, { drawBarrel }) => drawBarrel(0, -9.6, 25.2, 19.2, 2.4),
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+            const thick = radius * 1.88;
+            drawMiniBarrel(0, -thick * 0.5, radius * 1.92, thick, 1.8);
+        },
+        shoot: ({ cosA, sinA }) => {
+            spawnClassBullet(player.angle, 0.84, 17.5, 44, 2.35, 2.15, 51, 0);
+            player.recoilVx -= cosA * 2.55;
+            player.recoilVy -= sinA * 2.55;
+            player.recoilVel = Math.max(player.recoilVel, 2.35);
+            player.recoilOffset = Math.min(16, Math.max(player.recoilOffset, 6.8));
+        },
+        resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
+    },
+    deadeye: {
+        id: 'deadeye', label: 'Deadeye', tier: 45, zoom: 0.70, reloadMult: 1.78,
+        card: { cardBg: '#9ee874', cardBorder: '#578c35', barBg: 'rgba(66, 112, 36, 0.76)' },
+        evolutions: [],
+        drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -12.77, 74.56, 25.54, 3.4),
+        drawPreview: (ctx, { drawBarrel }) => drawBarrel(0, -5.22, 33.8, 10.44, 1.7),
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => drawMiniBarrel(0, -radius * 0.5675, radius * 2.738, radius * 1.135, 1.6),
+        shoot: ({ cosA, sinA }) => {
+            spawnClassBullet(player.angle, 1.813, 10.6, 72, 1.72, 1.56, 73, 0);
+            player.recoilVx -= cosA * 1.75;
+            player.recoilVy -= sinA * 1.75;
+            player.recoilVel = Math.max(player.recoilVel, 2.15);
+            player.recoilOffset = Math.min(17, Math.max(player.recoilOffset, 5.6));
+        },
+        resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
+    }
+};
+
+function getTankClassDef(classId) {
+    return TANK_CLASSES[classId] || TANK_CLASSES.tank;
+}
+
+function getCameraZoom() {
+    const classDef = getTankClassDef(selectedTankClass);
+    const targetMult = typeof classDef.zoom === 'number' ? classDef.zoom : 1.0;
+    sniperZoomMult += (targetMult - sniperZoomMult) * 0.08;
+    if (Math.abs(targetMult - sniperZoomMult) < 0.0008) sniperZoomMult = targetMult;
+
+    if (width < 900 || height < 560) {
+        const ref = Math.min(width / 820, height / 540);
+        return Math.max(0.58, Math.min(0.88, ref)) * sniperZoomMult;
+    }
+    return 1.0 * sniperZoomMult;
+}
+
+let selectedTankClass = 'tank';
+let classChoiceOffered = false;
+let classChoiceDismissed = false;
+let tier30ChoiceDismissed = false;
+let tier45ChoiceDismissed = false;
+let classCardsSlideProgress = 0;
+let activeCardDefs = [];
+const classCardHitboxes = [];
+
+let sandboxPickerOpen = false;
+let sandboxBtnHitbox = null;
+const sandboxPickerHitboxes = [];
+
+const SANDBOX_TANK_OPTIONS = Object.values(TANK_CLASSES).map(cls => ({
+    id: cls.id,
+    name: cls.label,
+    cardBg: cls.card.cardBg,
+    cardBorder: cls.card.cardBorder,
+    barBg: cls.card.barBg
+}));
+
+function buildEvolutionCardDefs(evoIds) {
+    return (evoIds || []).map(evoId => {
+        const cls = getTankClassDef(evoId);
+        return {
+            id: cls.id,
+            name: cls.label,
+            cardBg: cls.card.cardBg,
+            cardBorder: cls.card.cardBorder,
+            barBg: cls.card.barBg
+        };
+    });
+}
+
+let twinSideToggle = 0;
+let twinRecoilTop = 0;
+let twinRecoilTopVel = 0;
+let twinRecoilBot = 0;
+let twinRecoilBotVel = 0;
+let flankRecoilBack = 0;
+let flankRecoilBackVel = 0;
+let flankSideToggle = 0;
+let twinFlankRecoilBackTop = 0;
+let twinFlankRecoilBackTopVel = 0;
+let twinFlankRecoilBackBot = 0;
+let twinFlankRecoilBackBotVel = 0;
+let triadBranchToggles = [0, 0, 0];
+let triadRecoilTop = [0, 0, 0];
+let triadRecoilTopVel = [0, 0, 0];
+let triadRecoilBot = [0, 0, 0];
+let triadRecoilBotVel = [0, 0, 0];
+let crossfireRecoilSide = 0;
+let crossfireRecoilSideVel = 0;
+let starPhaseToggle = 0;
+let starStraightRecoil = 0;
+let starStraightRecoilVel = 0;
+let starDiagRecoil = 0;
+let starDiagRecoilVel = 0;
+let rocketRearRecoil = [0, 0, 0, 0];
+let rocketRearRecoilVel = [0, 0, 0, 0];
+let rocketRearToggle = 0;
+let wingRearRecoil = [0, 0, 0, 0];
+let wingRearRecoilVel = [0, 0, 0, 0];
+let wingRearToggle = 0;
+let jetBackRecoilTop = 0;
+let jetBackRecoilTopVel = 0;
+let jetBackRecoilBot = 0;
+let jetBackRecoilBotVel = 0;
+let repeaterSubRecoil = 0;
+let repeaterSubRecoilVel = 0;
+let mgSideToggle = 0;
+const delayedTankShots = [];
+
+let smoothBodyRadius = 26;
+let smoothGunScale = 1.0;
+
+function getTargetBodyAndGunScale() {
+    const { level } = getLevelState(score);
+    const hasPendingEvolution = !inMenu && !isGameOver && (
+        (level >= CLASS_UNLOCK_LEVEL && selectedTankClass === 'tank' && !classChoiceDismissed) ||
+        (level >= TWIN_EVOLUTION_LEVEL && (selectedTankClass === 'twin' || selectedTankClass === 'flank_guard' || selectedTankClass === 'sniper' || selectedTankClass === 'heavy') && !tier30ChoiceDismissed) ||
+        (level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater') && !tier45ChoiceDismissed)
+    );
+    let bodyRadius = 26;
+    let baseGunScale = 1.0;
+    if (level >= TIER45_EVOLUTION_LEVEL) {
+        bodyRadius = 30.2;
+        baseGunScale = 1.135;
+    } else if (level >= TWIN_EVOLUTION_LEVEL) {
+        bodyRadius = 28.8;
+        baseGunScale = 1.09;
+    }
+    const pendingBoost = hasPendingEvolution ? 1.065 : 1.0;
+    return { bodyRadius, gunScale: baseGunScale * pendingBoost };
+}
+
+function updateTankScale() {
+    const { bodyRadius, gunScale } = getTargetBodyAndGunScale();
+    smoothBodyRadius += (bodyRadius - smoothBodyRadius) * 0.1;
+    if (Math.abs(bodyRadius - smoothBodyRadius) < 0.02) smoothBodyRadius = bodyRadius;
+    player.radius = smoothBodyRadius;
+
+    smoothGunScale += (gunScale - smoothGunScale) * 0.1;
+    if (Math.abs(gunScale - smoothGunScale) < 0.001) smoothGunScale = gunScale;
+}
+
+function resetTankClassState() {
+    selectedTankClass = 'tank';
+    sniperZoomMult = 1.0;
+    classChoiceOffered = false;
+    classChoiceDismissed = false;
+    tier30ChoiceDismissed = false;
+    tier45ChoiceDismissed = false;
+    starPhaseToggle = 0; starStraightRecoil = 0; starStraightRecoilVel = 0; starDiagRecoil = 0; starDiagRecoilVel = 0;
+    rocketRearRecoil = [0, 0, 0, 0]; rocketRearRecoilVel = [0, 0, 0, 0]; rocketRearToggle = 0;
+    wingRearRecoil = [0, 0, 0, 0]; wingRearRecoilVel = [0, 0, 0, 0]; wingRearToggle = 0;
+    triadBranchToggles = [0, 0, 0];
+    triadRecoilTop = [0, 0, 0]; triadRecoilTopVel = [0, 0, 0];
+    triadRecoilBot = [0, 0, 0]; triadRecoilBotVel = [0, 0, 0];
+    classCardsSlideProgress = 0;
+    activeCardDefs = [];
+    sandboxPickerOpen = false;
+    sandboxBtnHitbox = null;
+    sandboxPickerHitboxes.length = 0;
+    twinSideToggle = 0; twinRecoilTop = 0; twinRecoilTopVel = 0; twinRecoilBot = 0; twinRecoilBotVel = 0;
+    flankRecoilBack = 0; flankRecoilBackVel = 0; flankSideToggle = 0;
+    twinFlankRecoilBackTop = 0; twinFlankRecoilBackTopVel = 0; twinFlankRecoilBackBot = 0; twinFlankRecoilBackBotVel = 0;
+    crossfireRecoilSide = 0; crossfireRecoilSideVel = 0;
+    jetBackRecoilTop = 0; jetBackRecoilTopVel = 0; jetBackRecoilBot = 0; jetBackRecoilBotVel = 0;
+    repeaterSubRecoil = 0; repeaterSubRecoilVel = 0;
+    mgSideToggle = 0;
+    delayedTankShots.length = 0;
+    classCardHitboxes.length = 0;
+    smoothBodyRadius = 26;
+    smoothGunScale = 1.0;
+    player.radius = 26;
+    player.recoilOffset = 0;
+    player.recoilVel = 0;
+
+    for (const cls of Object.values(TANK_CLASSES)) {
+        if (typeof cls.resetState === 'function') cls.resetState();
+    }
+}
+
+function getCurrentTankLabel() {
+    return getTankClassDef(selectedTankClass).label;
+}
+
+function drawMiniClassPreview(ctx, cx, cy, classId, fillColor) {
+    const cls = getTankClassDef(classId);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.42);
+    const barrelColor = '#999999';
+    const barrelStroke = darkenColor(barrelColor, 30);
+
+    function drawBarrel(x, y, w, h, r = 1.5) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+        ctx.fillStyle = barrelColor;
+        ctx.fill();
+        ctx.lineWidth = 2.1;
+        ctx.strokeStyle = barrelStroke;
+        ctx.stroke();
+    }
+
+    if (typeof cls.drawPreview === 'function') cls.drawPreview(ctx, { drawBarrel, barrelColor, barrelStroke });
+    else if (classId === 'falcon') TANK_CLASSES.wing.drawPreview(ctx, { drawBarrel, barrelColor, barrelStroke });
+    else TANK_CLASSES.tank.drawPreview(ctx, { drawBarrel, barrelColor, barrelStroke });
+
+    ctx.beginPath();
+    ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = darkenColor(fillColor, 28);
+    ctx.stroke();
+
+    ctx.restore();
+}
+
+function drawMiniTankIcon(ctx, cx, cy, _angle, fillColor, radius = 8.5, classId = 'tank') {
+    const cls = getTankClassDef(classId);
+    ctx.save();
+    ctx.translate(cx, cy);
+    const barrelColor = '#999999';
+    const barrelStroke = darkenColor(barrelColor, 30);
+
+    function drawMiniBarrel(bx, by, bw, bh, br = 1.4) {
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, br);
+        ctx.fillStyle = barrelColor;
+        ctx.fill();
+        ctx.lineWidth = 1.85;
+        ctx.strokeStyle = barrelStroke;
+        ctx.stroke();
+    }
+
+    if (typeof cls.drawMiniIcon === 'function') cls.drawMiniIcon(ctx, radius, { drawMiniBarrel, barrelColor, barrelStroke });
+    else if (classId === 'falcon') TANK_CLASSES.wing.drawMiniIcon(ctx, radius, { drawMiniBarrel, barrelColor, barrelStroke });
+    else TANK_CLASSES.tank.drawMiniIcon(ctx, radius, { drawMiniBarrel, barrelColor, barrelStroke });
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    ctx.lineWidth = 2.1;
+    ctx.strokeStyle = darkenColor(fillColor, 28);
+    ctx.stroke();
+
+    ctx.restore();
+}
+
+function getAvailableEvolutionDefs() {
+    if (inMenu || isGameOver) return null;
+    const { level } = getLevelState(score);
+    const curDef = getTankClassDef(selectedTankClass);
+
+    if (level >= CLASS_UNLOCK_LEVEL && selectedTankClass === 'tank' && !classChoiceDismissed) {
+        classChoiceOffered = true;
+        return buildEvolutionCardDefs(curDef.evolutions);
+    }
+    if (level >= TWIN_EVOLUTION_LEVEL && (selectedTankClass === 'twin' || selectedTankClass === 'flank_guard' || selectedTankClass === 'sniper' || selectedTankClass === 'heavy') && !tier30ChoiceDismissed) {
+        return buildEvolutionCardDefs(curDef.evolutions);
+    }
+    if (level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater') && !tier45ChoiceDismissed) {
+        return buildEvolutionCardDefs(curDef.evolutions);
+    }
+    return null;
+}
+
+function shouldShowClassCards() {
+    const defs = getAvailableEvolutionDefs();
+    if (defs) {
+        activeCardDefs = defs;
+        return true;
+    }
+    return false;
+}
+
+function updateClassCardsAnimation() {
+    const want = shouldShowClassCards() ? 1 : 0;
+    const next = classCardsSlideProgress + (want - classCardsSlideProgress) * 0.14;
+    classCardsSlideProgress = Math.abs(want - next) < 0.002 ? want : next;
+}
+
+function drawClassChoiceCards(ctx) {
+    classCardHitboxes.length = 0;
+    if (inMenu || isGameOver || classCardsSlideProgress <= 0.005 || activeCardDefs.length === 0) return;
+
+    const isMobileLike = width < 820;
+    const cols = activeCardDefs.length;
+    const cardGap = isMobileLike ? 6 : 10;
+    const sidePad = isMobileLike ? 12 : 24;
+    const maxTotalW = width - sidePad * 2;
+    const cardW = Math.min(isMobileLike ? 96 : 126, Math.max(66, (maxTotalW - cardGap * (cols - 1)) / cols));
+    const cardH = isMobileLike ? 68 : 88;
+    const totalW = cols * cardW + (cols - 1) * cardGap;
+
+    const upgColH = 4 * 18 + 3 * 5;
+    const upgTopY = height - 14 - upgColH;
+    const pcFixedY = Math.max(115, upgTopY - cardH - 18);
+    const mobileTopY = 12;
+
+    const targetY = isMobileLike ? mobileTopY : pcFixedY;
+    const slideOffset = isMobileLike
+        ? -(1 - classCardsSlideProgress) * (cardH + 32)
+        : (1 - classCardsSlideProgress) * (targetY + cardH + 36);
+    const y = targetY + slideOffset;
+    const startX = (width - totalW) / 2;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, classCardsSlideProgress * 1.15));
+
+    activeCardDefs.forEach((def, idx) => {
+        const x = startX + idx * (cardW + cardGap);
+        const footerH = isMobileLike ? 17 : 20;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(x, y, cardW, cardH, 4);
+        ctx.fillStyle = def.cardBg;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.roundRect(x + 2, y + cardH - footerH - 2, cardW - 4, footerH, [0, 0, 2, 2]);
+        ctx.fillStyle = def.barBg;
+        ctx.fill();
+
+        drawMiniClassPreview(ctx, x + cardW / 2, y + (cardH - footerH) * 0.52, def.id, '#00b2e1');
+
+        ctx.beginPath();
+        ctx.roundRect(x, y, cardW, cardH, 4);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = def.cardBorder;
+        ctx.stroke();
+
+        ctx.font = isMobileLike
+            ? '700 10.5px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif'
+            : '700 12.5px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = 'rgba(28, 28, 28, 0.85)';
+        ctx.strokeText(def.name, x + cardW / 2, y + cardH - footerH / 2 + 0.5);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(def.name, x + cardW / 2, y + cardH - footerH / 2 + 0.5);
+
+        ctx.restore();
+
+        classCardHitboxes.push({ classId: def.id, x, y, w: cardW, h: cardH });
+    });
+
+    ctx.restore();
+}
+
+function selectTankClass(classId) {
+    const cls = TANK_CLASSES[classId];
+    if (!cls) return false;
+
+    selectedTankClass = cls.id;
+    if (cls.tier === 15) classChoiceDismissed = true;
+    else if (cls.tier === 30) tier30ChoiceDismissed = true;
+    else if (cls.tier === 45) tier45ChoiceDismissed = true;
+
+    if (isOnlineFfaActive() && onlineConnected && onlineSocket && onlineSocket.readyState === 1) {
+        onlineSocket.send(JSON.stringify({ type: 'select_class', classId: cls.id }));
+    }
+    return true;
+}
+
+function drawSandboxTankButton(ctx) {
+    sandboxBtnHitbox = null;
+    if (inMenu || isGameOver) return;
+    if (GAME_MODES[currentModeIndex]?.id !== 'sandbox') return;
+
+    const radarSize = width < 820
+        ? Math.min(108, Math.max(84, Math.min(width, height) * 0.21))
+        : Math.min(138, Math.max(106, Math.min(width, height) * 0.22));
+    const radarMargin = 16;
+    const radarRight = radarMargin + radarSize;
+
+    const btnSize = width < 820 ? 44 : 50;
+    const btnX = radarRight + 10;
+    const btnY = radarMargin;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(btnX, btnY, btnSize, btnSize, 12);
+    ctx.fillStyle = sandboxPickerOpen ? '#7c7c7c' : '#666666';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#3b3b3b';
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(btnX + btnSize / 2, btnY + btnSize / 2);
+    ctx.rotate(-0.35);
+
+    ctx.beginPath();
+    ctx.roundRect(0, -4.2, btnSize * 0.34, 8.4, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = '#474747';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, btnSize * 0.21, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = '#474747';
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+
+    sandboxBtnHitbox = { x: btnX, y: btnY, w: btnSize, h: btnSize };
+}
+
+function drawSandboxPickerScreen(ctx) {
+    sandboxPickerHitboxes.length = 0;
+    if (inMenu || isGameOver || !sandboxPickerOpen) return;
+    if (GAME_MODES[currentModeIndex]?.id !== 'sandbox') {
+        sandboxPickerOpen = false;
+        return;
+    }
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(32, 32, 32, 0.72)';
+    ctx.fillRect(0, 0, width, height);
+
+    const cols = Math.min(5, Math.max(2, Math.floor((width - 40) / 132)));
+    const cardW = Math.min(126, Math.max(88, (width - 64 - (cols - 1) * 12) / cols));
+    const cardH = width < 820 ? 74 : 88;
+    const gap = 11;
+    const rows = Math.ceil(SANDBOX_TANK_OPTIONS.length / cols);
+    const totalW = cols * cardW + (cols - 1) * gap;
+    const totalH = rows * cardH + (rows - 1) * gap;
+    const startX = (width - totalW) / 2;
+    const startY = (height - totalH) / 2;
+
+    SANDBOX_TANK_OPTIONS.forEach((opt, idx) => {
+        const r = Math.floor(idx / cols);
+        const c = idx % cols;
+        const x = startX + c * (cardW + gap);
+        const y = startY + r * (cardH + gap);
+        const footerH = width < 820 ? 17 : 20;
+        const isCurrent = selectedTankClass === opt.id;
+
+        ctx.beginPath();
+        ctx.roundRect(x, y, cardW, cardH, 6);
+        ctx.fillStyle = opt.cardBg;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.roundRect(x + 2, y + cardH - footerH - 2, cardW - 4, footerH, [0, 0, 4, 4]);
+        ctx.fillStyle = opt.barBg;
+        ctx.fill();
+
+        drawMiniClassPreview(ctx, x + cardW / 2, y + (cardH - footerH) * 0.52, opt.id, '#00b2e1');
+
+        ctx.beginPath();
+        ctx.roundRect(x, y, cardW, cardH, 6);
+        ctx.lineWidth = isCurrent ? 4 : 3;
+        ctx.strokeStyle = isCurrent ? '#ffffff' : opt.cardBorder;
+        ctx.stroke();
+
+        ctx.font = width < 820
+            ? '700 10.5px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif'
+            : '700 12px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = 'rgba(28, 28, 28, 0.85)';
+        ctx.strokeText(opt.name, x + cardW / 2, y + cardH - footerH / 2 + 0.5);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(opt.name, x + cardW / 2, y + cardH - footerH / 2 + 0.5);
+
+        sandboxPickerHitboxes.push({ classId: opt.id, x, y, w: cardW, h: cardH });
+    });
+
+    ctx.restore();
+}
+
+function handleSandboxUiTapOrClick(clientX, clientY) {
+    if (inMenu || isGameOver) return false;
+    if (GAME_MODES[currentModeIndex]?.id !== 'sandbox') return false;
+
+    if (sandboxPickerOpen) {
+        for (let i = sandboxPickerHitboxes.length - 1; i >= 0; i--) {
+            const hb = sandboxPickerHitboxes[i];
+            if (clientX >= hb.x && clientX <= hb.x + hb.w && clientY >= hb.y && clientY <= hb.y + hb.h) {
+                selectedTankClass = hb.classId;
+                classChoiceDismissed = true;
+                tier30ChoiceDismissed = true;
+                tier45ChoiceDismissed = true;
+                sandboxPickerOpen = false;
+                return true;
+            }
+        }
+        sandboxPickerOpen = false;
+        return true;
+    }
+
+    if (sandboxBtnHitbox) {
+        const b = sandboxBtnHitbox;
+        if (clientX >= b.x && clientX <= b.x + b.w && clientY >= b.y && clientY <= b.y + b.h) {
+            sandboxPickerOpen = true;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function handleClassCardTapOrClick(clientX, clientY) {
+    if (inMenu || isGameOver || classCardsSlideProgress <= 0.02) return false;
+    for (let i = classCardHitboxes.length - 1; i >= 0; i--) {
+        const hb = classCardHitboxes[i];
+        if (clientX >= hb.x && clientX <= hb.x + hb.w && clientY >= hb.y && clientY <= hb.y + hb.h) {
+            return selectTankClass(hb.classId);
+        }
+    }
+    return false;
+}
+
+function drawActiveTankBodyAndBarrels(ctx, cx, cy, angle, classId, fillColor, recoilOff, backRecoilOff) {
+    const cls = getTankClassDef(classId);
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    const barrelColor = '#999999';
+    const barrelStroke = darkenColor(barrelColor, 30);
+    const gs = smoothGunScale;
+
+    function drawGun(gx, gy, gw, gh, r = 3) {
+        ctx.beginPath();
+        ctx.roundRect(gx * gs, gy * gs, gw * gs, gh * gs, r * gs);
+        ctx.fillStyle = barrelColor;
+        ctx.fill();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = barrelStroke;
+        ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.rotate(angle);
+
+    if (typeof cls.drawBarrels === 'function') cls.drawBarrels(ctx, { drawGun, barrelColor, barrelStroke, recoilOff, backRecoilOff });
+    else if (classId === 'falcon') TANK_CLASSES.wing.drawBarrels(ctx, { drawGun, barrelColor, barrelStroke, recoilOff, backRecoilOff });
+    else TANK_CLASSES.tank.drawBarrels(ctx, { drawGun, barrelColor, barrelStroke, recoilOff, backRecoilOff });
+
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    ctx.lineWidth = 5.5;
+    ctx.strokeStyle = darkenColor(fillColor, 28);
+    ctx.stroke();
+
+    ctx.restore();
+}
+
+const player = {
+    x: getWorldSize() / 2,
+    y: getWorldSize() / 2,
+    vx: 0,
+    vy: 0,
+    recoilVx: 0,
+    recoilVy: 0,
+    radius: 26,
+    angle: 0,
+    color: '#00b2e1',
+    speed: 1.55,
+    hp: 100,
+    displayHp: 100,
+    maxHp: 100,
+    reloadTimer: 0,
+    reloadTime: 58,
+    recoilOffset: 0,
+    recoilVel: 0,
+    deathAlpha: 1
+};
+
+const bullets = [];
+const shapes = [];
+
+const SHAPE_TYPES = [
+    { sides: 4, radius: 22, color: '#ffe869', hp: 30,        scoreMin: 20,    scoreMax: 55,    corner: 2.5, mass: 1.0,  weight: 0.43 },
+    { sides: 3, radius: 24, color: '#fc7677', hp: 50,        scoreMin: 110,   scoreMax: 185,   corner: 3.0, mass: 1.8,  weight: 0.24 },
+    { sides: 5, radius: 34, color: '#768dfc', hp: 120 * 1.6, scoreMin: 1450,  scoreMax: 2200,  corner: 3.5, mass: 4.5,  weight: 0.14 },
+    { sides: 6, radius: 42, color: '#6ee38a', hp: 190 * 2.1, scoreMin: 5500,  scoreMax: 7500,  corner: 4.0, mass: 7.2,  weight: 0.095 },
+    { sides: 7, radius: 50, color: '#ff9f5a', hp: 280 * 2.6, scoreMin: 11000, scoreMax: 18500, corner: 4.5, mass: 10.0, weight: 0.065 },
+    { sides: 8, radius: 58, color: '#6b3fa0', hp: 280 * 3.0, scoreMin: 22000, scoreMax: 34000, corner: 5.0, mass: 13.5, weight: 0.03 }
+];
+
+function addScore(amount) {
+    if (isGameOver || inMenu) return;
+    score += amount;
+}
+
+function pulseShapeGlow(shape, strength = 0.55) {
+    shape.glowVel = Math.min(0.06, Math.max(shape.glowVel, strength * 0.045));
+    shape.glowIntensity = Math.min(0.65, Math.max(shape.glowIntensity, strength * 0.25));
+}
+
+function beginShapeDeath(shape) {
+    if (shape.dying) return;
+    shape.dying = true;
+    shape.hp = 0;
+    shape.deathAlpha = 1;
+    shape.deathExpand = 0;
+    addScore(shape.score);
+    spawnShape();
+}
+
+function spawnShape() {
+    const rand = Math.random();
+    let acc = 0;
+    let type = SHAPE_TYPES[0];
+    for (const candidate of SHAPE_TYPES) {
+        acc += candidate.weight;
+        if (rand <= acc) {
+            type = candidate;
+            break;
+        }
+    }
+
+    shapes.push({
+        x: Math.random() * (getWorldSize() - 120) + 60,
+        y: Math.random() * (getWorldSize() - 120) + 60,
+        vx: (Math.random() - 0.5) * 0.14,
+        vy: (Math.random() - 0.5) * 0.14,
+        angle: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 0.0045,
+        radius: type.radius,
+        sides: type.sides,
+        color: type.color,
+        hp: type.hp,
+        displayHp: type.hp,
+        maxHp: type.hp,
+        score: randInt(type.scoreMin, type.scoreMax),
+        corner: type.corner,
+        mass: type.mass,
+        glowIntensity: 0,
+        glowVel: 0,
+        dying: false,
+        deathAlpha: 1,
+        deathExpand: 0
+    });
+}
+
+function rebuildWorldShapes() {
+    shapes.length = 0;
+    const count = GAME_MODES[currentModeIndex].shapeCount;
+    for (let i = 0; i < count; i++) spawnShape();
+}
+
+function resetPlayer() {
+    resetUpgrades();
+    resetTankClassState();
+    player.x = getWorldSize() / 2;
+    player.y = getWorldSize() / 2;
+    player.vx = 0;
+    player.vy = 0;
+    player.recoilVx = 0;
+    player.recoilVy = 0;
+    player.maxHp = getEffectiveMaxHp();
+    player.hp = player.maxHp;
+    player.displayHp = player.maxHp;
+    player.reloadTime = getEffectiveReloadTime();
+    player.reloadTimer = 0;
+    player.recoilOffset = 0;
+    player.recoilVel = 0;
+    player.deathAlpha = 1;
+    bullets.length = 0;
+    score = 0;
+    smoothProgress = 0;
+    isGameOver = false;
+    menuTriggeredOnDeath = false;
+}
+
+rebuildWorldShapes();
+
+const joysticks = {
+    move: { active: false, id: null, baseX: 0, baseY: 0, stickX: 0, stickY: 0, dx: 0, dy: 0 },
+    aim:  { active: false, id: null, baseX: 0, baseY: 0, stickX: 0, stickY: 0, dx: 0, dy: 0 }
+};
+const MAX_JOY_RADIUS = 55;
+
+canvas.addEventListener('touchstart', (e) => {
+    if (inMenu || isGameOver) return;
+    for (let touch of e.changedTouches) {
+        if (handleSandboxUiTapOrClick(touch.clientX, touch.clientY) || handleClassCardTapOrClick(touch.clientX, touch.clientY) || handleUpgradeTapOrClick(touch.clientX, touch.clientY)) {
+            e.preventDefault();
+            return;
+        }
+    }
+    e.preventDefault();
+    for (let touch of e.changedTouches) {
+        const clampedY = Math.max(height * 0.42, Math.min(height - MAX_JOY_RADIUS - 16, touch.clientY));
+        if (touch.clientX < width / 2 && !joysticks.move.active) {
+            const bx = Math.max(MAX_JOY_RADIUS + 20, Math.min(width * 0.44, touch.clientX));
+            joysticks.move.active = true;
+            joysticks.move.id = touch.identifier;
+            joysticks.move.baseX = joysticks.move.stickX = bx;
+            joysticks.move.baseY = joysticks.move.stickY = clampedY;
+            const diffX = touch.clientX - bx;
+            const diffY = touch.clientY - clampedY;
+            const dist = Math.hypot(diffX, diffY);
+            const clamped = Math.min(dist, MAX_JOY_RADIUS);
+            const ang = Math.atan2(diffY, diffX);
+            joysticks.move.stickX = bx + Math.cos(ang) * clamped;
+            joysticks.move.stickY = clampedY + Math.sin(ang) * clamped;
+            joysticks.move.dx = (Math.cos(ang) * clamped) / MAX_JOY_RADIUS;
+            joysticks.move.dy = (Math.sin(ang) * clamped) / MAX_JOY_RADIUS;
+        } else if (touch.clientX >= width / 2 && !joysticks.aim.active) {
+            const bx = Math.max(width * 0.56, Math.min(width - MAX_JOY_RADIUS - 20, touch.clientX));
+            joysticks.aim.active = true;
+            joysticks.aim.id = touch.identifier;
+            joysticks.aim.baseX = joysticks.aim.stickX = bx;
+            joysticks.aim.baseY = joysticks.aim.stickY = clampedY;
+            const diffX = touch.clientX - bx;
+            const diffY = touch.clientY - clampedY;
+            const dist = Math.hypot(diffX, diffY);
+            const clamped = Math.min(dist, MAX_JOY_RADIUS);
+            const ang = Math.atan2(diffY, diffX);
+            joysticks.aim.stickX = bx + Math.cos(ang) * clamped;
+            joysticks.aim.stickY = clampedY + Math.sin(ang) * clamped;
+            joysticks.aim.dx = (Math.cos(ang) * clamped) / MAX_JOY_RADIUS;
+            joysticks.aim.dy = (Math.sin(ang) * clamped) / MAX_JOY_RADIUS;
+        }
+    }
+}, { passive: false });
+
+canvas.addEventListener('touchmove', (e) => {
+    if (inMenu || isGameOver) return;
+    e.preventDefault();
+    for (let touch of e.changedTouches) {
+        [joysticks.move, joysticks.aim].forEach(joy => {
+            if (joy.active && joy.id === touch.identifier) {
+                const diffX = touch.clientX - joy.baseX;
+                const diffY = touch.clientY - joy.baseY;
+                const dist = Math.hypot(diffX, diffY);
+                const clamped = Math.min(dist, MAX_JOY_RADIUS);
+                const angle = Math.atan2(diffY, diffX);
+
+                joy.stickX = joy.baseX + Math.cos(angle) * clamped;
+                joy.stickY = joy.baseY + Math.sin(angle) * clamped;
+                joy.dx = (Math.cos(angle) * clamped) / MAX_JOY_RADIUS;
+                joy.dy = (Math.sin(angle) * clamped) / MAX_JOY_RADIUS;
+            }
+        });
+    }
+}, { passive: false });
+
+function endTouch(e) {
+    for (let touch of e.changedTouches) {
+        [joysticks.move, joysticks.aim].forEach(joy => {
+            if (joy.active && joy.id === touch.identifier) {
+                joy.active = false;
+                joy.id = null;
+                joy.dx = 0;
+                joy.dy = 0;
+            }
+        });
+    }
+}
+canvas.addEventListener('touchend', endTouch);
+canvas.addEventListener('touchcancel', endTouch);
+
+const keys = {};
+let mouseDown = false;
+let lastMouseX = null;
+let lastMouseY = null;
+
+function aimAtLastCursor() {
+    if (lastMouseX === null || lastMouseY === null) return;
+    player.angle = Math.atan2(lastMouseY - height / 2, lastMouseX - width / 2);
+}
+
+window.addEventListener('keydown', e => {
+    if (document.activeElement === nickInput) return;
+    keys[e.code] = true;
+
+    if (inMenu || isGameOver) return;
+
+    if (e.code === 'KeyE' && !e.repeat) {
+        autofireEnabled = !autofireEnabled;
+        pushToast(`Autofire: ${autofireEnabled ? 'ON' : 'OFF'}`, autofireEnabled ? '#55c977' : '#fc7677');
+    } else if (e.code === 'KeyC' && !e.repeat) {
+        autospinEnabled = !autospinEnabled;
+        if (!autospinEnabled && !joysticks.aim.active) aimAtLastCursor();
+        pushToast(`Autospin: ${autospinEnabled ? 'ON' : 'OFF'}`, autospinEnabled ? '#00b2e1' : '#fc7677');
+    } else if (e.code === 'Escape') {
+        openMainMenu();
+    }
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+canvas.addEventListener('mousemove', e => {
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    if (!joysticks.aim.active && !isGameOver && !inMenu && !autospinEnabled) {
+        player.angle = Math.atan2(e.clientY - height / 2, e.clientX - width / 2);
+    }
+});
+canvas.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || inMenu || isGameOver) return;
+    if (handleSandboxUiTapOrClick(e.clientX, e.clientY) || handleClassCardTapOrClick(e.clientX, e.clientY) || handleUpgradeTapOrClick(e.clientX, e.clientY)) return;
+    mouseDown = true;
+});
+window.addEventListener('mouseup', (e) => {
+    if (e.button === 0) mouseDown = false;
+});
+
+function processDelayedTankShots() {
+    for (let i = delayedTankShots.length - 1; i >= 0; i--) {
+        const item = delayedTankShots[i];
+        item.delay--;
+        if (item.delay <= 0) {
+            if (selectedTankClass === 'twin_flank') fireTwinFlankBarrel(item.barrel);
+            else if (selectedTankClass === 'triad' && item.barrel === 'triadNextPair') fireTriadAllBranchesStep(player.angle);
+            else if (selectedTankClass === 'jet' && item.barrel === 'jetThrusters') fireJetThrusters();
+            else if (selectedTankClass === 'rocket' && typeof item.rocketBarrelIdx === 'number') fireRocketRearBarrel(item.rocketBarrelIdx);
+            else if ((selectedTankClass === 'wing' || selectedTankClass === 'falcon') && item.barrel === 'wingRearB') fireWingRearPair(1, item.baseAngle ?? player.angle);
+            else if (selectedTankClass === 'repeater' && item.barrel === 'repeaterSub') {
+                const rAngle = player.angle;
+                const rCos = Math.cos(rAngle);
+                const rSin = Math.sin(rAngle);
+                spawnClassBullet(rAngle, 1.26, 8.2, 47, 1.05, 0.98, 59, 0);
+                repeaterSubRecoilVel = Math.max(repeaterSubRecoilVel, 1.65);
+                repeaterSubRecoil = Math.min(14, Math.max(repeaterSubRecoil, 4.2));
+                player.recoilVx -= rCos * 1.1;
+                player.recoilVy -= rSin * 1.1;
+            }
+            delayedTankShots.splice(i, 1);
+        }
+    }
+}
+
+function shoot() {
+    const cosA = Math.cos(player.angle);
+    const sinA = Math.sin(player.angle);
+    const cls = getTankClassDef(selectedTankClass);
+
+    if (typeof cls.shoot === 'function') cls.shoot({ cosA, sinA });
+    else if (selectedTankClass === 'falcon') TANK_CLASSES.wing.shoot({ cosA, sinA });
+    else TANK_CLASSES.tank.shoot({ cosA, sinA });
+}
+
+function applySoftWorldBoundary() {
+    const maxOvershoot = player.radius * 1.15;
+    const outPushBase = 0.24;
+    const outSpring = 0.048;
+
+    if (player.x < 0) {
+        const overX = Math.min(maxOvershoot, -player.x);
+        const pushRight = outPushBase + overX * outSpring;
+        player.x = Math.max(-maxOvershoot, player.x);
+        if (player.vx < 0) player.vx = Math.max(player.vx * 0.15, -0.12);
+        if (player.recoilVx < 0) player.recoilVx = Math.max(player.recoilVx * 0.15, -0.12);
+        player.recoilVx += pushRight * 0.85;
+        player.vx += pushRight * 0.55;
+    } else if (player.x > getWorldSize()) {
+        const overX = Math.min(maxOvershoot, player.x - getWorldSize());
+        const pushLeft = outPushBase + overX * outSpring;
+        player.x = Math.min(getWorldSize() + maxOvershoot, player.x);
+        if (player.vx > 0) player.vx = Math.min(player.vx * 0.15, 0.12);
+        if (player.recoilVx > 0) player.recoilVx = Math.min(player.recoilVx * 0.15, 0.12);
+        player.recoilVx -= pushLeft * 0.85;
+        player.vx -= pushLeft * 0.55;
+    }
+
+    if (player.y < 0) {
+        const overY = Math.min(maxOvershoot, -player.y);
+        const pushDown = outPushBase + overY * outSpring;
+        player.y = Math.max(-maxOvershoot, player.y);
+        if (player.vy < 0) player.vy = Math.max(player.vy * 0.15, -0.12);
+        if (player.recoilVy < 0) player.recoilVy = Math.max(player.recoilVy * 0.15, -0.12);
+        player.recoilVy += pushDown * 0.85;
+        player.vy += pushDown * 0.55;
+    } else if (player.y > getWorldSize()) {
+        const overY = Math.min(maxOvershoot, player.y - getWorldSize());
+        const pushUp = outPushBase + overY * outSpring;
+        player.y = Math.min(getWorldSize() + maxOvershoot, player.y);
+        if (player.vy > 0) player.vy = Math.min(player.vy * 0.15, 0.12);
+        if (player.recoilVy > 0) player.recoilVy = Math.min(player.recoilVy * 0.15, 0.12);
+        player.recoilVy -= pushUp * 0.85;
+        player.vy -= pushUp * 0.55;
+    }
+}
+
+function updateAmbientShapes() {
+    // Shape-to-shape push (no overlap, no shape-on-shape ram damage)
+    for (let i = 0; i < shapes.length; i++) {
+        const a = shapes[i];
+        if (a.dying) continue;
+        for (let j = i + 1; j < shapes.length; j++) {
+            const b = shapes[j];
+            if (b.dying) continue;
+            const sdx = b.x - a.x;
+            const sdy = b.y - a.y;
+            const sdist = Math.hypot(sdx, sdy);
+            const sminDist = a.radius + b.radius;
+            if (sdist < sminDist && sdist > 0.0001) {
+                const soverlap = sminDist - sdist;
+                const snx = sdx / sdist;
+                const sny = sdy / sdist;
+                const totalMass = a.mass + b.mass;
+                const pushA = soverlap * (b.mass / totalMass) * 0.65;
+                const pushB = soverlap * (a.mass / totalMass) * 0.65;
+                a.x -= snx * pushA;
+                a.y -= sny * pushA;
+                b.x += snx * pushB;
+                b.y += sny * pushB;
+                const imp = soverlap * 0.028;
+                a.vx -= snx * imp / Math.sqrt(a.mass);
+                a.vy -= sny * imp / Math.sqrt(a.mass);
+                b.vx += snx * imp / Math.sqrt(b.mass);
+                b.vy += sny * imp / Math.sqrt(b.mass);
+            }
+        }
+    }
+
+    for (let i = shapes.length - 1; i >= 0; i--) {
+        const s = shapes[i];
+        if (s.dying) {
+            s.deathAlpha -= 0.024;
+            s.deathExpand += 0.14;
+            if (s.deathAlpha <= 0) shapes.splice(i, 1);
+            continue;
+        }
+        s.x += s.vx;
+        s.y += s.vy;
+        s.vx *= 0.985;
+        s.vy *= 0.985;
+        s.angle += s.rotSpeed;
+        if (s.x < s.radius) { s.x = s.radius; s.vx *= -1; }
+        if (s.x > getWorldSize() - s.radius) { s.x = getWorldSize() - s.radius; s.vx *= -1; }
+        if (s.y < s.radius) { s.y = s.radius; s.vy *= -1; }
+        if (s.y > getWorldSize() - s.radius) { s.y = getWorldSize() - s.radius; s.vy *= -1; }
+    }
+}
+
+function update() {
+    updateLeaderboardBots();
+    updateSmoothStatLevels();
+    updateClassCardsAnimation();
+    if (inMenu || sandboxPickerOpen || onlineWaitingState) {
+        if (!isOnlineFfaActive()) updateAmbientShapes();
+        return;
+    }
+
+    if (isGameOver) {
+        player.deathAlpha = Math.max(0, player.deathAlpha - 0.022);
+        player.displayHp += (0 - player.displayHp) * 0.25;
+        updateAmbientShapes();
+        if (!menuTriggeredOnDeath && player.deathAlpha <= 0.2) {
+            menuTriggeredOnDeath = true;
+            openMainMenu();
+        }
+        return;
+    }
+
+    const activeMode = GAME_MODES[currentModeIndex];
+    if (isOnlineFfaActive() && onlineConnected) {
+        let netMoveX = joysticks.move.dx;
+        let netMoveY = joysticks.move.dy;
+        if (keys['KeyW'] || keys['ArrowUp']) netMoveY -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) netMoveY += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) netMoveX -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) netMoveX += 1;
+        let netShooting = mouseDown || autofireEnabled;
+        if (joysticks.aim.active && Math.hypot(joysticks.aim.dx, joysticks.aim.dy) > 0.15) {
+            player.angle = Math.atan2(joysticks.aim.dy, joysticks.aim.dx);
+            netShooting = true;
+        } else if (autospinEnabled) {
+            player.angle += 0.014;
+        }
+        sendOnlineInput(netMoveX, netMoveY, player.angle, netShooting);
+        bullets.length = 0;
+        player.displayHp += (player.hp - player.displayHp) * 0.2;
+        return;
+    }
+
+    let moveX = joysticks.move.dx;
+    let moveY = joysticks.move.dy;
+    if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+    const moveMag = Math.hypot(moveX, moveY);
+    if (moveMag > 1) {
+        moveX /= moveMag;
+        moveY /= moveMag;
+    }
+
+    checkLevelUpPoints();
+    updateTankScale();
+    processDelayedTankShots();
+    player.speed = getEffectiveMoveSpeed();
+    player.maxHp = getEffectiveMaxHp();
+    player.reloadTime = getEffectiveReloadTime();
+
+    player.vx += (moveX * player.speed - player.vx) * 0.065;
+    player.vy += (moveY * player.speed - player.vy) * 0.065;
+
+    player.recoilVx *= 0.972;
+    player.recoilVy *= 0.972;
+
+    player.x += player.vx + player.recoilVx;
+    player.y += player.vy + player.recoilVy;
+
+    applySoftWorldBoundary();
+
+    let isShooting = mouseDown || autofireEnabled;
+
+    if (joysticks.aim.active && Math.hypot(joysticks.aim.dx, joysticks.aim.dy) > 0.15) {
+        player.angle = Math.atan2(joysticks.aim.dy, joysticks.aim.dx);
+        isShooting = true;
+    } else if (autospinEnabled) {
+        player.angle += 0.014;
+        if (player.angle > Math.PI * 2) player.angle -= Math.PI * 2;
+    }
+
+    if (player.reloadTimer > 0) player.reloadTimer--;
+
+    player.recoilOffset += player.recoilVel;
+    if (player.recoilOffset > 13) { player.recoilOffset = 13; player.recoilVel = 0; }
+    player.recoilVel += (-player.recoilOffset * 0.012);
+    player.recoilVel *= 0.91;
+    player.recoilOffset *= 0.965;
+
+    twinRecoilTop += twinRecoilTopVel;
+    if (twinRecoilTop > 12) { twinRecoilTop = 12; twinRecoilTopVel = 0; }
+    twinRecoilTopVel += (-twinRecoilTop * 0.014);
+    twinRecoilTopVel *= 0.90;
+    twinRecoilTop *= 0.962;
+    if (twinRecoilTop < 0.01 && Math.abs(twinRecoilTopVel) < 0.01) { twinRecoilTop = 0; twinRecoilTopVel = 0; }
+
+    twinRecoilBot += twinRecoilBotVel;
+    if (twinRecoilBot > 12) { twinRecoilBot = 12; twinRecoilBotVel = 0; }
+    twinRecoilBotVel += (-twinRecoilBot * 0.014);
+    twinRecoilBotVel *= 0.90;
+    twinRecoilBot *= 0.962;
+    if (twinRecoilBot < 0.01 && Math.abs(twinRecoilBotVel) < 0.01) { twinRecoilBot = 0; twinRecoilBotVel = 0; }
+
+    flankRecoilBack += flankRecoilBackVel;
+    if (flankRecoilBack > 12) { flankRecoilBack = 12; flankRecoilBackVel = 0; }
+    flankRecoilBackVel += (-flankRecoilBack * 0.012);
+    flankRecoilBackVel *= 0.91;
+    flankRecoilBack *= 0.965;
+    if (flankRecoilBack < 0.01 && Math.abs(flankRecoilBackVel) < 0.01) { flankRecoilBack = 0; flankRecoilBackVel = 0; }
+
+    twinFlankRecoilBackTop += twinFlankRecoilBackTopVel;
+    if (twinFlankRecoilBackTop > 12) { twinFlankRecoilBackTop = 12; twinFlankRecoilBackTopVel = 0; }
+    twinFlankRecoilBackTopVel += (-twinFlankRecoilBackTop * 0.014);
+    twinFlankRecoilBackTopVel *= 0.90;
+    twinFlankRecoilBackTop *= 0.962;
+    if (twinFlankRecoilBackTop < 0.01 && Math.abs(twinFlankRecoilBackTopVel) < 0.01) { twinFlankRecoilBackTop = 0; twinFlankRecoilBackTopVel = 0; }
+
+    twinFlankRecoilBackBot += twinFlankRecoilBackBotVel;
+    if (twinFlankRecoilBackBot > 12) { twinFlankRecoilBackBot = 12; twinFlankRecoilBackBotVel = 0; }
+    twinFlankRecoilBackBotVel += (-twinFlankRecoilBackBot * 0.014);
+    twinFlankRecoilBackBotVel *= 0.90;
+    twinFlankRecoilBackBot *= 0.962;
+    if (twinFlankRecoilBackBot < 0.01 && Math.abs(twinFlankRecoilBackBotVel) < 0.01) { twinFlankRecoilBackBot = 0; twinFlankRecoilBackBotVel = 0; }
+
+    for (let tIdx = 0; tIdx < 3; tIdx++) {
+        triadRecoilTop[tIdx] += triadRecoilTopVel[tIdx];
+        if (triadRecoilTop[tIdx] > 12) { triadRecoilTop[tIdx] = 12; triadRecoilTopVel[tIdx] = 0; }
+        triadRecoilTopVel[tIdx] += (-triadRecoilTop[tIdx] * 0.014);
+        triadRecoilTopVel[tIdx] *= 0.90;
+        triadRecoilTop[tIdx] *= 0.962;
+        if (triadRecoilTop[tIdx] < 0.01 && Math.abs(triadRecoilTopVel[tIdx]) < 0.01) { triadRecoilTop[tIdx] = 0; triadRecoilTopVel[tIdx] = 0; }
+
+        triadRecoilBot[tIdx] += triadRecoilBotVel[tIdx];
+        if (triadRecoilBot[tIdx] > 12) { triadRecoilBot[tIdx] = 12; triadRecoilBotVel[tIdx] = 0; }
+        triadRecoilBotVel[tIdx] += (-triadRecoilBot[tIdx] * 0.014);
+        triadRecoilBotVel[tIdx] *= 0.90;
+        triadRecoilBot[tIdx] *= 0.962;
+        if (triadRecoilBot[tIdx] < 0.01 && Math.abs(triadRecoilBotVel[tIdx]) < 0.01) { triadRecoilBot[tIdx] = 0; triadRecoilBotVel[tIdx] = 0; }
+    }
+
+    jetBackRecoilTop += jetBackRecoilTopVel;
+    if (jetBackRecoilTop > 13) { jetBackRecoilTop = 13; jetBackRecoilTopVel = 0; }
+    jetBackRecoilTopVel += (-jetBackRecoilTop * 0.014);
+    jetBackRecoilTopVel *= 0.90;
+    jetBackRecoilTop *= 0.962;
+    if (jetBackRecoilTop < 0.01 && Math.abs(jetBackRecoilTopVel) < 0.01) { jetBackRecoilTop = 0; jetBackRecoilTopVel = 0; }
+
+    jetBackRecoilBot += jetBackRecoilBotVel;
+    if (jetBackRecoilBot > 13) { jetBackRecoilBot = 13; jetBackRecoilBotVel = 0; }
+    jetBackRecoilBotVel += (-jetBackRecoilBot * 0.014);
+    jetBackRecoilBotVel *= 0.90;
+    jetBackRecoilBot *= 0.962;
+    if (jetBackRecoilBot < 0.01 && Math.abs(jetBackRecoilBotVel) < 0.01) { jetBackRecoilBot = 0; jetBackRecoilBotVel = 0; }
+
+    repeaterSubRecoil += repeaterSubRecoilVel;
+    if (repeaterSubRecoil > 14) { repeaterSubRecoil = 14; repeaterSubRecoilVel = 0; }
+    repeaterSubRecoilVel += (-repeaterSubRecoil * 0.014);
+    repeaterSubRecoilVel *= 0.90;
+    repeaterSubRecoil *= 0.962;
+    if (repeaterSubRecoil < 0.01 && Math.abs(repeaterSubRecoilVel) < 0.01) { repeaterSubRecoil = 0; repeaterSubRecoilVel = 0; }
+
+    starStraightRecoil += starStraightRecoilVel;
+    if (starStraightRecoil > 13) { starStraightRecoil = 13; starStraightRecoilVel = 0; }
+    starStraightRecoilVel += (-starStraightRecoil * 0.014);
+    starStraightRecoilVel *= 0.90;
+    starStraightRecoil *= 0.962;
+    if (starStraightRecoil < 0.01 && Math.abs(starStraightRecoilVel) < 0.01) { starStraightRecoil = 0; starStraightRecoilVel = 0; }
+
+    starDiagRecoil += starDiagRecoilVel;
+    if (starDiagRecoil > 13) { starDiagRecoil = 13; starDiagRecoilVel = 0; }
+    starDiagRecoilVel += (-starDiagRecoil * 0.014);
+    starDiagRecoilVel *= 0.90;
+    starDiagRecoil *= 0.962;
+    if (starDiagRecoil < 0.01 && Math.abs(starDiagRecoilVel) < 0.01) { starDiagRecoil = 0; starDiagRecoilVel = 0; }
+
+    for (let rIdx = 0; rIdx < 4; rIdx++) {
+        rocketRearRecoil[rIdx] += rocketRearRecoilVel[rIdx];
+        if (rocketRearRecoil[rIdx] > 6.5) { rocketRearRecoil[rIdx] = 6.5; rocketRearRecoilVel[rIdx] = 0; }
+        rocketRearRecoilVel[rIdx] += (-rocketRearRecoil[rIdx] * 0.014);
+        rocketRearRecoilVel[rIdx] *= 0.90;
+        rocketRearRecoil[rIdx] *= 0.962;
+        if (rocketRearRecoil[rIdx] < 0.01 && Math.abs(rocketRearRecoilVel[rIdx]) < 0.01) { rocketRearRecoil[rIdx] = 0; rocketRearRecoilVel[rIdx] = 0; }
+
+        wingRearRecoil[rIdx] += wingRearRecoilVel[rIdx];
+        if (wingRearRecoil[rIdx] > 13) { wingRearRecoil[rIdx] = 13; wingRearRecoilVel[rIdx] = 0; }
+        wingRearRecoilVel[rIdx] += (-wingRearRecoil[rIdx] * 0.014);
+        wingRearRecoilVel[rIdx] *= 0.90;
+        wingRearRecoil[rIdx] *= 0.962;
+        if (wingRearRecoil[rIdx] < 0.01 && Math.abs(wingRearRecoilVel[rIdx]) < 0.01) { wingRearRecoil[rIdx] = 0; wingRearRecoilVel[rIdx] = 0; }
+    }
+
+    if (player.recoilOffset < 0.01 && Math.abs(player.recoilVel) < 0.01) {
+        player.recoilOffset = 0;
+        player.recoilVel = 0;
+    }
+
+    if (isShooting && player.reloadTimer <= 0) {
+        shoot();
+        const activeCls = getTankClassDef(selectedTankClass);
+        const classIntervalMult = (selectedTankClass === 'falcon')
+            ? TANK_CLASSES.wing.reloadMult
+            : (typeof activeCls.reloadMult === 'number' ? activeCls.reloadMult : 1.0);
+        const minReloadCap = 16;
+        player.reloadTimer = Math.max(minReloadCap, Math.round(player.reloadTime * classIntervalMult));
+    }
+
+    for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.x += b.vx;
+        b.y += b.vy;
+        b.vx *= 0.968;
+        b.vy *= 0.968;
+        b.life--;
+
+        if (b.hitCooldowns) {
+            for (const [k, cd] of b.hitCooldowns.entries()) {
+                if (cd <= 1) b.hitCooldowns.delete(k);
+                else b.hitCooldowns.set(k, cd - 1);
+            }
+        }
+
+        if (b.life <= 0 || b.damage <= 0.4) {
+            bullets.splice(i, 1);
+            continue;
+        }
+
+        if (GAME_MODES[currentModeIndex]?.id === 'ffa') {
+            for (let k = botBullets.length - 1; k >= 0; k--) {
+                const bb = botBullets[k];
+                const bbKey = 'botBullet_' + k;
+                if (b.hitCooldowns && b.hitCooldowns.has(bbKey)) continue;
+                if (Math.hypot(b.x - bb.x, b.y - bb.y) < b.radius + bb.radius) {
+                    const pDmg = b.damage * (b.penetration || 1) * 0.55;
+                    const bDmg = bb.damage * 0.55;
+                    bb.damage -= pDmg;
+                    b.damage -= bDmg;
+                    b.vx *= 0.84;
+                    b.vy *= 0.84;
+                    bb.vx *= 0.84;
+                    bb.vy *= 0.84;
+                    if (b.hitCooldowns) b.hitCooldowns.set(bbKey, 8);
+                    if (bb.damage <= 0.35 || bb.life <= 0) {
+                        botBullets.splice(k, 1);
+                    }
+                    if (b.damage <= 0.4) {
+                        bullets.splice(i, 1);
+                        break;
+                    }
+                }
+            }
+        }
+        if (i >= bullets.length) continue;
+
+        for (let j = 0; j < shapes.length; j++) {
+            const s = shapes[j];
+            if (s.dying) continue;
+            const shapeKey = 'shape_' + j;
+            if (b.hitCooldowns && b.hitCooldowns.has(shapeKey)) continue;
+            const dist = Math.hypot(b.x - s.x, b.y - s.y);
+            if (dist < b.radius + s.radius) {
+                const tickMult = (b.pierceHits || 0) === 0 ? 0.36 : 0.24;
+                const dealt = Math.max(1.2, b.damage * (b.penetration || 1) * tickMult);
+                s.hp = Math.max(0, s.hp - dealt);
+                pulseShapeGlow(s, 0.38);
+                const pushScale = 0.075 / Math.pow(s.mass, 0.62);
+                s.vx += b.vx * pushScale;
+                s.vy += b.vy * pushScale;
+
+                b.pierceHits = (b.pierceHits || 0) + 1;
+                b.damage = b.damage * 0.76;
+                b.vx *= 0.945;
+                b.vy *= 0.945;
+                b.life = Math.max(0, b.life - 4);
+                if (b.hitCooldowns) b.hitCooldowns.set(shapeKey, 6);
+
+                if (s.hp <= 0) beginShapeDeath(s);
+                if (b.damage <= 0.35 || b.life <= 0) {
+                    bullets.splice(i, 1);
+                    break;
+                }
+            }
+        }
+
+        if (i >= bullets.length) continue;
+        const curB = bullets[i];
+
+        if (GAME_MODES[currentModeIndex]?.id === 'ffa') {
+            for (const bot of worldBots) {
+                if (bot.respawnTimer > 0) continue;
+                const botKey = 'bot_' + bot.id;
+                if (curB.hitCooldowns && curB.hitCooldowns.has(botKey)) continue;
+                if (Math.hypot(curB.x - bot.x, curB.y - bot.y) < curB.radius + bot.radius) {
+                    const tickMultBot = (curB.pierceHits || 0) === 0 ? 0.36 : 0.24;
+                    const dealt = Math.max(1.2, curB.damage * (curB.penetration || 1) * tickMultBot);
+                    bot.hp = Math.max(0, bot.hp - dealt);
+                    bot.aggroTargetId = 'player';
+                    bot.aggroTimer = 210;
+                    bot.recoilVx += curB.vx * 0.065;
+                    bot.recoilVy += curB.vy * 0.065;
+
+                    curB.pierceHits = (curB.pierceHits || 0) + 1;
+                    curB.damage = curB.damage * 0.76;
+                    curB.vx *= 0.945;
+                    curB.vy *= 0.945;
+                    curB.life = Math.max(0, curB.life - 4);
+                    if (curB.hitCooldowns) curB.hitCooldowns.set(botKey, 6);
+
+                    if (bot.hp <= 0) {
+                        addScore(Math.max(150, Math.round(bot.score * 0.35)));
+                        killBot(bot);
+                    }
+                    if (curB.damage <= 0.35 || curB.life <= 0) {
+                        bullets.splice(i, 1);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    let isRammingAny = false;
+
+    for (let i = shapes.length - 1; i >= 0; i--) {
+        const s = shapes[i];
+
+        if (s.dying) {
+            s.x += s.vx * 0.4;
+            s.y += s.vy * 0.4;
+            s.vx *= 0.94;
+            s.vy *= 0.94;
+            s.angle += s.rotSpeed * 0.5;
+            s.deathAlpha -= 0.024;
+            s.deathExpand += 0.14;
+            s.displayHp += (0 - s.displayHp) * 0.25;
+            if (s.deathAlpha <= 0) shapes.splice(i, 1);
+            continue;
+        }
+
+        s.x += s.vx;
+        s.y += s.vy;
+        const damping = 0.972 + Math.min(0.015, s.mass * 0.0014);
+        s.vx *= damping;
+        s.vy *= damping;
+        s.angle += s.rotSpeed;
+
+        s.glowIntensity += s.glowVel;
+        if (s.glowIntensity > 0.65) { s.glowIntensity = 0.65; s.glowVel = 0; }
+        s.glowVel += -s.glowIntensity * 0.0022;
+        s.glowVel *= 0.94;
+        s.glowIntensity *= 0.972;
+        if (s.glowIntensity < 0.003 && Math.abs(s.glowVel) < 0.0005) { s.glowIntensity = 0; s.glowVel = 0; }
+
+        if (s.x < s.radius) { s.x = s.radius; s.vx *= -1; }
+        if (s.x > getWorldSize() - s.radius) { s.x = getWorldSize() - s.radius; s.vx *= -1; }
+        if (s.y < s.radius) { s.y = s.radius; s.vy *= -1; }
+        if (s.y > getWorldSize() - s.radius) { s.y = getWorldSize() - s.radius; s.vy *= -1; }
+
+        const dx = player.x - s.x;
+        const dy = player.y - s.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = player.radius + s.radius;
+        if (dist < minDist && dist > 0) {
+            isRammingAny = true;
+            const overlap = minDist - dist;
+            const nx = dx / dist;
+            const ny = dy / dist;
+
+            const playerMass = 2.4;
+            const totalMass = playerMass + s.mass;
+            const playerResist = s.mass / totalMass;
+            const shapePush = playerMass / totalMass;
+
+            const playerSpeedMag = Math.hypot(player.vx + player.recoilVx, player.vy + player.recoilVy);
+            const ramFactor = 0.75 + Math.min(0.9, playerSpeedMag * 0.45);
+
+            player.recoilVx += nx * overlap * 0.018 * (0.35 + 0.65 * playerResist);
+            player.recoilVy += ny * overlap * 0.018 * (0.35 + 0.65 * playerResist);
+            player.vx *= 0.94;
+            player.vy *= 0.94;
+
+            s.x -= nx * overlap * 0.35 * shapePush;
+            s.y -= ny * overlap * 0.35 * shapePush;
+            s.vx -= nx * overlap * 0.055 * shapePush / Math.pow(s.mass, 0.42);
+            s.vy -= ny * overlap * 0.055 * shapePush / Math.pow(s.mass, 0.42);
+
+            const shapeRamDamage = 0.52 * ramFactor * activeMode.ramMult * getEffectiveBodyDamageMult();
+            const playerRamDamage = (0.22 + s.mass * 0.035) * ramFactor;
+
+            s.hp = Math.max(0, s.hp - shapeRamDamage);
+            player.hp = Math.max(0, player.hp - playerRamDamage);
+
+            s.glowIntensity = Math.min(0.45, Math.max(s.glowIntensity, 0.22));
+            s.glowVel = Math.max(s.glowVel, 0.006);
+
+            if (s.hp <= 0) beginShapeDeath(s);
+
+            if (player.hp <= 0) {
+                isGameOver = true;
+                player.recoilOffset = 0;
+                player.recoilVel = 0;
+                flankRecoilBack = 0;
+                flankRecoilBackVel = 0;
+                menuTriggeredOnDeath = false;
+                autofireEnabled = false;
+                autospinEnabled = false;
+                joysticks.move.active = false;
+                joysticks.aim.active = false;
+                mouseDown = false;
+                break;
+            }
+        }
+
+        s.displayHp += (s.hp - s.displayHp) * 0.16;
+        if (Math.abs(s.hp - s.displayHp) < 0.05) s.displayHp = s.hp;
+    }
+
+    if (isGameOver) return;
+
+    player.displayHp += (player.hp - player.displayHp) * 0.16;
+    if (Math.abs(player.hp - player.displayHp) < 0.05) player.displayHp = player.hp;
+
+    if (!isRammingAny && player.hp < player.maxHp) {
+        player.hp = Math.min(player.maxHp, player.hp + getEffectiveRegenPerTick() * activeMode.regenMult);
+    }
+}
+
+function draw() {
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.fillStyle = '#dcdcdc';
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.save();
+    const camZoom = getCameraZoom();
+    ctx.translate(width / 2, height / 2);
+    ctx.scale(camZoom, camZoom);
+    ctx.translate(-player.x, -player.y);
+
+    const viewWorldW = width / camZoom;
+    const viewWorldH = height / camZoom;
+    const worldLeft = player.x - viewWorldW / 2;
+    const worldTop = player.y - viewWorldH / 2;
+
+    const gridSize = 45;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.05)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let x = 0; x <= getWorldSize(); x += gridSize) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, getWorldSize());
+    }
+    for (let y = 0; y <= getWorldSize(); y += gridSize) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(getWorldSize(), y);
+    }
+    ctx.stroke();
+
+    ctx.save();
+    const outerX = worldLeft - 140;
+    const outerY = worldTop - 140;
+    const outerW = viewWorldW + 280;
+    const outerH = viewWorldH + 280;
+    ctx.beginPath();
+    ctx.rect(outerX, outerY, outerW, outerH);
+    ctx.rect(0, 0, getWorldSize(), getWorldSize());
+    ctx.fillStyle = 'rgba(26, 26, 26, 0.24)';
+    ctx.fill('evenodd');
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(24, 24, 24, 0.45)';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(0, 0, getWorldSize(), getWorldSize());
+
+    const renderShapes = (isOnlineFfaActive() && onlineConnected) ? onlineShapes : shapes;
+    for (const s of renderShapes) {
+        const softColor = blendHexColor(s.color, '#ffffff', s.glowIntensity || 0);
+        ctx.save();
+        if (s.dying) ctx.globalAlpha = Math.max(0, s.deathAlpha);
+        const renderRadius = s.radius + (s.dying ? s.deathExpand : 0);
+        drawRoundedPolygon(ctx, s.x, s.y, renderRadius, s.sides, s.angle, s.corner || 3.5, softColor, 5.5);
+        if (!s.dying) drawHealthBar(ctx, s.x, s.y + s.radius + 12, s.radius * 1.8, 8, s.displayHp ?? s.hp, s.maxHp, s.color);
+        ctx.restore();
+    }
+
+    if (!inMenu) {
+        for (const b of bullets) {
+            const lifeRatio = Math.max(0, b.life / b.maxLife);
+            const dmgRatio = b.initialDamage ? Math.max(0.25, Math.min(1, b.damage / b.initialDamage)) : 1;
+            const darkness = Math.round((1 - dmgRatio) * 38);
+            const fillCol = darkenColor(b.color, darkness);
+            const fadeFactor = Math.max(0.15, Math.min(1, lifeRatio * 1.4));
+
+            ctx.save();
+            ctx.globalAlpha = fadeFactor;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+            ctx.fillStyle = fillCol;
+            ctx.fill();
+            ctx.lineWidth = 4.5;
+            ctx.strokeStyle = darkenColor(fillCol, 28);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        if (player.deathAlpha > 0) {
+            const alphaVal = Math.max(0, player.deathAlpha);
+            if (alphaVal < 0.999) {
+                const ghostSize = 180;
+                const offCanvas = document.createElement('canvas');
+                offCanvas.width = ghostSize;
+                offCanvas.height = ghostSize;
+                const octx = offCanvas.getContext('2d');
+                drawActiveTankBodyAndBarrels(octx, ghostSize / 2, ghostSize / 2, player.angle, selectedTankClass, player.color, player.recoilOffset, flankRecoilBack);
+                ctx.save();
+                ctx.globalAlpha = alphaVal;
+                ctx.drawImage(offCanvas, player.x - ghostSize / 2, player.y - ghostSize / 2);
+                ctx.restore();
+            } else {
+                drawActiveTankBodyAndBarrels(ctx, player.x, player.y, player.angle, selectedTankClass, player.color, player.recoilOffset, flankRecoilBack);
+            }
+
+            if (playerNickname) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, player.deathAlpha);
+                ctx.font = DIEP_CANVAS_FONT;
+                ctx.textAlign = 'center';
+                ctx.lineWidth = 3.5;
+                ctx.strokeStyle = 'rgba(40, 40, 40, 0.75)';
+                ctx.strokeText(playerNickname, player.x, player.y - player.radius - 12);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(playerNickname, player.x, player.y - player.radius - 12);
+                ctx.restore();
+            }
+
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, player.deathAlpha);
+            drawHealthBar(ctx, player.x, player.y + player.radius + 14, 56, 9, player.displayHp, player.maxHp, player.color);
+            ctx.restore();
+        }
+    }
+
+    if (GAME_MODES[currentModeIndex]?.id === 'ffa') {
+        for (const bb of botBullets) {
+            const lifeRatio = Math.max(0, bb.life / bb.maxLife);
+            const fadeFactor = Math.min(1, lifeRatio * 1.6);
+            ctx.save();
+            ctx.globalAlpha = fadeFactor;
+            ctx.beginPath();
+            ctx.arc(bb.x, bb.y, bb.radius, 0, Math.PI * 2);
+            ctx.fillStyle = bb.color;
+            ctx.fill();
+            ctx.lineWidth = 4.5;
+            ctx.strokeStyle = darkenColor(bb.color, 28);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        for (const bot of worldBots) {
+            if (bot.respawnTimer > 0) continue;
+
+            ctx.save();
+            ctx.translate(bot.x, bot.y);
+            ctx.rotate(bot.angle);
+            const bCol = '#999999';
+            const bStr = darkenColor(bCol, 30);
+
+            function drawBotGun(gx, gy, gw, gh) {
+                ctx.beginPath();
+                ctx.roundRect(gx, gy, gw, gh, 3);
+                ctx.fillStyle = bCol;
+                ctx.fill();
+                ctx.lineWidth = 5;
+                ctx.strokeStyle = bStr;
+                ctx.stroke();
+            }
+
+            if (bot.tankClass === 'twin') {
+                drawBotGun(0 - bot.recoilOffset, -18.5, 44, 18.5);
+                drawBotGun(0 - bot.recoilOffset, 0, 44, 18.5);
+            } else if (bot.tankClass === 'sniper') {
+                drawBotGun(0 - bot.recoilOffset, -9.5, 55, 19);
+            } else if (bot.tankClass === 'heavy') {
+                drawBotGun(0 - bot.recoilOffset, -13.25, 45, 26.5);
+            } else if (bot.tankClass === 'flank_guard') {
+                drawBotGun(0 - bot.recoilOffset, -10.5, 43, 21);
+                drawBotGun(-39 + bot.backRecoilOffset, -9.5, 39, 19);
+            } else {
+                drawBotGun(0 - bot.recoilOffset, -11, 44, 22);
+            }
+            ctx.restore();
+
+            ctx.beginPath();
+            ctx.arc(bot.x, bot.y, bot.radius, 0, Math.PI * 2);
+            ctx.fillStyle = bot.color;
+            ctx.fill();
+            ctx.lineWidth = 5.5;
+            ctx.strokeStyle = darkenColor(bot.color, 28);
+            ctx.stroke();
+
+            ctx.font = DIEP_CANVAS_FONT;
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = 'rgba(40, 40, 40, 0.75)';
+            ctx.strokeText(bot.name, bot.x, bot.y - bot.radius - 12);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(bot.name, bot.x, bot.y - bot.radius - 12);
+
+            drawHealthBar(ctx, bot.x, bot.y + bot.radius + 14, 56, 9, bot.displayHp, bot.maxHp, bot.color);
+        }
+    }
+
+    if (isOnlineFfaActive() && onlineConnected && !inMenu) {
+        for (const b of onlineBullets) {
+            const ratio = (typeof b.life === 'number' && typeof b.maxLife === 'number' && b.maxLife > 0)
+                ? Math.max(0, b.life / b.maxLife)
+                : 1;
+            const dmgRatio = typeof b.alphaRatio === 'number' ? b.alphaRatio : 1;
+            const darkness = Math.round((1 - dmgRatio) * 38);
+            const baseCol = b.color || '#00b2e1';
+            const fillCol = darkenColor(baseCol, darkness);
+            const alpha = Math.max(0.15, Math.min(1, ratio * 1.4));
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+            ctx.fillStyle = fillCol;
+            ctx.fill();
+            ctx.lineWidth = 4.5;
+            ctx.strokeStyle = darkenColor(fillCol, 28);
+            ctx.stroke();
+            ctx.restore();
+        }
+        for (const bot of onlineBots) {
+            if (bot.hp <= 0) continue;
+            drawActiveTankBodyAndBarrels(ctx, bot.x, bot.y, bot.angle || 0, bot.tankClass || 'tank', bot.color || '#fc7677', 0, 0);
+            if (bot.name) {
+                ctx.font = DIEP_CANVAS_FONT;
+                ctx.textAlign = 'center';
+                ctx.lineWidth = 3.5;
+                ctx.strokeStyle = 'rgba(40, 40, 40, 0.75)';
+                ctx.strokeText(bot.name, bot.x, bot.y - (bot.radius || 26) - 12);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(bot.name, bot.x, bot.y - (bot.radius || 26) - 12);
+            }
+            drawHealthBar(ctx, bot.x, bot.y + (bot.radius || 26) + 14, 56, 9, bot.hp, bot.maxHp, bot.color || '#fc7677');
+        }
+        for (const op of onlinePlayers) {
+            if (op.id === onlineSelfId || op.hp <= 0) continue;
+            drawActiveTankBodyAndBarrels(ctx, op.x, op.y, op.angle || 0, op.tankClass || 'tank', '#fc7677', op.recoil || 0, 0);
+            if (op.name) {
+                ctx.font = DIEP_CANVAS_FONT;
+                ctx.textAlign = 'center';
+                ctx.lineWidth = 3.5;
+                ctx.strokeStyle = 'rgba(40, 40, 40, 0.75)';
+                ctx.strokeText(op.name, op.x, op.y - (op.radius || 26) - 12);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(op.name, op.x, op.y - (op.radius || 26) - 12);
+            }
+            drawHealthBar(ctx, op.x, op.y + (op.radius || 26) + 14, 56, 9, op.hp, op.maxHp, '#fc7677');
+        }
+    }
+
+    ctx.restore();
+
+    if (!inMenu) {
+        drawLeaderboard(ctx);
+        drawRadar(ctx);
+        drawSandboxTankButton(ctx);
+        drawUpgradeBars(ctx);
+        drawBottomHud(ctx);
+        drawClassChoiceCards(ctx);
+        drawSandboxPickerScreen(ctx);
+        updateAndDrawToasts(ctx);
+
+        [joysticks.move, joysticks.aim].forEach((joy, index) => {
+            if (!joy.active) return;
+            const joyColor = index === 0 ? '#00b2e1' : '#fc7677';
+
+            ctx.beginPath();
+            ctx.arc(joy.baseX, joy.baseY, MAX_JOY_RADIUS, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(joy.stickX, joy.stickY, 24, 0, Math.PI * 2);
+            ctx.fillStyle = joyColor;
+            ctx.globalAlpha = 0.75;
+            ctx.fill();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = darkenColor(joyColor, 25);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+        });
+    }
+    ctx.restore();
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
