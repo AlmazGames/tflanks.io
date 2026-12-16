@@ -56,7 +56,8 @@
             -webkit-overflow-scrolling: touch;
             touch-action: pan-y;
             padding: max(14px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
-            z-index: 20;
+            z-index: 30;
+            pointer-events: auto;
             opacity: 1;
             transform: scale(1);
             transition: opacity 0.32s ease, transform 0.32s ease;
@@ -678,7 +679,7 @@ function bindReliableTap(el, handler) {
     let lastFire = 0;
     const run = (e) => {
         const now = Date.now();
-        if (now - lastFire < 220) return;
+        if (now - lastFire < 180) return;
         lastFire = now;
         e.stopPropagation();
         handler(e);
@@ -723,6 +724,8 @@ let onlineShapes = [];
 let onlineBullets = [];
 let lastInputSendTime = 0;
 let lastFrameTimeMs = performance.now();
+
+const DEFAULT_WORLD_SIZE = 2400;
 
 const spectatorCam = {
     x: DEFAULT_WORLD_SIZE / 2,
@@ -2434,6 +2437,7 @@ function drawRadar(ctx) {
             drawGreyRadarDot(bot.x, bot.y, 6.5);
         }
 
+        const useOnlineRender = (inMenu || isOnlineFfaActive()) && onlineConnected;
         if (useOnlineRender) {
             for (const op of onlinePlayers) {
                 if (op.id === onlineSelfId || op.hp <= 0 || op.alive === false) continue;
@@ -2636,7 +2640,6 @@ function drawBottomHud(ctx) {
     ctx.restore();
 }
 
-const DEFAULT_WORLD_SIZE = 2400;
 function getWorldSize() {
     return (GAME_MODES[currentModeIndex] && GAME_MODES[currentModeIndex].worldSize) || DEFAULT_WORLD_SIZE;
 }
