@@ -44,6 +44,20 @@ const BASE_LEVEL_THRESHOLDS = [
 ];
 const levelThresholds = [...BASE_LEVEL_THRESHOLDS];
 
+const MAX_LEVEL = 45;
+
+function getScoreForLevel(targetLvl) {
+  const clamped = Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(targetLvl) || 1)));
+  while (levelThresholds.length <= clamped) {
+    const idx = levelThresholds.length;
+    const prev = levelThresholds[idx - 1];
+    const prevStep = levelThresholds[idx - 1] - levelThresholds[idx - 2];
+    levelThresholds.push(prev + Math.round(prevStep * 1.24 + 140 + idx * 28));
+  }
+  return clamped === 1 ? 0 : levelThresholds[clamped - 1];
+}
+
+
 function getLevelFromScore(sc) {
   let lvl = 1;
   while (levelThresholds.length <= lvl + 2) {
@@ -2242,6 +2256,38 @@ function stepPhysics() {
   worldSize = ffaRoom.worldSize;
 }
 
+
+function applySandboxLevelUp(room, player) {
+  if (!player || player.alive !== true) return false;
+  if (!room || room.id === 'ffa' || !isFreeSandboxRoom(room)) return false;
+
+  const curScore = Math.max(0, Math.floor(Number(player.score) || 0));
+  const curLevel = Math.min(MAX_LEVEL, Math.max(1, getLevelFromScore(curScore)));
+  if (curLevel >= MAX_LEVEL) return false;
+
+  const nextLevel = curLevel + 1;
+  const nextLevelScore = getScoreForLevel(nextLevel);
+  const deltaScore = Math.max(1, nextLevelScore - curScore);
+
+  player.score = curScore + deltaScore;
+  const updatedLevel = Math.min(MAX_LEVEL, Math.max(1, getLevelFromScore(player.score)));
+
+  if (room.type === 'custom') {
+    player.upgradePoints = 0;
+  } else {
+    if (updatedLevel > player.lastEarnedLevel) {
+      player.upgradePoints += (updatedLevel - player.lastEarnedLevel);
+      player.lastEarnedLevel = updatedLevel;
+    } else if (player.upgradePoints < updatedLevel - 1) {
+      player.upgradePoints = updatedLevel - 1;
+    }
+  }
+
+  const sizeScale = 1 + (updatedLevel - 1) * 0.01;
+  player.radius = Math.round(26 * sizeScale * 100) / 100;
+  return true;
+}
+
 function spawnPlayerIntoRoom(player, room, nick, mode) {
   removePlayerFromCurrentRoom(player, false);
   player.name = String(nick || 'Tank').trim().slice(0, 18) || 'Tank';
@@ -2536,6 +2582,11 @@ wss.on('connection', (ws) => {
         player.tankClass = cls;
         player.pendingShots = [];
       }
+    } else if (msg.type === 'level_up') {
+      if (player.alive !== true) return;
+      const room = player.roomId ? rooms.get(player.roomId) : null;
+      if (!room || room.id === 'ffa' || !isFreeSandboxRoom(room)) return;
+      applySandboxLevelUp(room, player);
     } else if (msg.type === 'chat') {
       if (player.alive !== true) return;
       const now = Date.now();
