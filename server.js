@@ -370,7 +370,7 @@ const CLASS_RELOAD_MULTS = {
   triad: 0.68,
   mega: 2.05,
   deadeye: 1.78,
-  streamliner: 1.28
+  streamliner: 1.65
 };
 
 function initPlayerBarrelState(p) {
@@ -1049,7 +1049,7 @@ function processPlayerDelayedShots(room, p, ownerType = 'player') {
         const subAngle = baseA + (Math.random() - 0.5) * 0.06;
         const stCos = Math.cos(subAngle);
         const stSin = Math.sin(subAngle);
-        spawnPlayerClassBullet(room, p, subAngle, 1.24, 8.4, 56, 0.34, 0.45, 72, 0, 0.12, ot);
+        spawnPlayerClassBullet(room, p, subAngle, 1.32, 8.4, 72, 0.34, 0.45, 72, 0, 0.12, ot);
         kickBarrel(p, 'recoilOffset', 'recoilVel', 5.0, 1.8, 1.0);
         p.recoilVx -= stCos * 0.16;
         p.recoilVy -= stSin * 0.16;
@@ -1127,7 +1127,8 @@ function firePlayerClass(room, p, ownerType = 'player') {
   const a = p.angle;
   const cosA = Math.cos(a);
   const sinA = Math.sin(a);
-  const baseReload = Math.max(32, Math.round(58 * (1 - (p.stats.reload || 0) * 0.045)));
+  const effectiveReloadStat = (cls === 'streamliner') ? (p.stats.reload || 0) * 0.33 : (p.stats.reload || 0);
+  const baseReload = Math.max(32, Math.round(58 * (1 - effectiveReloadStat * 0.045)));
   const cls = p.tankClass || 'tank';
   if (!Array.isArray(p.pendingShots)) p.pendingShots = [];
 
@@ -1269,7 +1270,7 @@ function firePlayerClass(room, p, ownerType = 'player') {
       const centerAngle = a + (Math.random() - 0.5) * 0.08;
       const cCos = Math.cos(centerAngle);
       const cSin = Math.sin(centerAngle);
-      spawnPlayerClassBullet(room, p, centerAngle, 1.28, 7.0, 58, 0.36, 0.62, 50, 0, 0.12, ownerType);
+      spawnPlayerClassBullet(room, p, centerAngle, 1.24, 10.2, 58, 0.62, 0.85, 52, 0, 0.12, ownerType);
       kickBarrel(p, 'repeaterSubRecoil', 'repeaterSubRecoilVel', 4.5, 2.0, 1.05);
       p.recoilVx -= cCos * 0.32;
       p.recoilVy -= cSin * 0.32;
@@ -1281,7 +1282,7 @@ function firePlayerClass(room, p, ownerType = 'player') {
     const firstA = a + (Math.random() - 0.5) * 0.06;
     const fCos = Math.cos(firstA);
     const fSin = Math.sin(firstA);
-    spawnPlayerClassBullet(room, p, firstA, 1.24, 8.4, 56, 0.34, 0.45, 72, 0, 0.12, ownerType);
+    spawnPlayerClassBullet(room, p, firstA, 1.32, 8.4, 72, 0.34, 0.45, 72, 0, 0.12, ownerType);
     p.recoilVx -= fCos * 0.16;
     p.recoilVy -= fSin * 0.16;
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.0, 1.8, 1.0);
@@ -1297,7 +1298,8 @@ function firePlayerClass(room, p, ownerType = 'player') {
 
   const mult = Object.prototype.hasOwnProperty.call(CLASS_RELOAD_MULTS, cls) ? CLASS_RELOAD_MULTS[cls] : 1.0;
   const minReload = (cls === 'machine_gun' || cls === 'sprayer') ? 7 : 16;
-  p.reload = Math.max(minReload, Math.round(baseReload * mult));
+  const computedReload = Math.max(minReload, Math.round(baseReload * mult));
+  p.reload = (cls === 'streamliner') ? Math.max(computedReload, Math.round(baseReload * 1.65)) : computedReload;
 }
 
 // ============================================================================
