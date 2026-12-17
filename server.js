@@ -363,7 +363,7 @@ const CLASS_RELOAD_MULTS = {
   jet: 0.88,
   longshot: 1.56,
   repeater: 1.42,
-  sprayer: 0.28,
+  sprayer: 0.42,
   star: 0.56,
   rocket: 0.62,
   wing: 0.78,
@@ -410,6 +410,7 @@ function initPlayerBarrelState(p) {
   p.jetBackRecoilBotVel = 0;
   p.repeaterSubRecoil = 0;
   p.repeaterSubRecoilVel = 0;
+  p.sprayerCycleCount = 0;
   p.pendingShots = [];
   p.recoil = 0;
 }
@@ -1127,9 +1128,9 @@ function firePlayerClass(room, p, ownerType = 'player') {
   const a = p.angle;
   const cosA = Math.cos(a);
   const sinA = Math.sin(a);
+  const cls = p.tankClass || 'tank';
   const effectiveReloadStat = (cls === 'streamliner') ? (p.stats.reload || 0) * 0.33 : (p.stats.reload || 0);
   const baseReload = Math.max(32, Math.round(58 * (1 - effectiveReloadStat * 0.045)));
-  const cls = p.tankClass || 'tank';
   if (!Array.isArray(p.pendingShots)) p.pendingShots = [];
 
   if (cls === 'twin') {
@@ -1264,13 +1265,14 @@ function firePlayerClass(room, p, ownerType = 'player') {
     for (let i = 0; i < 2; i++) {
       const shotAngle = a + (Math.random() - 0.5) * 0.64;
       const spd = 1.20 + (Math.random() - 0.5) * 0.18;
-      spawnPlayerClassBullet(room, p, shotAngle, spd, 5.6, 56, 0.22, 0.42, 42, 0, 0.12, ownerType);
+      spawnPlayerClassBullet(room, p, shotAngle, spd, 5.6, 36, 0.19, 0.38, 42, 0, 0.12, ownerType);
     }
-    if (Math.random() < 0.5) {
+    p.sprayerCycleCount = ((p.sprayerCycleCount || 0) + 1) % 3;
+    if (p.sprayerCycleCount === 0) {
       const centerAngle = a + (Math.random() - 0.5) * 0.08;
       const cCos = Math.cos(centerAngle);
       const cSin = Math.sin(centerAngle);
-      spawnPlayerClassBullet(room, p, centerAngle, 1.24, 10.2, 58, 0.62, 0.85, 52, 0, 0.12, ownerType);
+      spawnPlayerClassBullet(room, p, centerAngle, 1.24, 10.2, 40, 0.56, 0.78, 52, 0, 0.12, ownerType);
       kickBarrel(p, 'repeaterSubRecoil', 'repeaterSubRecoilVel', 4.5, 2.0, 1.05);
       p.recoilVx -= cCos * 0.32;
       p.recoilVy -= cSin * 0.32;
@@ -1297,7 +1299,7 @@ function firePlayerClass(room, p, ownerType = 'player') {
   }
 
   const mult = Object.prototype.hasOwnProperty.call(CLASS_RELOAD_MULTS, cls) ? CLASS_RELOAD_MULTS[cls] : 1.0;
-  const minReload = (cls === 'machine_gun' || cls === 'sprayer') ? 7 : 16;
+  const minReload = cls === 'machine_gun' ? 7 : (cls === 'sprayer' ? 10 : 16);
   const computedReload = Math.max(minReload, Math.round(baseReload * mult));
   p.reload = (cls === 'streamliner') ? Math.max(computedReload, Math.round(baseReload * 1.65)) : computedReload;
 }
