@@ -1519,6 +1519,17 @@ function stepPhysics() {
       }
     }
 
+    if (
+      targetEnemy &&
+      bestShape &&
+      (bestShape.sides >= 5 || bestShape.isGreen === true) &&
+      Math.hypot(bestShape.x - bot.x, bestShape.y - bot.y) < 330 &&
+      targetEnemy.dist > 240 &&
+      (bot.aggroTargetId !== targetEnemy.id || bot.aggroTimer <= 0)
+    ) {
+      targetEnemy = null;
+    }
+
     const lowHp = bot.hp < bot.maxHp * 0.35;
     const { steerX, steerY, dangerBrake } = computeBotSteering(bot, targetEnemy, bestShape, lowHp);
     if (Math.hypot(steerX, steerY) > 0.01) {
