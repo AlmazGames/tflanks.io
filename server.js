@@ -2558,6 +2558,7 @@ function serializeRoomWorld(room) {
     const alphaRatio = bl.initialDamage ? Math.max(0.25, Math.min(1, bl.damage / bl.initialDamage)) : 1;
     const item = {
       id: bl.id,
+      ownerId: bl.ownerId,
       x: Math.round(bl.x * 10) / 10,
       y: Math.round(bl.y * 10) / 10,
       radius: Math.round(bl.radius * 10) / 10,
