@@ -5,7 +5,10 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 8080;
 const INDEX_PATH = path.join(__dirname, 'index.html');
-const WORLD_SIZE = 2400;
+const BASE_WORLD_SIZE = 2400;
+const MAX_WORLD_SIZE = 6000;
+const BASE_SHAPE_COUNT = 65;
+let worldSize = BASE_WORLD_SIZE;
 const TICK_RATE = 20;
 const STEP_SCALE = 60 / TICK_RATE;
 const SPEED_MULT = 3;
@@ -178,8 +181,8 @@ function createShape() {
   const t = pickShapeType();
   return {
     id: 's_' + (nextShapeId++),
-    x: Math.random() * Math.max(120, WORLD_SIZE - t.radius * 2) + t.radius,
-    y: Math.random() * Math.max(120, WORLD_SIZE - t.radius * 2) + t.radius,
+    x: Math.random() * Math.max(120, worldSize - t.radius * 2) + t.radius,
+    y: Math.random() * Math.max(120, worldSize - t.radius * 2) + t.radius,
     vx: (Math.random() - 0.5) * 0.14 * SPEED_MULT,
     vy: (Math.random() - 0.5) * 0.14 * SPEED_MULT,
     angle: Math.random() * Math.PI * 2,
@@ -198,7 +201,7 @@ function createShape() {
   };
 }
 
-const shapes = Array.from({ length: 65 }, createShape);
+const shapes = Array.from({ length: BASE_SHAPE_COUNT }, createShape);
 const players = new Map();
 const bots = [];
 const bullets = [];
@@ -207,7 +210,7 @@ let nextPlayerId = 1;
 
 function findSafeSpawnPoint(entityRadius = 26) {
   const minCoord = 180;
-  const maxCoord = WORLD_SIZE - 180;
+  const maxCoord = Math.max(minCoord + 100, worldSize - 180);
   let bestPoint = {
     x: minCoord + Math.random() * (maxCoord - minCoord),
     y: minCoord + Math.random() * (maxCoord - minCoord)
@@ -315,7 +318,7 @@ const BOT_CONFIGS = [
     preferredClass: 'sniper',
     evolutionPath: { 15: 'sniper', 30: 'longshot', 45: 'deadeye' },
     statBuild: ['bulletSpeed', 'bulletDamage', 'bulletPenetration', 'reload', 'movementSpeed', 'maxHealth', 'healthRegen', 'bodyDamage'],
-    statWeights: { bulletSpeed: 10, bulletDamage: 10, bulletPenetration: 10, reload: 8, bulletSpeed: 7, maxHealth: 4, healthRegen: 4, bodyDamage: 0 },
+    statWeights: { bulletSpeed: 10, bulletDamage: 10, bulletPenetration: 10, reload: 8, movementSpeed: 7, maxHealth: 4, healthRegen: 4, bodyDamage: 0 },
     baseSpeed: 1.78,
     aimJitter: 0.04,
     style: 'sniper'
@@ -583,10 +586,10 @@ function applySoftBoundary(ent) {
     if (ent.recoilVx < 0) ent.recoilVx = Math.max(ent.recoilVx * 0.15, -0.12);
     ent.recoilVx += push * 0.85;
     ent.vx += push * 0.55;
-  } else if (ent.x > WORLD_SIZE) {
-    const overX = Math.min(maxOvershoot, ent.x - WORLD_SIZE);
+  } else if (ent.x > worldSize) {
+    const overX = Math.min(maxOvershoot, ent.x - worldSize);
     const push = outPushBase + overX * outSpring;
-    ent.x = Math.min(WORLD_SIZE + maxOvershoot, ent.x);
+    ent.x = Math.min(worldSize + maxOvershoot, ent.x);
     if (ent.vx > 0) ent.vx = Math.min(ent.vx * 0.15, 0.12);
     if (ent.recoilVx > 0) ent.recoilVx = Math.min(ent.recoilVx * 0.15, 0.12);
     ent.recoilVx -= push * 0.85;
@@ -601,10 +604,10 @@ function applySoftBoundary(ent) {
     if (ent.recoilVy < 0) ent.recoilVy = Math.max(ent.recoilVy * 0.15, -0.12);
     ent.recoilVy += push * 0.85;
     ent.vy += push * 0.55;
-  } else if (ent.y > WORLD_SIZE) {
-    const overY = Math.min(maxOvershoot, ent.y - WORLD_SIZE);
+  } else if (ent.y > worldSize) {
+    const overY = Math.min(maxOvershoot, ent.y - worldSize);
     const push = outPushBase + overY * outSpring;
-    ent.y = Math.min(WORLD_SIZE + maxOvershoot, ent.y);
+    ent.y = Math.min(worldSize + maxOvershoot, ent.y);
     if (ent.vy > 0) ent.vy = Math.min(ent.vy * 0.15, 0.12);
     if (ent.recoilVy > 0) ent.recoilVy = Math.min(ent.recoilVy * 0.15, 0.12);
     ent.recoilVy -= push * 0.85;
@@ -1174,8 +1177,8 @@ function computeBotSteering(bot, targetEnemy, targetShape, lowHp) {
     const f = (wallMargin - bot.x) / wallMargin;
     steerX += f * f * 2.8;
     dangerBrake = Math.max(dangerBrake, f * 0.45);
-  } else if (bot.x > WORLD_SIZE - wallMargin) {
-    const f = (bot.x - (WORLD_SIZE - wallMargin)) / wallMargin;
+  } else if (bot.x > worldSize - wallMargin) {
+    const f = (bot.x - (worldSize - wallMargin)) / wallMargin;
     steerX -= f * f * 2.8;
     dangerBrake = Math.max(dangerBrake, f * 0.45);
   }
@@ -1183,8 +1186,8 @@ function computeBotSteering(bot, targetEnemy, targetShape, lowHp) {
     const f = (wallMargin - bot.y) / wallMargin;
     steerY += f * f * 2.8;
     dangerBrake = Math.max(dangerBrake, f * 0.45);
-  } else if (bot.y > WORLD_SIZE - wallMargin) {
-    const f = (bot.y - (WORLD_SIZE - wallMargin)) / wallMargin;
+  } else if (bot.y > worldSize - wallMargin) {
+    const f = (bot.y - (worldSize - wallMargin)) / wallMargin;
     steerY -= f * f * 2.8;
     dangerBrake = Math.max(dangerBrake, f * 0.45);
   }
@@ -1368,7 +1371,56 @@ function computeBotSteering(bot, targetEnemy, targetShape, lowHp) {
   return { steerX, steerY, dangerBrake };
 }
 
+function updateDynamicWorldSizeAndShapes() {
+  let alivePlayersCount = 0;
+  for (const p of players.values()) {
+    if (p.alive === true) alivePlayersCount++;
+  }
+
+  const targetWorldSize = Math.min(
+    MAX_WORLD_SIZE,
+    BASE_WORLD_SIZE + Math.max(0, alivePlayersCount - 1) * 400
+  );
+
+  if (worldSize < targetWorldSize) {
+    worldSize = Math.min(targetWorldSize, worldSize + 2);
+  } else if (worldSize > targetWorldSize) {
+    worldSize = Math.max(targetWorldSize, worldSize - 2);
+  }
+
+  const targetShapeCount = Math.round(BASE_SHAPE_COUNT * ((worldSize / BASE_WORLD_SIZE) ** 2));
+
+  if (shapes.length < targetShapeCount) {
+    shapes.push(createShape());
+  } else if (shapes.length > targetShapeCount) {
+    // Аккуратно удаляем одну лишнюю мелкую неповреждённую фигуру за тик
+    let removeIdx = -1;
+    let bestSides = Infinity;
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      const s = shapes[i];
+      if ((s.totalDamageTaken || 0) <= 0 && s.sides < bestSides) {
+        bestSides = s.sides;
+        removeIdx = i;
+        if (bestSides === 3) break;
+      }
+    }
+    if (removeIdx === -1) {
+      for (let i = shapes.length - 1; i >= 0; i--) {
+        if (shapes[i].sides < bestSides) {
+          bestSides = shapes[i].sides;
+          removeIdx = i;
+        }
+      }
+    }
+    if (removeIdx !== -1) {
+      shapes.splice(removeIdx, 1);
+    }
+  }
+}
+
 function stepPhysics() {
+  updateDynamicWorldSizeAndShapes();
+
   for (const p of players.values()) {
     if (!p.alive) continue;
 
@@ -1677,9 +1729,9 @@ function stepPhysics() {
     s.vy *= drag;
     s.angle += s.rotSpeed;
     if (s.x < s.radius) { s.x = s.radius; s.vx *= -1; }
-    if (s.x > WORLD_SIZE - s.radius) { s.x = WORLD_SIZE - s.radius; s.vx *= -1; }
+    if (s.x > worldSize - s.radius) { s.x = worldSize - s.radius; s.vx *= -1; }
     if (s.y < s.radius) { s.y = s.radius; s.vy *= -1; }
-    if (s.y > WORLD_SIZE - s.radius) { s.y = WORLD_SIZE - s.radius; s.vy *= -1; }
+    if (s.y > worldSize - s.radius) { s.y = worldSize - s.radius; s.vy *= -1; }
   }
 
   // Столкновения ботов с полигонами: дискретный урон рывками раз в 0.1 - 0.4 сек (в 60Hz тиках: 6..24 тика)
@@ -2067,7 +2119,7 @@ wss.on('connection', (ws) => {
   initPlayerBarrelState(player);
 
   players.set(id, player);
-  ws.send(JSON.stringify({ type: 'welcome', id, worldSize: WORLD_SIZE }));
+  ws.send(JSON.stringify({ type: 'welcome', id, worldSize: Math.round(worldSize) }));
 
   ws.on('message', (raw) => {
     let msg;
@@ -2110,9 +2162,14 @@ wss.on('connection', (ws) => {
       initPlayerBarrelState(player);
       for (const k of Object.keys(player.stats)) player.stats[k] = 0;
     } else if (msg.type === 'input') {
-      player.input.moveX = Math.max(-1, Math.min(1, Number(msg.moveX) || 0));
-      player.input.moveY = Math.max(-1, Math.min(1, Number(msg.moveY) || 0));
-      player.input.angle = Number(msg.angle) || 0;
+      const rawMoveX = Number(msg.moveX);
+      const rawMoveY = Number(msg.moveY);
+      const rawAngle = Number(msg.angle);
+      player.input.moveX = Number.isFinite(rawMoveX) ? Math.max(-1, Math.min(1, rawMoveX)) : 0;
+      player.input.moveY = Number.isFinite(rawMoveY) ? Math.max(-1, Math.min(1, rawMoveY)) : 0;
+      if (Number.isFinite(rawAngle)) {
+        player.input.angle = rawAngle;
+      }
       player.input.shooting = Boolean(msg.shooting);
     } else if (msg.type === 'upgrade_stat') {
       const st = String(msg.statId || '');
@@ -2205,6 +2262,8 @@ setInterval(() => {
     alphaRatio: bl.initialDamage ? Math.max(0.25, Math.min(1, bl.damage / bl.initialDamage)) : 1
   }));
 
+  const currentWorldSize = Math.round(worldSize);
+
   for (const p of players.values()) {
     if (p.ws.readyState !== 1) continue;
     const selfSnapshot = {
@@ -2235,6 +2294,7 @@ setInterval(() => {
       p.ws.send(JSON.stringify({
         type: 'state',
         selfId: p.id,
+        worldSize: currentWorldSize,
         self: selfSnapshot,
         players: publicPlayers,
         bots: publicBots,
