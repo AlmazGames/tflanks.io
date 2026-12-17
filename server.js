@@ -611,6 +611,7 @@ function killPlayerInRoom(room, p) {
   const respawnLevel = getLevelFromScore(respawnScore);
   p.hp = 0;
   p.alive = false;
+  p.chatMessages = [];
   p.input = { moveX: 0, moveY: 0, angle: p.angle, shooting: false };
   p.pendingShots = [];
 
@@ -2349,6 +2350,8 @@ wss.on('connection', (ws) => {
     reload: 0,
     alive: false,
     lastJoinTime: 0,
+    chatMessages: [],
+    lastChatTime: 0,
     shapeDamageCooldowns: new Map(),
     stats: {
       reload: 0,
@@ -2471,6 +2474,7 @@ wss.on('connection', (ws) => {
     } else if (msg.type === 'leave_room') {
       const hadRoom = Boolean(player.roomId);
       player.alive = false;
+      player.chatMessages = [];
       player.hp = 0;
       player.input = { moveX: 0, moveY: 0, angle: player.angle, shooting: false };
       player.pendingShots = [];
@@ -2532,6 +2536,36 @@ wss.on('connection', (ws) => {
         player.tankClass = cls;
         player.pendingShots = [];
       }
+    } else if (msg.type === 'chat') {
+      if (player.alive !== true) return;
+      const now = Date.now();
+      if (!Array.isArray(player.chatMessages)) {
+        player.chatMessages = [];
+      }
+      player.chatMessages = player.chatMessages.filter(m => m && m.expireAt > now);
+
+      const tooSoon = (now - (player.lastChatTime || 0)) < 1100;
+      const tooManyRecent = player.chatMessages.length >= 4 && (now - (player.chatMessages[0].createdAt || (player.chatMessages[0].expireAt - 8000))) < 4000;
+      if (tooSoon || tooManyRecent) {
+        try {
+          ws.send(JSON.stringify({ type: 'chat_warn', message: 'Please slow down!' }));
+        } catch {}
+        return;
+      }
+
+      const cleanText = String(msg.text || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 60);
+      if (!cleanText) return;
+
+      player.lastChatTime = now;
+      player.chatMessages.push({
+        id: 'c_' + now + '_' + Math.random().toString(36).slice(2, 6),
+        text: cleanText,
+        createdAt: now,
+        expireAt: now + 8000
+      });
+      while (player.chatMessages.length > 4) {
+        player.chatMessages.shift();
+      }
     }
   });
 
@@ -2566,7 +2600,8 @@ function serializeRoomWorld(room) {
     ...(hasActiveBarrelRecoil(p) ? { barrelState: buildBarrelStateSnapshot(p) } : {}),
     upgradePoints: p.upgradePoints,
     stats: p.stats,
-    alive: p.alive
+    alive: p.alive,
+    ...(p.chatMessages && p.chatMessages.length > 0 ? { chatMessages: p.chatMessages.map(m => ({ id: m.id, text: m.text })) } : {})
   }));
 
   const publicBots = room.bots.filter(b => b.respawnTimer <= 0 && b.hp > 0).map(b => ({
@@ -2633,6 +2668,14 @@ let serverTickCounter = 0;
 
 setInterval(() => {
   stepPhysics();
+  const now = Date.now();
+  for (const p of players.values()) {
+    if (p.alive === true && Array.isArray(p.chatMessages) && p.chatMessages.length > 0) {
+      p.chatMessages = p.chatMessages.filter(m => m.expireAt > now);
+    } else if (p.alive !== true && Array.isArray(p.chatMessages) && p.chatMessages.length > 0) {
+      p.chatMessages = [];
+    }
+  }
   serverTickCounter++;
   const sendMenuTick = (serverTickCounter % 3 === 0);
 
@@ -2677,6 +2720,7 @@ setInterval(() => {
         respawnScore: room.type === 'ffa' ? Math.floor((p.lastDeathScore || 0) * 0.5) : 0,
         respawnLevel: room.type === 'ffa' ? getLevelFromScore(Math.floor((p.lastDeathScore || 0) * 0.5)) : 1,
         alive: p.alive,
+        ...(p.chatMessages && p.chatMessages.length > 0 ? { chatMessages: p.chatMessages.map(m => ({ id: m.id, text: m.text })) } : {}),
         ...((isCustomRoom && p.alive === true && p.roomId === room.id) ? {
           roomId: room.id,
           isRoomOwner,
