@@ -370,7 +370,7 @@ const CLASS_RELOAD_MULTS = {
   triad: 0.68,
   mega: 2.05,
   deadeye: 1.78,
-  streamliner: 0.42
+  streamliner: 1.28
 };
 
 function initPlayerBarrelState(p) {
@@ -1046,13 +1046,13 @@ function processPlayerDelayedShots(room, p, ownerType = 'player') {
         p.recoilVx -= sCos * 0.35;
         p.recoilVy -= sSin * 0.35;
       } else if (item.kind === 'streamlinerSub') {
-        const subAngle = baseA + (Math.random() - 0.5) * 0.10;
+        const subAngle = baseA + (Math.random() - 0.5) * 0.06;
         const stCos = Math.cos(subAngle);
         const stSin = Math.sin(subAngle);
-        spawnPlayerClassBullet(room, p, subAngle, 1.16, 7.4, 42, 0.52, 0.88, 54, 0, 0.12, ot);
-        kickBarrel(p, 'recoilOffset', 'recoilVel', 5.0, 2.0, 1.05);
-        p.recoilVx -= stCos * 0.22;
-        p.recoilVy -= stSin * 0.22;
+        spawnPlayerClassBullet(room, p, subAngle, 1.24, 8.4, 56, 0.34, 0.45, 72, 0, 0.12, ot);
+        kickBarrel(p, 'recoilOffset', 'recoilVel', 5.0, 1.8, 1.0);
+        p.recoilVx -= stCos * 0.16;
+        p.recoilVy -= stSin * 0.16;
       }
       p.pendingShots.splice(i, 1);
     }
@@ -1269,13 +1269,13 @@ function firePlayerClass(room, p, ownerType = 'player') {
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.6, 1.2);
     p.pendingShots.push({ delay: 6, kind: 'sprayerSub', baseAngle: a, ownerType });
   } else if (cls === 'streamliner') {
-    const firstA = a + (Math.random() - 0.5) * 0.10;
+    const firstA = a + (Math.random() - 0.5) * 0.06;
     const fCos = Math.cos(firstA);
     const fSin = Math.sin(firstA);
-    spawnPlayerClassBullet(room, p, firstA, 1.16, 7.4, 42, 0.52, 0.88, 54, 0, 0.12, ownerType);
-    p.recoilVx -= fCos * 0.22;
-    p.recoilVy -= fSin * 0.22;
-    kickBarrel(p, 'recoilOffset', 'recoilVel', 5.0, 2.0, 1.05);
+    spawnPlayerClassBullet(room, p, firstA, 1.24, 8.4, 56, 0.34, 0.45, 72, 0, 0.12, ownerType);
+    p.recoilVx -= fCos * 0.16;
+    p.recoilVy -= fSin * 0.16;
+    kickBarrel(p, 'recoilOffset', 'recoilVel', 5.0, 1.8, 1.0);
     for (const d of [3, 6, 9, 12]) {
       p.pendingShots.push({ delay: d, kind: 'streamlinerSub', baseAngle: a, ownerType });
     }
