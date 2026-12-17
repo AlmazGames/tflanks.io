@@ -810,6 +810,106 @@
             font-weight: 600;
         }
 
+        /* --- SHARP DIEP/ARRAS CLASS PICKER UNDER RADAR --- */
+        #classPickerPanel {
+            position: fixed;
+            left: 16px;
+            display: none;
+            grid-template-columns: repeat(2, 88px);
+            gap: 8px;
+            padding: 2px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(34, 34, 34, 0.45) transparent;
+            z-index: 22;
+            pointer-events: auto;
+        }
+        #classPickerPanel.open {
+            display: grid;
+        }
+        #classPickerPanel::-webkit-scrollbar {
+            width: 4px;
+        }
+        #classPickerPanel::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        #classPickerPanel::-webkit-scrollbar-thumb {
+            background: rgba(34, 34, 34, 0.45);
+            border-radius: 1px;
+        }
+        @media (max-width: 819px) {
+            #classPickerPanel {
+                left: 12px;
+                grid-template-columns: repeat(2, 72px);
+                gap: 8px;
+            }
+        }
+        .class-choice-card {
+            position: relative;
+            width: 88px;
+            height: 88px;
+            border-radius: 2px;
+            border: 2px solid #222222;
+            padding: 0;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+        @media (max-width: 819px) {
+            .class-choice-card {
+                width: 72px;
+                height: 72px;
+            }
+        }
+        .class-choice-card:hover {
+            filter: brightness(1.07);
+        }
+        .class-choice-card.selected-class {
+            border-color: #ffe869;
+        }
+        .class-choice-preview {
+            position: absolute;
+            top: 4px;
+            left: 50%;
+            transform: translateX(-50%);
+            pointer-events: none;
+        }
+        .class-choice-label {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            padding: 0 3px 5px;
+            font-size: 12.5px;
+            font-weight: 700;
+            line-height: 1.1;
+            color: #ffffff;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-shadow:
+                -1.6px -1.6px 0 #222222,
+                 1.6px -1.6px 0 #222222,
+                -1.6px  1.6px 0 #222222,
+                 1.6px  1.6px 0 #222222,
+                 0px   -1.6px 0 #222222,
+                 0px    1.6px 0 #222222,
+                -1.6px  0px   0 #222222,
+                 1.6px  0px   0 #222222;
+            pointer-events: none;
+        }
+        @media (max-width: 819px) {
+            .class-choice-label {
+                font-size: 12px;
+                padding: 0 2px 4px;
+            }
+        }
+
         /* --- MINIMALIST FLAT REGION SELECTOR --- */
         .region-dropdown {
             position: relative;
@@ -927,6 +1027,7 @@
 <body>
 
 <canvas id="gameCanvas"></canvas>
+<div id="classPickerPanel" role="region" aria-label="Tank Class Selection"></div>
 <button type="button" id="mobileChatBtn" title="Chat" aria-label="Chat">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
@@ -1703,6 +1804,7 @@ function enterCustomRoomSession() {
     onlineWaitingState = false;
     setConnectingOverlay(false);
     refreshHudOnJoin();
+    pushTopNotification('Press N to level up.');
 }
 
 function leaveCustomRoomToMenu(sendLeave = true) {
@@ -2701,29 +2803,37 @@ function upsertInterpolatedEntities(map, incomingList, options = {}) {
 
         let entry = map.get(raw.id);
         if (!entry) {
+            const initMaxHp = (typeof raw.maxHp === 'number' && raw.maxHp > 0) ? raw.maxHp : 100;
+            const hasExplicitHp = typeof raw.hp === 'number' && Number.isFinite(raw.hp);
+            const initHp = hasExplicitHp ? raw.hp : initMaxHp;
             entry = {
                 ...raw,
+                hp: initHp,
+                maxHp: initMaxHp,
                 renderX: raw.x,
                 renderY: raw.y,
                 renderAngle: typeof raw.angle === 'number' ? raw.angle : 0,
                 renderRadius: typeof raw.radius === 'number' ? raw.radius : 20,
-                renderHp: typeof raw.hp === 'number' ? raw.hp : 100,
+                renderHp: initHp,
                 renderAlphaRatio: typeof raw.alphaRatio === 'number' ? raw.alphaRatio : 1,
                 targetX: raw.x,
                 targetY: raw.y,
                 targetAngle: typeof raw.angle === 'number' ? raw.angle : 0,
                 targetRadius: typeof raw.radius === 'number' ? raw.radius : 20,
-                targetHp: typeof raw.hp === 'number' ? raw.hp : 100,
+                targetHp: initHp,
                 targetAlphaRatio: typeof raw.alphaRatio === 'number' ? raw.alphaRatio : 1
             };
             map.set(raw.id, entry);
         } else {
-            Object.assign(entry, raw);
+            const nextMaxHp = (typeof raw.maxHp === 'number' && raw.maxHp > 0) ? raw.maxHp : (entry.maxHp || 100);
+            const hasNextHp = typeof raw.hp === 'number' && Number.isFinite(raw.hp);
+            const resolvedHp = hasNextHp ? raw.hp : nextMaxHp;
+            Object.assign(entry, raw, { hp: resolvedHp, maxHp: nextMaxHp });
             entry.targetX = raw.x;
             entry.targetY = raw.y;
             if (typeof raw.angle === 'number') entry.targetAngle = raw.angle;
             if (typeof raw.radius === 'number') entry.targetRadius = raw.radius;
-            if (typeof raw.hp === 'number') entry.targetHp = raw.hp;
+            entry.targetHp = resolvedHp;
             if (typeof raw.alphaRatio === 'number') entry.targetAlphaRatio = raw.alphaRatio;
 
             if (Math.hypot(entry.targetX - entry.renderX, entry.targetY - entry.renderY) > snapDist) {
@@ -2754,13 +2864,14 @@ function stepInterpolatedEntities(map, dtSec, posRate = 18, angleRate = 20, hpRa
         entry.renderHp = lerpScalar(entry.renderHp, entry.targetHp, hpAlpha, 0.05);
         entry.renderAlphaRatio = lerpScalar(entry.renderAlphaRatio, entry.targetAlphaRatio, hpAlpha, 0.005);
 
+        const resolvedOutHp = (typeof entry.hp === 'number' && Number.isFinite(entry.hp)) ? entry.renderHp : entry.maxHp;
         out.push({
             ...entry,
             x: entry.renderX,
             y: entry.renderY,
             angle: entry.renderAngle,
             radius: entry.renderRadius,
-            hp: entry.renderHp,
+            hp: resolvedOutHp,
             alphaRatio: entry.renderAlphaRatio
         });
     }
@@ -3176,6 +3287,9 @@ function startGameFromMenu() {
         onlineWaitingState = false;
         setConnectingOverlay(false);
         refreshHudOnJoin();
+        if (isSandboxOrCustomRoom()) {
+            pushTopNotification('Press N to level up.');
+        }
     }
 }
 
@@ -3193,8 +3307,10 @@ function openMainMenu() {
     spectatorCam.targetId = null;
     spectatorCam.transitionTimer = 0;
     spectatorCam.arcInitialized = false;
+    sandboxPickerOpen = false;
     menuOverlay.classList.remove('hidden');
     updateCustomGamesButtonVisibility();
+    syncClassPickerDom(performance.now());
     connectSpectatorSocket();
 }
 
@@ -5576,11 +5692,43 @@ function getCurrentTankLabel() {
     return getTankClassDef(selectedTankClass).label;
 }
 
-function drawMiniClassPreview(ctx, cx, cy, classId, fillColor) {
+function getDiepTwoToneColors(baseHex) {
+    const topColor = baseHex || '#7be3f2';
+    const bottomColor = darkenColor(topColor, 18);
+    return { topColor, bottomColor };
+}
+
+function drawTwoToneSharpCard(ctx, x, y, w, h, baseHex, borderColor = '#222222', lineWidth = 2) {
+    const radius = 2;
+    const { topColor, bottomColor } = getDiepTwoToneColors(baseHex);
+    const splitY = y + h * 0.62;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, radius);
+    ctx.clip();
+
+    ctx.fillStyle = topColor;
+    ctx.fillRect(x, y, w, Math.max(0, splitY - y));
+
+    ctx.fillStyle = bottomColor;
+    ctx.fillRect(x, splitY, w, Math.max(0, y + h - splitY));
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, radius);
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = borderColor;
+    ctx.stroke();
+    ctx.restore();
+}
+
+function drawMiniClassPreview(ctx, cx, cy, classId, fillColor, spinAngle = -0.42) {
     const cls = getTankClassDef(classId);
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(-0.42);
+    ctx.rotate(spinAngle);
     const barrelColor = '#999999';
     const barrelStroke = darkenColor(barrelColor, 30);
 
@@ -5674,74 +5822,132 @@ function updateClassCardsAnimation() {
     classCardsSlideProgress = Math.abs(want - next) < 0.002 ? want : next;
 }
 
-function drawClassChoiceCards(ctx) {
+const classPickerPanelEl = document.getElementById('classPickerPanel');
+const classPickerCardItems = [];
+let lastRenderedClassSignature = '';
+
+function getActiveLeftClassPickerCards() {
+    if (inMenu || isGameOver || player.alive === false) return [];
+    if (sandboxPickerOpen && isSandboxOrCustomRoom()) {
+        return SANDBOX_TANK_OPTIONS;
+    }
+    const evoDefs = getAvailableEvolutionDefs();
+    if (evoDefs && evoDefs.length > 0) {
+        return evoDefs;
+    }
+    return [];
+}
+
+function syncClassPickerDom(nowMs = performance.now()) {
     classCardHitboxes.length = 0;
-    if (inMenu || isGameOver || classCardsSlideProgress <= 0.005 || activeCardDefs.length === 0) return;
+    if (!classPickerPanelEl) return;
+
+    const items = getActiveLeftClassPickerCards();
+    if (items.length === 0) {
+        classPickerPanelEl.classList.remove('open');
+        classPickerCardItems.length = 0;
+        lastRenderedClassSignature = '';
+        return;
+    }
 
     const isMobileLike = width < 820;
-    const cols = activeCardDefs.length;
-    const cardGap = isMobileLike ? 6 : 10;
-    const sidePad = isMobileLike ? 12 : 24;
-    const maxTotalW = width - sidePad * 2;
-    const cardW = Math.min(isMobileLike ? 96 : 126, Math.max(66, (maxTotalW - cardGap * (cols - 1)) / cols));
-    const cardH = isMobileLike ? 68 : 88;
-    const totalW = cols * cardW + (cols - 1) * cardGap;
+    const radarSize = isMobileLike
+        ? Math.min(108, Math.max(84, Math.min(width, height) * 0.21))
+        : Math.min(138, Math.max(106, Math.min(width, height) * 0.22));
+    const radarMargin = 16;
+    const panelTop = radarMargin + radarSize + 10;
 
-    const upgColH = 4 * 18 + 3 * 5;
-    const upgTopY = height - 14 - upgColH;
-    const pcFixedY = Math.max(115, upgTopY - cardH - 18);
-    const mobileTopY = 12;
+    const upgColH = 4 * (isMobileLike ? 17 : 18) + 3 * (isMobileLike ? 4 : 5);
+    const upgHeaderAndGap = 28;
+    const upgTopY = height - 14 - upgColH - upgHeaderAndGap;
+    const panelMaxH = Math.max(isMobileLike ? 72 : 88, upgTopY - panelTop - 10);
 
-    const targetY = isMobileLike ? mobileTopY : pcFixedY;
-    const slideOffset = isMobileLike
-        ? -(1 - classCardsSlideProgress) * (cardH + 32)
-        : (1 - classCardsSlideProgress) * (targetY + cardH + 36);
-    const y = targetY + slideOffset;
-    const startX = (width - totalW) / 2;
+    classPickerPanelEl.style.top = `${panelTop}px`;
+    classPickerPanelEl.style.maxHeight = `${panelMaxH}px`;
+    classPickerPanelEl.classList.add('open');
 
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, Math.min(1, classCardsSlideProgress * 1.15));
+    const cardSize = isMobileLike ? 72 : 88;
+    const previewW = isMobileLike ? 48 : 58;
+    const previewH = isMobileLike ? 46 : 56;
+    const sig = items.map(it => `${it.id}:${selectedTankClass === it.id ? 1 : 0}:${cardSize}`).join('|');
 
-    activeCardDefs.forEach((def, idx) => {
-        const x = startX + idx * (cardW + cardGap);
-        const footerH = isMobileLike ? 17 : 20;
+    if (sig !== lastRenderedClassSignature) {
+        lastRenderedClassSignature = sig;
+        classPickerPanelEl.innerHTML = '';
+        classPickerCardItems.length = 0;
 
-        ctx.save();
-        ctx.beginPath();
-        ctx.roundRect(x, y, cardW, cardH, 4);
-        ctx.fillStyle = def.cardBg;
-        ctx.fill();
+        items.forEach((def, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'class-choice-card' + (selectedTankClass === def.id ? ' selected-class' : '');
+            const { topColor, bottomColor } = getDiepTwoToneColors(def.cardBg);
+            btn.style.background = `linear-gradient(to bottom, ${topColor} 62%, ${bottomColor} 62%)`;
+            btn.setAttribute('aria-label', def.name);
 
-        ctx.beginPath();
-        ctx.roundRect(x + 2, y + cardH - footerH - 2, cardW - 4, footerH, [0, 0, 2, 2]);
-        ctx.fillStyle = def.barBg;
-        ctx.fill();
+            const pCanvas = document.createElement('canvas');
+            pCanvas.className = 'class-choice-preview';
+            pCanvas.width = Math.round(previewW * dpr);
+            pCanvas.height = Math.round(previewH * dpr);
+            pCanvas.style.width = `${previewW}px`;
+            pCanvas.style.height = `${previewH}px`;
 
-        drawMiniClassPreview(ctx, x + cardW / 2, y + (cardH - footerH) * 0.52, def.id, '#00b2e1');
+            const lbl = document.createElement('span');
+            lbl.className = 'class-choice-label';
+            lbl.textContent = def.name;
 
-        ctx.beginPath();
-        ctx.roundRect(x, y, cardW, cardH, 4);
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = def.cardBorder;
-        ctx.stroke();
+            btn.appendChild(pCanvas);
+            btn.appendChild(lbl);
 
-        ctx.font = isMobileLike
-            ? '700 10.5px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif'
-            : '700 12.5px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.lineWidth = 2.6;
-        ctx.strokeStyle = 'rgba(28, 28, 28, 0.85)';
-        ctx.strokeText(def.name, x + cardW / 2, y + cardH - footerH / 2 + 0.5);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(def.name, x + cardW / 2, y + cardH - footerH / 2 + 0.5);
+            btn.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+            });
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (sandboxPickerOpen && isSandboxOrCustomRoom()) {
+                    selectedTankClass = def.id;
+                    classChoiceDismissed = true;
+                    tier30ChoiceDismissed = true;
+                    tier45ChoiceDismissed = true;
+                    sandboxPickerOpen = false;
+                    if (isCustomRoomMode() && onlineConnected && onlineSocket && onlineSocket.readyState === 1) {
+                        onlineSocket.send(JSON.stringify({ type: 'select_class', classId: def.id }));
+                    }
+                    syncClassPickerDom(performance.now());
+                } else {
+                    selectTankClass(def.id);
+                    syncClassPickerDom(performance.now());
+                }
+            });
 
-        ctx.restore();
+            classPickerPanelEl.appendChild(btn);
+            classPickerCardItems.push({
+                id: def.id,
+                idx,
+                canvas: pCanvas,
+                w: previewW,
+                h: previewH
+            });
+        });
+    }
 
-        classCardHitboxes.push({ classId: def.id, x, y, w: cardW, h: cardH });
-    });
+    const spinBase = (nowMs || performance.now()) * 0.00085;
+    for (const entry of classPickerCardItems) {
+        const pCtx = entry.canvas.getContext('2d');
+        if (!pCtx) continue;
+        pCtx.save();
+        pCtx.setTransform(1, 0, 0, 1, 0, 0);
+        pCtx.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
+        pCtx.scale(dpr, dpr);
+        const scaleFactor = isMobileLike ? 0.78 : 0.92;
+        pCtx.translate(entry.w / 2, entry.h / 2 + 1);
+        pCtx.scale(scaleFactor, scaleFactor);
+        drawMiniClassPreview(pCtx, 0, 0, entry.id, '#00b2e1', spinBase + entry.idx * 0.55);
+        pCtx.restore();
+    }
+}
 
-    ctx.restore();
+function drawClassChoiceCards(_ctx) {
+    classCardHitboxes.length = 0;
 }
 
 function selectTankClass(classId) {
@@ -5812,6 +6018,7 @@ function drawSandboxTankButton(ctx) {
 
 function drawSandboxPickerScreen(ctx) {
     sandboxPickerHitboxes.length = 0;
+    return;
     if (inMenu || isGameOver || !sandboxPickerOpen) return;
     if (!isSandboxOrCustomRoom()) {
         sandboxPickerOpen = false;
@@ -5819,55 +6026,79 @@ function drawSandboxPickerScreen(ctx) {
     }
 
     ctx.save();
-    ctx.fillStyle = 'rgba(32, 32, 32, 0.72)';
+    ctx.fillStyle = 'rgba(32, 32, 32, 0.65)';
     ctx.fillRect(0, 0, width, height);
 
-    const cols = Math.min(5, Math.max(2, Math.floor((width - 40) / 132)));
-    const cardW = Math.min(126, Math.max(88, (width - 64 - (cols - 1) * 12) / cols));
-    const cardH = width < 820 ? 74 : 88;
-    const gap = 11;
+    const isMobileLike = width < 820;
+    const targetSquare = isMobileLike ? 72 : 86;
+    const gap = 8;
+
+    const upgColH = 4 * 18 + 3 * 5;
+    const upgTopY = height - 14 - upgColH;
+    const safeTop = isMobileLike ? 66 : 74;
+    const safeBottom = isMobileLike ? (height - 82) : (upgTopY - 12);
+    const safeLeft = isMobileLike ? 12 : 210;
+    const safeRight = isMobileLike ? (width - 12) : (width - 210);
+    const availW = Math.max(140, safeRight - safeLeft);
+    const availH = Math.max(120, safeBottom - safeTop);
+
+    const maxColsByW = Math.max(2, Math.floor((availW + gap) / (targetSquare + gap)));
+    const cols = Math.min(SANDBOX_TANK_OPTIONS.length, maxColsByW);
     const rows = Math.ceil(SANDBOX_TANK_OPTIONS.length / cols);
+
+    const maxCardByW = (availW - gap * (cols - 1)) / cols;
+    const maxCardByH = (availH - gap * (rows - 1)) / rows;
+    const cardSize = Math.max(52, Math.min(targetSquare, maxCardByW, maxCardByH));
+    const cardW = cardSize;
+    const cardH = cardSize;
+
     const totalW = cols * cardW + (cols - 1) * gap;
     const totalH = rows * cardH + (rows - 1) * gap;
-    const startX = (width - totalW) / 2;
-    const startY = (height - totalH) / 2;
+    const startX = safeLeft + (availW - totalW) / 2;
+    const startY = safeTop + (availH - totalH) / 2;
+    const spinBase = (lastFrameTimeMs || performance.now()) * 0.00085;
 
     SANDBOX_TANK_OPTIONS.forEach((opt, idx) => {
         const r = Math.floor(idx / cols);
         const c = idx % cols;
         const x = startX + c * (cardW + gap);
         const y = startY + r * (cardH + gap);
-        const footerH = width < 820 ? 17 : 20;
         const isCurrent = selectedTankClass === opt.id;
+        const isHovered = lastMouseX !== null && lastMouseY !== null &&
+            lastMouseX >= x && lastMouseX <= x + cardW && lastMouseY >= y && lastMouseY <= y + cardH;
 
-        ctx.beginPath();
-        ctx.roundRect(x, y, cardW, cardH, 6);
-        ctx.fillStyle = opt.cardBg;
-        ctx.fill();
+        const labelReserveH = isMobileLike ? 18 : 21;
+        const previewCenterY = y + (cardH - labelReserveH) * 0.52;
+        const tankSpinAngle = spinBase + idx * 0.45;
 
-        ctx.beginPath();
-        ctx.roundRect(x + 2, y + cardH - footerH - 2, cardW - 4, footerH, [0, 0, 4, 4]);
-        ctx.fillStyle = opt.barBg;
-        ctx.fill();
+        ctx.save();
+        if (isHovered) {
+            ctx.filter = 'brightness(1.08)';
+        }
 
-        drawMiniClassPreview(ctx, x + cardW / 2, y + (cardH - footerH) * 0.52, opt.id, '#00b2e1');
+        drawTwoToneSharpCard(ctx, x, y, cardW, cardH, opt.cardBg, isCurrent ? '#ffe869' : '#222222', isCurrent ? 2.5 : 2);
 
-        ctx.beginPath();
-        ctx.roundRect(x, y, cardW, cardH, 6);
-        ctx.lineWidth = isCurrent ? 4 : 3;
-        ctx.strokeStyle = isCurrent ? '#ffffff' : opt.cardBorder;
-        ctx.stroke();
+        ctx.save();
+        const previewScale = Math.min(1, (cardSize - 22) / 52);
+        ctx.translate(x + cardW / 2, previewCenterY);
+        ctx.scale(previewScale, previewScale);
+        drawMiniClassPreview(ctx, 0, 0, opt.id, '#00b2e1', tankSpinAngle);
+        ctx.restore();
 
-        ctx.font = width < 820
-            ? '700 10.5px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif'
-            : '700 12px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+        ctx.font = isMobileLike
+            ? '700 12px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif'
+            : '700 13px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.lineWidth = 2.6;
-        ctx.strokeStyle = 'rgba(28, 28, 28, 0.85)';
-        ctx.strokeText(opt.name, x + cardW / 2, y + cardH - footerH / 2 + 0.5);
+        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = '#222222';
+        ctx.lineJoin = 'round';
+        const labelY = y + cardH - labelReserveH * 0.52;
+        ctx.strokeText(opt.name, x + cardW / 2, labelY);
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(opt.name, x + cardW / 2, y + cardH - footerH / 2 + 0.5);
+        ctx.fillText(opt.name, x + cardW / 2, labelY);
+
+        ctx.restore();
 
         sandboxPickerHitboxes.push({ classId: opt.id, x, y, w: cardW, h: cardH });
     });
@@ -5879,29 +6110,11 @@ function handleSandboxUiTapOrClick(clientX, clientY) {
     if (inMenu || isGameOver) return false;
     if (!isSandboxOrCustomRoom()) return false;
 
-    if (sandboxPickerOpen) {
-        for (let i = sandboxPickerHitboxes.length - 1; i >= 0; i--) {
-            const hb = sandboxPickerHitboxes[i];
-            if (clientX >= hb.x && clientX <= hb.x + hb.w && clientY >= hb.y && clientY <= hb.y + hb.h) {
-                selectedTankClass = hb.classId;
-                classChoiceDismissed = true;
-                tier30ChoiceDismissed = true;
-                tier45ChoiceDismissed = true;
-                sandboxPickerOpen = false;
-                if (isCustomRoomMode() && onlineConnected && onlineSocket && onlineSocket.readyState === 1) {
-                    onlineSocket.send(JSON.stringify({ type: 'select_class', classId: hb.classId }));
-                }
-                return true;
-            }
-        }
-        sandboxPickerOpen = false;
-        return true;
-    }
-
     if (sandboxBtnHitbox) {
         const b = sandboxBtnHitbox;
         if (clientX >= b.x && clientX <= b.x + b.w && clientY >= b.y && clientY <= b.y + b.h) {
-            sandboxPickerOpen = true;
+            sandboxPickerOpen = !sandboxPickerOpen;
+            syncClassPickerDom(performance.now());
             return true;
         }
     }
@@ -6339,6 +6552,8 @@ window.addEventListener('keydown', e => {
     if (e.code === 'KeyE' && !e.repeat) {
         autofireEnabled = !autofireEnabled;
         pushToast(autofireEnabled ? 'Autofire enabled.' : 'Autofire disabled.');
+    } else if (e.code === 'KeyN' && !e.repeat && player.alive === true && isSandboxOrCustomRoom()) {
+        sendWsMessage({ type: 'level_up' });
     } else if (e.code === 'KeyC' && !e.repeat) {
         autospinEnabled = !autospinEnabled;
         if (!autospinEnabled && !joysticks.aim.active) aimAtLastCursor();
@@ -7048,7 +7263,12 @@ function draw(dtSec = 1 / 60) {
         if (s.dying) ctx.globalAlpha = Math.max(0, s.deathAlpha);
         const renderRadius = s.radius + (s.dying ? s.deathExpand : 0);
         drawRoundedPolygon(ctx, s.x, s.y, renderRadius, s.sides, s.angle, s.corner || 3.5, softColor, 5.5);
-        if (!s.dying && typeof s.hp === 'number' && typeof s.maxHp === 'number' && s.maxHp > 0 && s.hp < s.maxHp) drawHealthBar(ctx, s.x, s.y + s.radius + 12, s.radius * 1.8, 8, useOnlineRender ? s.hp : (s.displayHp ?? s.hp), s.maxHp, s.color);
+        if (!s.dying && typeof s.hp === 'number' && typeof s.maxHp === 'number' && s.maxHp > 0 && s.hp > 0 && s.hp < s.maxHp - 0.1) {
+            const drawHpVal = useOnlineRender ? s.hp : (s.displayHp ?? s.hp);
+            if (typeof drawHpVal === 'number' && drawHpVal > 0 && drawHpVal < s.maxHp - 0.1) {
+                drawHealthBar(ctx, s.x, s.y + s.radius + 12, s.radius * 1.8, 8, drawHpVal, s.maxHp, s.color);
+            }
+        }
         ctx.restore();
     }
 
@@ -7441,6 +7661,7 @@ function loop(nowMs = performance.now()) {
 
     update(dtSec);
     draw(dtSec);
+    syncClassPickerDom(nowMs);
     requestAnimationFrame(loop);
 }
 initSpectatorCameraPosition();
