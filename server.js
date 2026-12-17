@@ -596,14 +596,23 @@ function killPlayerInRoom(room, p) {
   if (p.alive === false) return;
   const finalScore = Math.floor(p.score);
   const isFfa = room && room.type === 'ffa';
+  const isCustom = room && room.type === 'custom';
   p.lastDeathScore = isFfa ? finalScore : 0;
   const respawnScore = isFfa ? Math.floor(finalScore * 0.5) : 0;
   const respawnLevel = getLevelFromScore(respawnScore);
+  p.hp = 0;
+  p.alive = false;
+  p.input = { moveX: 0, moveY: 0, angle: p.angle, shooting: false };
+  p.pendingShots = [];
+
+  if (isCustom && room) {
+    removePlayerFromCurrentRoom(p, true);
+    broadcastRoomsList();
+  }
+
   try {
     p.ws.send(JSON.stringify({ type: 'dead', score: finalScore, respawnScore, respawnLevel }));
   } catch {}
-  p.hp = 0;
-  p.alive = false;
 }
 
 function getGunScaleForPlayer(p) {
@@ -2294,6 +2303,18 @@ wss.on('connection', (ws) => {
     if (!msg || typeof msg.type !== 'string') return;
 
     if (msg.type === 'get_rooms') {
+      if (player.alive === false && player.roomId) {
+        const curRoom = rooms.get(player.roomId);
+        if (curRoom && curRoom.type === 'custom') {
+          const hadRoom = Boolean(player.roomId);
+          player.input = { moveX: 0, moveY: 0, angle: player.angle, shooting: false };
+          player.pendingShots = [];
+          removePlayerFromCurrentRoom(player, true);
+          if (hadRoom) {
+            broadcastRoomsList();
+          }
+        }
+      }
       sendRoomsListToClient(ws);
     } else if (msg.type === 'create_custom_room') {
       const customRoomsCount = getActiveCustomRooms().length;
@@ -2534,7 +2555,7 @@ setInterval(() => {
         respawnScore: room.type === 'ffa' ? Math.floor((p.lastDeathScore || 0) * 0.5) : 0,
         respawnLevel: room.type === 'ffa' ? getLevelFromScore(Math.floor((p.lastDeathScore || 0) * 0.5)) : 1,
         alive: p.alive,
-        ...(isCustomRoom ? {
+        ...((isCustomRoom && p.alive === true && p.roomId === room.id) ? {
           roomId: room.id,
           isRoomOwner,
           roomMaxPlayers: room.maxPlayers,
@@ -2542,12 +2563,13 @@ setInterval(() => {
         } : {})
       };
 
+      const includeCustomRoomId = isCustomRoom && p.alive === true && p.roomId === room.id;
       try {
         p.ws.send(JSON.stringify({
           type: 'state',
           selfId: p.id,
           worldSize: currentWorldSize,
-          ...(isCustomRoom ? { roomId: room.id } : {}),
+          ...(includeCustomRoomId ? { roomId: room.id } : {}),
           self: selfSnapshot,
           players: publicPlayers,
           bots: publicBots,
