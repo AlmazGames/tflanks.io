@@ -373,7 +373,8 @@ const CLASS_RELOAD_MULTS = {
   streamliner: 1.85,
   rammer: 0.72,
   dart: 0.86,
-  viper: 0.88
+  viper: 0.88,
+  hornet: 0.68
 };
 
 function initPlayerBarrelState(p) {
@@ -417,6 +418,7 @@ function initPlayerBarrelState(p) {
   p.rammerCycleCount = 0;
   p.dartCycleCount = 0;
   p.viperCycleCount = 0;
+  p.hornetCycleCount = 0;
   p.pendingShots = [];
   p.recoil = 0;
 }
@@ -1076,7 +1078,7 @@ const CLASS_EVOLUTIONS = {
   crossfire: ['star', 'triad'],
   twin_flank: ['triad'],
   big: ['mega', 'rammer'],
-  jet: ['rocket', 'wing', 'rammer', 'dart', 'viper'],
+  jet: ['rocket', 'wing', 'rammer', 'dart', 'viper', 'hornet'],
   longshot: ['deadeye', 'dart'],
   repeater: ['deadeye', 'viper'],
   sprayer: ['streamliner'],
@@ -1089,7 +1091,8 @@ const CLASS_EVOLUTIONS = {
   streamliner: [],
   rammer: [],
   dart: [],
-  viper: []
+  viper: [],
+  hornet: []
 };
 
 const CLASS_MIN_LEVEL = {
@@ -1115,7 +1118,8 @@ const CLASS_MIN_LEVEL = {
   streamliner: 45,
   rammer: 45,
   dart: 45,
-  viper: 45
+  viper: 45,
+  hornet: 45
 };
 
 function isFreeSandboxRoom(room) {
@@ -1299,6 +1303,23 @@ function firePlayerClass(room, p, ownerType = 'player') {
       p.recoilVy -= sinA * 0.95;
       p.pendingShots.push({ delay: 8, kind: 'repeaterSub', baseAngle: a, ownerType });
     }
+  } else if (cls === 'hornet') {
+    const isTop = p.twinSideToggle === 0;
+    p.twinSideToggle = 1 - p.twinSideToggle;
+    const sideOffset = isTop ? -6.25 : 6.25;
+    spawnPlayerClassBullet(room, p, a, 1.02, 7.6, 36, 0.65, 0.80, 42, sideOffset, 0.12, ownerType);
+    if (isTop) {
+      kickBarrel(p, 'twinRecoilTop', 'twinRecoilTopVel', 5.2, 2.5, 1.15);
+    } else {
+      kickBarrel(p, 'twinRecoilBot', 'twinRecoilBotVel', 5.2, 2.5, 1.15);
+    }
+    p.recoilVx -= cosA * 0.25;
+    p.recoilVy -= sinA * 0.25;
+
+    p.hornetCycleCount = ((p.hornetCycleCount || 0) + 1) % 2;
+    if (p.hornetCycleCount === 0) {
+      p.pendingShots.push({ delay: 4, kind: 'jetThrusters', baseAngle: a, ownerType });
+    }
   } else if (cls === 'rocket') {
     spawnPlayerClassBullet(room, p, a, 1.12, 9.8, 38, 1.02, 1.02, 43, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 0.35;
@@ -1394,6 +1415,7 @@ function getBotBulletSpeed(bot) {
   else if (cls === 'flank_guard') speedMult = 1.02;
   else if (cls === 'triad' || cls === 'star') speedMult = 1.05;
   else if (cls === 'jet') speedMult = 1.04;
+  else if (cls === 'hornet') speedMult = 1.02;
   else if (cls === 'rocket') speedMult = 1.12;
   else if (cls === 'wing') speedMult = 1.10;
   else if (cls === 'machine_gun') speedMult = 1.02;
@@ -1950,7 +1972,7 @@ function stepRoomPhysics(room) {
         ? Math.atan2(steerY, steerX)
         : (targetEnemy ? Math.atan2(bot.y - targetEnemy.y, bot.x - targetEnemy.x) : bot.wanderAngle);
 
-      if (cls === 'jet' || cls === 'rocket' || cls === 'wing' || cls === 'rammer' || cls === 'dart' || cls === 'viper') {
+      if (cls === 'jet' || cls === 'rocket' || cls === 'wing' || cls === 'rammer' || cls === 'dart' || cls === 'viper' || cls === 'hornet') {
         desiredAngle = escapeAngle;
       } else {
         desiredAngle = normalizeAngle(escapeAngle + Math.PI);
