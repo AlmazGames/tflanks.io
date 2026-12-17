@@ -1127,7 +1127,7 @@ function syncClientFromServerState(data) {
         player.hp = data.self.hp;
         player.maxHp = data.self.maxHp;
 
-        if (typeof data.self.radius === 'number') player.radius = data.self.radius;
+        if (typeof data.self.radius === 'number' && data.self.radius > 0) player.radius = data.self.radius;
         if (data.self.barrelState && typeof data.self.barrelState === 'object') {
             const bs = data.self.barrelState;
             const snapOrBlend = (cur, target, k = 0.55) => {
@@ -4137,7 +4137,7 @@ function drawActiveTankBodyAndBarrels(ctx, cx, cy, angle, classId, fillColor, re
 
     const barrelColor = '#999999';
     const barrelStroke = darkenColor(barrelColor, 30);
-    const gs = smoothGunScale;
+    const gs = (player.radius > 0 ? player.radius : 26) / 26;
 
     const barrelKick = Math.max(0, Number(recoilOff) || 0) * 0.72;
     function drawGun(gx, gy, gw, gh, r = 3) {
@@ -5396,7 +5396,7 @@ function draw() {
         for (const bb of renderNetBullets) {
             const lifeRatio = Math.max(0, (bb.life ?? 20) / Math.max(1, bb.maxLife ?? 35));
             const fadeFactor = Math.max(0, Math.min(1, Math.pow(lifeRatio, 2.2) * 1.35));
-            const bCol = bb.color || '#fc7677';
+            const bCol = (bb.ownerId && bb.ownerId === onlineSelfId) ? '#00b2e1' : '#fc7677';
             ctx.save();
             ctx.globalAlpha = fadeFactor;
             ctx.beginPath();
@@ -5416,7 +5416,7 @@ function draw() {
                 const opRadius = op.radius || 26;
                 const opRecoil = op.recoil || 0;
                 const opAngle = op.angle || 0;
-                const opColor = op.color || '#fc7677';
+                const opColor = '#fc7677';
 
                 ctx.save();
                 ctx.translate(op.x, op.y);
