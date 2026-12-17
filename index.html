@@ -752,6 +752,64 @@
         }
 
     
+
+        /* --- MINIMALIST FLAT CHAT INPUT & MOBILE BUTTON --- */
+        #mobileChatBtn {
+            position: fixed;
+            display: none;
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            border: 2px solid #333333;
+            background: #f5f5f5;
+            color: #222222;
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
+            z-index: 23;
+            pointer-events: auto;
+        }
+        @media (max-width: 819px) {
+            #mobileChatBtn.visible-in-battle {
+                display: inline-flex;
+            }
+        }
+        #mobileChatBtn:hover, #mobileChatBtn:active {
+            background: #e2e2e2;
+        }
+
+        #chatInputWrapper {
+            position: fixed;
+            left: 50%;
+            top: 42%;
+            transform: translate(-50%, -100%);
+            display: none;
+            z-index: 28;
+            pointer-events: auto;
+        }
+        #chatInputWrapper.open {
+            display: block;
+        }
+        #chatInput {
+            width: min(290px, 76vw);
+            height: 32px;
+            padding: 0 14px;
+            border-radius: 999px;
+            border: 2px solid #333333;
+            background: #ffffff;
+            color: #222222;
+            font-size: 13.5px;
+            font-weight: 700;
+            text-align: center;
+            outline: none;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        #chatInput::placeholder {
+            color: #888888;
+            font-weight: 600;
+        }
+
         /* --- MINIMALIST FLAT REGION SELECTOR --- */
         .region-dropdown {
             position: relative;
@@ -869,6 +927,15 @@
 <body>
 
 <canvas id="gameCanvas"></canvas>
+<button type="button" id="mobileChatBtn" title="Chat" aria-label="Chat">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+    </svg>
+</button>
+<div id="chatInputWrapper">
+    <input id="chatInput" type="text" maxlength="60" placeholder="Message..." autocomplete="off">
+</div>
+
 <button id="customGamesBtn" type="button">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="3" y="4" width="18" height="16" rx="2"></rect>
@@ -1599,6 +1666,7 @@ function updateCustomGamesButtonVisibility() {
         if (hideInBattle) topLeftBar.classList.add('hidden-in-battle');
         else topLeftBar.classList.remove('hidden-in-battle');
     }
+    updateMobileChatButtonVisibility();
 }
 
 function enterCustomRoomSession() {
@@ -1774,6 +1842,280 @@ document.addEventListener('pointerdown', (e) => {
         }
     }
 });
+
+
+// --- CHAT SYSTEM (PC + MOBILE + BUBBLE STACK + SLOW DOWN BANNER) ---
+const CHAT_LIFETIME_MS = 8000;
+const CHAT_MAX_BUBBLES = 4;
+const CHAT_WARN_DURATION_MS = 2500;
+const DIEP_CHAT_BUBBLE_FONT = '700 13px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+const DIEP_CHAT_WARN_FONT = '700 22px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+
+const mobileChatBtn = document.getElementById('mobileChatBtn');
+const chatInputWrapper = document.getElementById('chatInputWrapper');
+const chatInput = document.getElementById('chatInput');
+
+const chatSeenMessageTimes = new Map();
+const chatVisualSlots = new Map();
+const chatWarnBanner = {
+    text: '',
+    startMs: 0,
+    endMs: 0
+};
+
+function triggerChatWarnBanner(message) {
+    const now = performance.now();
+    chatWarnBanner.text = (typeof message === 'string' && message.trim()) ? message.trim() : 'Please slow down!';
+    chatWarnBanner.startMs = now;
+    chatWarnBanner.endMs = now + CHAT_WARN_DURATION_MS;
+}
+
+function drawChatWarnBanner(ctx, nowMs = performance.now()) {
+    if (!chatWarnBanner.text || nowMs >= chatWarnBanner.endMs) return;
+    const total = Math.max(1, chatWarnBanner.endMs - chatWarnBanner.startMs);
+    const remaining = Math.max(0, chatWarnBanner.endMs - nowMs);
+    const fadeIn = Math.min(1, (nowMs - chatWarnBanner.startMs) / 140);
+    const fadeOut = Math.min(1, remaining / 450);
+    const alpha = Math.max(0, Math.min(1, fadeIn * fadeOut));
+    if (alpha <= 0.01) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = DIEP_CHAT_WARN_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const textW = ctx.measureText(chatWarnBanner.text).width;
+    const padX = 24;
+    const boxW = Math.max(190, textW + padX * 2);
+    const boxH = 42;
+    const boxX = width / 2 - boxW / 2;
+    const boxY = Math.max(16, height * 0.09);
+
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxW, boxH, 12);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fill();
+
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = '#222222';
+    ctx.strokeText(chatWarnBanner.text, width / 2, boxY + boxH / 2 + 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(chatWarnBanner.text, width / 2, boxY + boxH / 2 + 1);
+
+    ctx.restore();
+}
+
+function trackEntityChatMessages(entityKey, rawMessages, nowMs = performance.now()) {
+    if (!entityKey) return [];
+    const list = Array.isArray(rawMessages) ? rawMessages.slice(-CHAT_MAX_BUBBLES) : [];
+    const activeIds = new Set();
+
+    for (const item of list) {
+        if (!item || typeof item.text !== 'string') continue;
+        const msgId = item.id !== undefined && item.id !== null ? String(item.id) : `${entityKey}_${item.text}`;
+        const compositeKey = `${entityKey}::${msgId}`;
+        activeIds.add(compositeKey);
+        if (!chatSeenMessageTimes.has(compositeKey)) {
+            chatSeenMessageTimes.set(compositeKey, nowMs);
+        }
+    }
+
+    for (const [k, createdAt] of chatSeenMessageTimes.entries()) {
+        if (k.startsWith(`${entityKey}::`) && !activeIds.has(k) && nowMs - createdAt > CHAT_LIFETIME_MS + 1200) {
+            chatSeenMessageTimes.delete(k);
+        }
+    }
+
+    return list.map((item) => {
+        const msgId = item.id !== undefined && item.id !== null ? String(item.id) : `${entityKey}_${item.text}`;
+        const compositeKey = `${entityKey}::${msgId}`;
+        const createdAt = chatSeenMessageTimes.get(compositeKey) || nowMs;
+        const ageMs = Math.max(0, nowMs - createdAt);
+        const remainingMs = Math.max(0, CHAT_LIFETIME_MS - ageMs);
+        const fadeAlpha = remainingMs < 1000 ? Math.max(0, remainingMs / 1000) : 1;
+        return {
+            key: compositeKey,
+            text: item.text.slice(0, 60),
+            ageMs,
+            fadeAlpha
+        };
+    }).filter(m => m.fadeAlpha > 0.01);
+}
+
+function drawPlayerChatBubbles(ctx, entityKey, wx, wy, radius, hasNickAbove, rawMessages, isSelf, nowMs = performance.now(), dtSec = 1 / 60) {
+    const msgs = trackEntityChatMessages(entityKey, rawMessages, nowMs);
+    if (!msgs || msgs.length === 0) return;
+
+    const bubbleH = 24;
+    const gapY = 4;
+    const stepY = bubbleH + gapY;
+    const baseOffsetY = hasNickAbove ? (radius + 28) : (radius + 14);
+    const fillColor = isSelf ? '#00b2e1' : '#fc7677';
+    const smoothRate = 1 - Math.exp(-16 * Math.max(0.001, Math.min(0.05, dtSec)));
+
+    ctx.save();
+    ctx.font = DIEP_CHAT_BUBBLE_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // msgs comes from oldest to newest; newest sits closest to tank (index = msgs.length - 1 -> stackSlot = 0)
+    const count = msgs.length;
+    for (let i = 0; i < count; i++) {
+        const m = msgs[i];
+        const stackSlot = (count - 1) - i;
+        const targetOffsetY = baseOffsetY + stackSlot * stepY + bubbleH / 2;
+
+        let slotState = chatVisualSlots.get(m.key);
+        if (!slotState) {
+            slotState = {
+                offsetY: targetOffsetY + 12,
+                alpha: 0
+            };
+            chatVisualSlots.set(m.key, slotState);
+        }
+        slotState.offsetY += (targetOffsetY - slotState.offsetY) * smoothRate;
+        slotState.alpha += (m.fadeAlpha - slotState.alpha) * smoothRate;
+
+        const finalAlpha = Math.max(0, Math.min(1, m.fadeAlpha * Math.min(1, slotState.alpha * 1.35)));
+        if (finalAlpha <= 0.01) continue;
+
+        const textW = ctx.measureText(m.text).width;
+        const boxW = Math.max(36, Math.ceil(textW + 20));
+        const boxX = wx - boxW / 2;
+        const boxY = wy - slotState.offsetY - bubbleH / 2;
+
+        ctx.save();
+        ctx.globalAlpha = finalAlpha;
+
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, bubbleH, bubbleH / 2);
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#222222';
+        ctx.stroke();
+
+        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = '#222222';
+        ctx.strokeText(m.text, wx, boxY + bubbleH / 2 + 0.5);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(m.text, wx, boxY + bubbleH / 2 + 0.5);
+
+        ctx.restore();
+    }
+
+    for (const [k, st] of chatVisualSlots.entries()) {
+        if (!chatSeenMessageTimes.has(k) && st.alpha < 0.02) {
+            chatVisualSlots.delete(k);
+        }
+    }
+
+    ctx.restore();
+}
+
+function isChatInputFocused() {
+    return Boolean(chatInput && document.activeElement === chatInput);
+}
+
+function updateMobileChatButtonVisibility() {
+    if (!mobileChatBtn) return;
+    const canChat = !inMenu && !isGameOver && player.alive === true;
+    if (canChat) {
+        mobileChatBtn.classList.add('visible-in-battle');
+        const radarSize = width < 820
+            ? Math.min(108, Math.max(84, Math.min(width, height) * 0.21))
+            : Math.min(138, Math.max(106, Math.min(width, height) * 0.22));
+        const radarMargin = 16;
+        const radarRight = radarMargin + radarSize;
+        const tankBtnSize = width < 820 ? 44 : 50;
+        const tankBtnX = radarRight + 10;
+        const tankBtnY = radarMargin;
+        const chatBtnSize = 40;
+        const isOwnerGearVisible = isCustomRoomMode() && Boolean(customRoomState.isRoomOwner);
+        const gearOffsetX = isOwnerGearVisible ? (tankBtnSize + 10) : 0;
+        const chatX = tankBtnX + gearOffsetX + tankBtnSize + 10;
+        const chatY = tankBtnY + Math.round((tankBtnSize - chatBtnSize) / 2);
+        mobileChatBtn.style.left = `${chatX}px`;
+        mobileChatBtn.style.top = `${chatY}px`;
+    } else {
+        mobileChatBtn.classList.remove('visible-in-battle');
+        closeChatInput(false);
+    }
+}
+
+function openChatInput() {
+    if (inMenu || isGameOver || player.alive !== true) return;
+    if (!chatInputWrapper || !chatInput) return;
+    keys['KeyW'] = false;
+    keys['KeyA'] = false;
+    keys['KeyS'] = false;
+    keys['KeyD'] = false;
+    keys['ArrowUp'] = false;
+    keys['ArrowDown'] = false;
+    keys['ArrowLeft'] = false;
+    keys['ArrowRight'] = false;
+    mouseDown = false;
+    joysticks.move.active = false;
+    joysticks.aim.active = false;
+
+    chatInput.value = '';
+    chatInputWrapper.classList.add('open');
+    setTimeout(() => {
+        if (chatInput) {
+            chatInput.focus();
+        }
+    }, 0);
+}
+
+function closeChatInput(clearValue = true) {
+    if (clearValue && chatInput) chatInput.value = '';
+    if (chatInputWrapper) chatInputWrapper.classList.remove('open');
+    if (chatInput && document.activeElement === chatInput) {
+        chatInput.blur();
+    }
+}
+
+function submitChatInput() {
+    if (!chatInput) return;
+    const trimmed = chatInput.value.trim().slice(0, 60);
+    if (trimmed.length > 0 && player.alive === true && !inMenu && !isGameOver) {
+        if (onlineSocket && onlineSocket.readyState === WebSocket.OPEN) {
+            onlineSocket.send(JSON.stringify({ type: 'chat', text: trimmed }));
+        }
+    }
+    closeChatInput(true);
+}
+
+if (mobileChatBtn) {
+    mobileChatBtn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+    });
+    mobileChatBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (isChatInputFocused()) {
+            submitChatInput();
+        } else {
+            openChatInput();
+        }
+    });
+}
+
+if (chatInput) {
+    chatInput.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+    });
+    chatInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter' || e.code === 'Enter') {
+            e.preventDefault();
+            submitChatInput();
+        } else if (e.key === 'Escape' || e.code === 'Escape') {
+            e.preventDefault();
+            closeChatInput(true);
+        }
+    });
+}
 
 // --- ПОДКЛЮЧЕНИЕ К ОНЛАЙН-СЕРВЕРУ FFA (WebSocket) + ИНТЕРПОЛЯЦИЯ ДО 60 FPS ---
 const connectingOverlayEl = document.getElementById('connectingOverlay');
@@ -2459,6 +2801,7 @@ function syncClientFromServerState(data) {
             player.y = data.self.y;
         }
         if (typeof data.self.alive === 'boolean') player.alive = data.self.alive;
+        player.chatMessages = Array.isArray(data.self.chatMessages) ? data.self.chatMessages : [];
         player.hp = data.self.hp;
         player.maxHp = data.self.maxHp;
 
@@ -2690,6 +3033,8 @@ function connectSpectatorSocket() {
                 return;
             }
             syncClientFromServerState(data);
+        } else if (data.type === 'chat_warn') {
+            triggerChatWarnBanner(data.message);
         } else if (data.type === 'dead') {
             setRespawnHintLevel(data.respawnLevel);
             if (!inMenu) {
@@ -5962,7 +6307,17 @@ window.addEventListener('keydown', e => {
         }
     }
     const activeTag = document.activeElement && document.activeElement.tagName;
-    if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') return;
+    if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') {
+        if (document.activeElement === chatInput) {
+            e.stopPropagation();
+        }
+        return;
+    }
+    if ((e.key === 'Enter' || e.code === 'Enter') && !e.repeat && !inMenu && !isGameOver && player.alive === true) {
+        e.preventDefault();
+        openChatInput();
+        return;
+    }
     keys[e.code] = true;
 
     if (inMenu || isGameOver) return;
@@ -6718,6 +7073,7 @@ function draw() {
             }
             if (!isGameOver) {
                 drawHealthBar(ctx, player.x, player.y + player.radius + 14, 52, 9, player.displayHp, player.maxHp, '#86e374');
+                drawPlayerChatBubbles(ctx, 'self_' + (onlineSelfId || 'player'), player.x, player.y, player.radius, false, player.chatMessages, true, lastFrameTimeMs, 1 / 60);
             }
         }
     }
@@ -6862,6 +7218,7 @@ function draw() {
             ctx.restore();
 
             drawHealthBar(ctx, bot.x, bot.y + bRadius + 14, 52, 9, bot.displayHp ?? bot.hp, bot.maxHp, '#fc7677');
+            drawPlayerChatBubbles(ctx, 'bot_' + bot.id, bot.x, bot.y, bRadius, true, bot.chatMessages, false, lastFrameTimeMs, 1 / 60);
         }
 
         const renderNetBullets = useOnlineRender ? onlineBullets : botBullets;
@@ -7018,6 +7375,7 @@ function draw() {
                 ctx.restore();
 
                 drawHealthBar(ctx, op.x, op.y + opRadius + 14, 52, 9, op.hp, op.maxHp || 100, '#fc7677');
+                drawPlayerChatBubbles(ctx, 'player_' + op.id, op.x, op.y, opRadius, true, op.chatMessages, false, lastFrameTimeMs, 1 / 60);
             }
         }
     }
@@ -7051,6 +7409,7 @@ function draw() {
         drawBottomHud(ctx);
         drawSandboxPickerScreen(ctx);
         updateAndDrawToasts(ctx);
+        drawChatWarnBanner(ctx, lastFrameTimeMs);
     }
 
     ctx.restore();
