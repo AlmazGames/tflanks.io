@@ -762,6 +762,8 @@ let onlinePlayers = [];
 let onlineBots = [];
 let onlineShapes = [];
 let onlineBullets = [];
+let onlineWorldSize = null;
+let targetOnlineWorldSize = null;
 let lastInputSendTime = 0;
 let lastFrameTimeMs = performance.now();
 
@@ -784,6 +786,13 @@ const spectatorCam = {
     orbitAngle: Math.random() * Math.PI * 2,
     handoverBlend: 0
 };
+
+function getSpectatorWorldSize() {
+    if (onlineConnected && typeof onlineWorldSize === 'number' && Number.isFinite(onlineWorldSize) && onlineWorldSize > 0) {
+        return onlineWorldSize;
+    }
+    return DEFAULT_WORLD_SIZE;
+}
 
 function getSpectatorCandidates() {
     const useOnline = Boolean(ONLINE_SERVER_URL) && onlineConnected;
@@ -831,7 +840,7 @@ function pickBestSpectateTarget(candidates, excludeId = null) {
     const pool = excludeId && candidates.length > 1
         ? candidates.filter(c => c.id !== excludeId)
         : candidates;
-    const center = DEFAULT_WORLD_SIZE / 2;
+    const center = getSpectatorWorldSize() / 2;
     let best = pool[0];
     let bestWeight = -Infinity;
     for (const c of pool) {
@@ -847,7 +856,7 @@ function pickBestSpectateTarget(candidates, excludeId = null) {
 }
 
 function initSpectatorCameraPosition() {
-    const ws = DEFAULT_WORLD_SIZE;
+    const ws = getSpectatorWorldSize();
     const candidates = getSpectatorCandidates();
     const best = pickBestSpectateTarget(candidates);
     if (best) {
@@ -870,7 +879,7 @@ function initSpectatorCameraPosition() {
 }
 
 function updateSpectatorCamera(dtSec) {
-    const ws = DEFAULT_WORLD_SIZE;
+    const ws = getSpectatorWorldSize();
     const halfWorld = ws / 2;
     const candidates = getSpectatorCandidates();
     const timeScale = Math.max(0.25, Math.min(2.5, dtSec * 60));
@@ -1204,6 +1213,13 @@ function syncClientFromServerState(data) {
     upsertInterpolatedEntities(interpMaps.shapes, rawShapes, { snapDist: 280 });
     upsertInterpolatedEntities(interpMaps.bullets, rawBullets, { snapDist: 160 });
 
+    if (typeof data.worldSize === 'number' && Number.isFinite(data.worldSize) && data.worldSize > 0) {
+        targetOnlineWorldSize = data.worldSize;
+        if (typeof onlineWorldSize !== 'number' || !Number.isFinite(onlineWorldSize) || onlineWorldSize <= 0) {
+            onlineWorldSize = data.worldSize;
+        }
+    }
+
     if (onlinePlayers.length === 0) onlinePlayers = rawPlayers;
     if (onlineBots.length === 0) onlineBots = rawBots;
     if (onlineShapes.length === 0) onlineShapes = rawShapes;
@@ -1213,6 +1229,15 @@ function syncClientFromServerState(data) {
 function stepOnlineInterpolation(dtSec) {
     const onlineLive = (inMenu || isOnlineFfaActive()) && onlineConnected;
     if (!onlineLive) return;
+
+    if (typeof targetOnlineWorldSize === 'number' && Number.isFinite(targetOnlineWorldSize) && targetOnlineWorldSize > 0) {
+        if (typeof onlineWorldSize !== 'number' || !Number.isFinite(onlineWorldSize) || onlineWorldSize <= 0) {
+            onlineWorldSize = targetOnlineWorldSize;
+        } else {
+            const wsAlpha = getFrameAlpha(dtSec, 14);
+            onlineWorldSize = lerpScalar(onlineWorldSize, targetOnlineWorldSize, wsAlpha, 0.05);
+        }
+    }
 
     if (typeof selfTargetPos.x === 'number' && typeof selfTargetPos.y === 'number') {
         const selfAlpha = getFrameAlpha(dtSec, 22);
@@ -1264,6 +1289,10 @@ function connectSpectatorSocket() {
         if (data.type === 'welcome') {
             onlineSelfId = data.id;
             onlineConnected = true;
+            if (typeof data.worldSize === 'number' && Number.isFinite(data.worldSize) && data.worldSize > 0) {
+                onlineWorldSize = data.worldSize;
+                targetOnlineWorldSize = data.worldSize;
+            }
             if (!inMenu && isOnlineFfaActive()) {
                 const modeId = GAME_MODES[currentModeIndex]?.id || 'ffa';
                 sendJoinPayload(ws, playerNickname || 'Tank', modeId);
@@ -1773,7 +1802,7 @@ function killBot(bot) {
 function updateWorldBotsAndBullets() {
     ensureWorldBotsInitialized();
     const ffaMode = GAME_MODES[0];
-    const ws = ffaMode.worldSize;
+    const ws = getWorldSize();
 
     for (let i = 0; i < worldBots.length; i++) {
         const bot = worldBots[i];
@@ -2495,6 +2524,16 @@ function handleUpgradeTapOrClick(clientX, clientY) {
     return false;
 }
 
+function getRadarWorldSize() {
+    if (inMenu) {
+        if (onlineConnected && typeof onlineWorldSize === 'number' && Number.isFinite(onlineWorldSize) && onlineWorldSize > 0) {
+            return onlineWorldSize;
+        }
+        return DEFAULT_WORLD_SIZE;
+    }
+    return getWorldSize();
+}
+
 function drawRadar(ctx) {
     const size = width < 820
         ? Math.min(108, Math.max(84, Math.min(width, height) * 0.21))
@@ -2516,9 +2555,10 @@ function drawRadar(ctx) {
     const greyDotFill = '#8c8c8c';
     const greyDotStroke = '#595959';
 
+    const radarWorldSize = Math.max(1, getRadarWorldSize());
     function drawGreyRadarDot(wx, wy, dotSize) {
-        const normX = Math.max(0, Math.min(1, wx / getWorldSize()));
-        const normY = Math.max(0, Math.min(1, wy / getWorldSize()));
+        const normX = Math.max(0, Math.min(1, wx / radarWorldSize));
+        const normY = Math.max(0, Math.min(1, wy / radarWorldSize));
         const dx = x + innerPad + normX * innerSize - dotSize / 2;
         const dy = y + innerPad + normY * innerSize - dotSize / 2;
         ctx.beginPath();
@@ -2741,6 +2781,9 @@ function drawBottomHud(ctx) {
 }
 
 function getWorldSize() {
+    if (isOnlineFfaActive() && typeof onlineWorldSize === 'number' && Number.isFinite(onlineWorldSize) && onlineWorldSize > 0) {
+        return onlineWorldSize;
+    }
     return (GAME_MODES[currentModeIndex] && GAME_MODES[currentModeIndex].worldSize) || DEFAULT_WORLD_SIZE;
 }
 let score = 0;
@@ -5135,8 +5178,18 @@ function draw() {
     ctx.fillStyle = '#dcdcdc';
     ctx.fillRect(0, 0, width, height);
 
+    function getActiveArenaWorldSize() {
+        if (inMenu) {
+            if (onlineConnected && typeof onlineWorldSize === 'number' && Number.isFinite(onlineWorldSize) && onlineWorldSize > 0) {
+                return onlineWorldSize;
+            }
+            return DEFAULT_WORLD_SIZE;
+        }
+        return getWorldSize();
+    }
+
     ctx.save();
-    const arenaWorldSize = inMenu ? DEFAULT_WORLD_SIZE : getWorldSize();
+    const arenaWorldSize = getActiveArenaWorldSize();
     const baseCamZoom = getCameraZoom();
     let camX = player.x;
     let camY = player.y;
