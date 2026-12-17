@@ -13,7 +13,7 @@ const CUSTOM_SHAPE_COUNT = 12;
 const MAX_CUSTOM_ROOMS = 3;
 
 let worldSize = BASE_WORLD_SIZE;
-const TICK_RATE = 15;
+const TICK_RATE = 20;
 const STEP_SCALE = 60 / TICK_RATE;
 const SPEED_MULT = 3;
 
