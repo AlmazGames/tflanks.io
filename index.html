@@ -41,13 +41,11 @@
             touch-action: manipulation;
         }
 
-        /* --- ЛОББИ В СТИЛЕ SCENEXE2, НО ЧИСТОЕ И С МЯГКИМИ УГЛАМИ --- */
+        /* --- МИНИМАЛИСТИЧНОЕ ЛОББИ В СТИЛЕ DIEP.IO --- */
         #menuOverlay {
             position: fixed;
             inset: 0;
-            background: rgba(65, 65, 65, 0.56);
-            backdrop-filter: blur(2.5px);
-            -webkit-backdrop-filter: blur(2.5px);
+            background: rgba(45, 45, 45, 0.38);
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -55,155 +53,186 @@
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
             touch-action: pan-y;
-            padding: max(14px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
+            padding: max(64px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
             z-index: 30;
             pointer-events: auto;
             opacity: 1;
-            transform: scale(1);
-            transition: opacity 0.32s ease, transform 0.32s ease;
-        }
-        @media (max-width: 720px) {
-            #menuOverlay {
-                justify-content: flex-start;
-                padding-top: 12px;
-                gap: 10px;
-            }
-            .game-title {
-                margin-bottom: 6px !important;
-                font-size: 34px !important;
-            }
-            .lobby-grid {
-                gap: 10px !important;
-            }
-            .changelog-card {
-                max-height: 155px;
-            }
-            .panel-list {
-                max-height: 88px !important;
-            }
+            transition: opacity 0.28s ease;
         }
         #menuOverlay.hidden {
             opacity: 0;
-            transform: scale(0.985);
             pointer-events: none;
         }
 
+        /* Левый верхний угол: Changelog и Wiki */
+        .top-left-bar {
+            position: fixed;
+            top: max(16px, env(safe-area-inset-top));
+            left: max(16px, env(safe-area-inset-left));
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            z-index: 35;
+            pointer-events: auto;
+        }
+        .top-left-bar.hidden-in-battle {
+            display: none;
+        }
+        .top-flat-btn {
+            height: 36px;
+            padding: 0 12px;
+            border-radius: 6px;
+            border: 2px solid #222222;
+            background: #474747;
+            color: #ffffff;
+            font-size: 13.5px;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: background 0.12s ease;
+        }
+        .top-flat-btn:hover {
+            background: #555555;
+        }
+        .top-flat-btn:active {
+            background: #3a3a3a;
+        }
+
         .game-title {
-            font-size: clamp(36px, 6.2vw, 56px);
+            font-size: clamp(38px, 6.4vw, 56px);
             font-weight: 700;
             color: #ffffff;
             letter-spacing: 0.4px;
-            margin-bottom: clamp(18px, 3.5vh, 30px);
+            margin-bottom: 22px;
+            text-align: center;
             text-shadow:
-                -2.5px -2.5px 0 #363636,
-                 2.5px -2.5px 0 #363636,
-                -2.5px  2.5px 0 #363636,
-                 2.5px  2.5px 0 #363636,
-                 0px    4.5px 0 #262626;
+                -2px -2px 0 #222222,
+                 2px -2px 0 #222222,
+                -2px  2px 0 #222222,
+                 2px  2px 0 #222222;
         }
         .game-title span {
             color: #5cd6f7;
         }
 
-        .lobby-grid {
-            display: flex;
-            align-items: stretch;
-            justify-content: center;
-            gap: 18px;
-            width: 100%;
-            max-width: 720px;
-            flex-wrap: wrap;
-        }
-
-        /* Центральная колонка: Gamemode + Ник + PLAY */
+        /* Центральная композиция */
         .center-panel {
-            flex: 1 1 290px;
-            max-width: 340px;
+            width: 100%;
+            max-width: 440px;
             display: flex;
             flex-direction: column;
             align-items: center;
-            justify-content: center;
-            gap: 10px;
+            gap: 12px;
         }
 
-        .gamemode-label {
-            font-size: 19px;
+        /* Первый ряд: 2 колонки одинаковой ширины */
+        .menu-selectors-row {
+            width: 100%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        @media (max-width: 419px) {
+            .menu-selectors-row {
+                grid-template-columns: 1fr;
+            }
+        }
+        .menu-col {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            min-width: 0;
+        }
+        .menu-field-label {
+            font-size: 13px;
             font-weight: 700;
             color: #ffffff;
-            letter-spacing: 0.2px;
+            text-align: center;
+            letter-spacing: 0.25px;
             text-shadow:
-                -1.8px -1.8px 0 #363636,
-                 1.8px -1.8px 0 #363636,
-                -1.8px  1.8px 0 #363636,
-                 1.8px  1.8px 0 #363636;
+                -1.5px -1.5px 0 #222222,
+                 1.5px -1.5px 0 #222222,
+                -1.5px  1.5px 0 #222222,
+                 1.5px  1.5px 0 #222222;
         }
 
         .gamemode-box {
             width: 100%;
+            height: 44px;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 8px 10px;
-            border-radius: 14px;
+            padding: 0 6px;
+            border-radius: 6px;
             background: #e05a5b;
-            border: 3.5px solid #963839;
-            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.18);
-            transition: background 0.25s ease, border-color 0.25s ease;
+            border: 2px solid #222222;
+            transition: background 0.2s ease;
         }
-
         .mode-arrow {
-            width: 34px;
-            height: 34px;
-            border-radius: 10px;
-            border: 2.5px solid rgba(0, 0, 0, 0.25);
+            width: 28px;
+            height: 28px;
+            border-radius: 4px;
+            border: 2px solid rgba(0, 0, 0, 0.28);
             background: rgba(255, 255, 255, 0.18);
             color: #ffffff;
-            font-size: 20px;
+            font-size: 16px;
             font-weight: 700;
             cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
-            transition: transform 0.12s ease, background 0.15s ease;
+            flex-shrink: 0;
+        }
+        .mode-arrow:hover {
+            background: rgba(255, 255, 255, 0.28);
         }
         .mode-arrow:active {
-            transform: scale(0.92);
-            background: rgba(255, 255, 255, 0.3);
+            background: rgba(255, 255, 255, 0.36);
         }
-
         .mode-info {
             text-align: center;
             color: #ffffff;
+            min-width: 0;
+            flex: 1;
+            padding: 0 4px;
         }
         .mode-name {
-            font-size: 19px;
+            font-size: 14.5px;
             font-weight: 700;
-            text-shadow: 0 2px 0 rgba(0, 0, 0, 0.28);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-shadow:
+                -1px -1px 0 rgba(0,0,0,0.45),
+                 1px -1px 0 rgba(0,0,0,0.45),
+                -1px  1px 0 rgba(0,0,0,0.45),
+                 1px  1px 0 rgba(0,0,0,0.45);
         }
         .mode-sub {
-            font-size: 11px;
-            font-weight: 600;
-            opacity: 0.92;
+            display: none;
         }
 
+        /* Второй ряд: поле ника на всю ширину */
         .nick-row {
             width: 100%;
             display: flex;
-            gap: 8px;
-            margin-top: 2px;
         }
-
         #nickInput {
-            flex: 1;
-            min-width: 0;
+            width: 100%;
             height: 44px;
             padding: 0 12px;
-            border-radius: 12px;
-            border: 3.5px solid #484848;
+            border-radius: 6px;
+            border: 2px solid #222222;
             background: #f5f5f5;
-            color: #2b2b2b;
+            color: #222222;
             font-size: 16px;
             font-weight: 700;
+            text-align: center;
             outline: none;
             user-select: text;
             -webkit-user-select: text;
@@ -214,161 +243,114 @@
             border-color: #00b2e1;
         }
 
+        /* Третий ряд: кнопка PLAY по центру */
         #playBtn {
             height: 44px;
-            padding: 0 18px;
-            border-radius: 12px;
-            border: 3.5px solid #2d7d44;
+            min-width: 150px;
+            padding: 0 32px;
+            border-radius: 6px;
+            border: 2px solid #222222;
             background: #55c977;
             color: #ffffff;
-            font-size: 17px;
+            font-size: 18px;
             font-weight: 700;
-            letter-spacing: 0.5px;
+            letter-spacing: 0.6px;
             cursor: pointer;
-            text-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.25);
-            box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18);
-            transition: transform 0.12s ease, background 0.15s ease;
+            text-shadow:
+                -1.2px -1.2px 0 rgba(0,0,0,0.4),
+                 1.2px -1.2px 0 rgba(0,0,0,0.4),
+                -1.2px  1.2px 0 rgba(0,0,0,0.4),
+                 1.2px  1.2px 0 rgba(0,0,0,0.4);
+            transition: background 0.12s ease;
         }
         #playBtn:hover {
             background: #63d484;
         }
         #playBtn:active {
-            transform: scale(0.95);
+            background: #48b969;
         }
+
         #respawnHint {
             display: none;
             color: #ffffff;
-            font-weight: 800;
-            font-size: 14px;
-            text-shadow: -1.5px -1.5px 0 #222, 1.5px -1.5px 0 #222, -1.5px 1.5px 0 #222, 1.5px 1.5px 0 #222, 0 2px 4px rgba(0,0,0,0.6);
-            margin-top: 6px;
+            font-weight: 700;
+            font-size: 13.5px;
+            text-shadow:
+                -1.2px -1.2px 0 #222222,
+                 1.2px -1.2px 0 #222222,
+                -1.2px  1.2px 0 #222222,
+                 1.2px  1.2px 0 #222222;
         }
         #respawnHint.visible {
             display: inline-block;
         }
 
-
-        #wikiBtn {
-            height: 44px;
-            padding: 0 18px;
-            border-radius: 12px;
-            border: 3.5px solid #2b7a94;
-            background: linear-gradient(180deg, #62dcfb 0%, #38bdf0 100%);
-            color: #ffffff;
-            font-size: 17px;
-            font-weight: 700;
-            letter-spacing: 0.4px;
-            cursor: pointer;
-            text-decoration: none;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            text-shadow:
-                -1.6px -1.6px 0 #2b7a94,
-                 1.6px -1.6px 0 #2b7a94,
-                -1.6px  1.6px 0 #2b7a94,
-                 1.6px  1.6px 0 #2b7a94,
-                 0px    2px 0 rgba(0, 0, 0, 0.25);
-            box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18);
-            transition: transform 0.12s ease, filter 0.15s ease;
-        }
-        #wikiBtn:hover {
-            filter: brightness(1.06);
-        }
-        #wikiBtn:active {
-            transform: scale(0.95);
-        }
-
-        /* Карточка Changelog / Keybinds справа */
-        .changelog-card {
-            flex: 1 1 260px;
-            max-width: 310px;
-            background: rgba(52, 52, 52, 0.78);
-            border: 3.5px solid rgba(35, 35, 35, 0.85);
-            border-radius: 16px;
-            padding: 12px 14px;
-            color: #f0f0f0;
-            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.18);
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .changelog-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 6px;
-            border-bottom: 2px solid rgba(255, 255, 255, 0.12);
-            padding-bottom: 6px;
-        }
+        /* Модальное окно Changelog / Keybinds */
         .tab-buttons {
             display: flex;
             align-items: center;
             gap: 6px;
         }
         .tab-btn {
-            background: #474747;
-            border: 2px solid #2c2c2c;
-            border-radius: 8px;
-            padding: 2px 9px;
-            font-size: 12px;
+            background: #dcdcdc;
+            border: 2px solid #333333;
+            border-radius: 5px;
+            padding: 3px 10px;
+            font-size: 12.5px;
             font-weight: 700;
-            color: #d6d6d6;
+            color: #222222;
             cursor: pointer;
-            transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
-        }
-        .tab-btn:active {
-            transform: scale(0.95);
         }
         .tab-btn.active {
             background: #00b2e1;
-            border-color: #007fa1;
+            border-color: #222222;
             color: #ffffff;
         }
         .changelog-ver {
-            font-size: 11px;
+            font-size: 11.5px;
             font-weight: 700;
-            color: #9de3f7;
+            color: #484848;
             white-space: nowrap;
         }
-
         .panel-list {
-            max-height: 142px;
+            max-height: 300px;
             overflow-y: auto;
             touch-action: pan-y;
             padding-right: 4px;
-            font-size: 12px;
+            font-size: 13px;
             font-weight: 600;
-            line-height: 1.42;
-            color: #e2e2e2;
+            line-height: 1.45;
+            color: #222222;
         }
         .panel-list::-webkit-scrollbar {
-            width: 5px;
+            width: 6px;
         }
         .panel-list::-webkit-scrollbar-thumb {
-            background: rgba(255, 255, 255, 0.25);
-            border-radius: 99px;
+            background: #aaaaaa;
+            border-radius: 4px;
         }
         .changelog-entry {
-            margin-bottom: 8px;
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #d0d0d0;
         }
         .changelog-entry:last-child {
             margin-bottom: 0;
+            padding-bottom: 0;
+            border-bottom: none;
         }
         .changelog-date {
             font-weight: 700;
-            color: #ffffff;
-            font-size: 11.5px;
-            margin-bottom: 2px;
+            color: #111111;
+            font-size: 12.5px;
+            margin-bottom: 4px;
         }
         .changelog-entry ul {
-            padding-left: 15px;
+            padding-left: 16px;
         }
         .changelog-entry li {
-            margin-bottom: 2px;
+            margin-bottom: 3px;
         }
-
         .keybinds-list {
             display: none;
             flex-direction: column;
@@ -385,24 +367,24 @@
             align-items: center;
             justify-content: space-between;
             gap: 8px;
-            background: rgba(34, 34, 34, 0.45);
-            border: 1.5px solid rgba(255, 255, 255, 0.08);
-            border-radius: 8px;
-            padding: 5px 8px;
+            background: #f5f5f5;
+            border: 2px solid #999999;
+            border-radius: 6px;
+            padding: 6px 10px;
         }
         .key-chip {
-            background: #636363;
-            border: 2px solid #2e2e2e;
-            border-radius: 6px;
-            padding: 1px 7px;
-            font-size: 11px;
+            background: #474747;
+            border: 1.5px solid #222222;
+            border-radius: 4px;
+            padding: 2px 7px;
+            font-size: 11.5px;
             font-weight: 700;
             color: #ffffff;
             white-space: nowrap;
         }
         .key-desc {
-            font-size: 11.5px;
-            color: #ececec;
+            font-size: 12.5px;
+            color: #222222;
             text-align: right;
         }
 
@@ -446,8 +428,8 @@
             right: max(16px, env(safe-area-inset-right));
             height: 36px;
             padding: 0 14px;
-            border-radius: 8px;
-            border: 2px solid #2b2b2b;
+            border-radius: 6px;
+            border: 2px solid #222222;
             background: #474747;
             color: #ffffff;
             font-size: 14px;
@@ -771,36 +753,19 @@
 
     
         /* --- MINIMALIST FLAT REGION SELECTOR --- */
-        .region-row {
-            width: 100%;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            margin-top: 2px;
-            position: relative;
-        }
-        .region-label {
-            font-size: 13px;
-            font-weight: 700;
-            color: #ffffff;
-            letter-spacing: 0.2px;
-            white-space: nowrap;
-        }
         .region-dropdown {
             position: relative;
-            flex: 1;
-            min-width: 0;
+            width: 100%;
         }
         .region-toggle {
             width: 100%;
-            height: 34px;
+            height: 44px;
             padding: 0 10px;
-            border-radius: 7px;
-            border: 2px solid #484848;
+            border-radius: 6px;
+            border: 2px solid #222222;
             background: #f5f5f5;
-            color: #2b2b2b;
-            font-size: 13px;
+            color: #222222;
+            font-size: 13.5px;
             font-weight: 700;
             cursor: pointer;
             display: flex;
@@ -837,8 +802,8 @@
             left: 0;
             right: 0;
             background: #f5f5f5;
-            border: 2px solid #484848;
-            border-radius: 7px;
+            border: 2px solid #222222;
+            border-radius: 6px;
             display: none;
             flex-direction: column;
             overflow: hidden;
@@ -849,11 +814,11 @@
         }
         .region-option {
             width: 100%;
-            padding: 7px 10px;
+            padding: 8px 10px;
             border: none;
             border-bottom: 1px solid #d4d4d4;
             background: #f5f5f5;
-            color: #2b2b2b;
+            color: #222222;
             font-size: 12.5px;
             font-weight: 700;
             cursor: pointer;
@@ -899,7 +864,6 @@
             flex: 1;
             min-width: 0;
         }
-
     </style>
 </head>
 <body>
@@ -915,23 +879,44 @@
 </button>
 <div id="connectingOverlay"><div class="connecting-label">Connecting...</div></div>
 
+<div class="top-left-bar" id="topLeftBar">
+    <button id="openChangelogBtn" class="top-flat-btn" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="8" y1="13" x2="16" y2="13"></line>
+            <line x1="8" y1="17" x2="16" y2="17"></line>
+        </svg>
+        <span>Changelog</span>
+    </button>
+    <a id="wikiBtn" class="top-flat-btn" href="https://tflanksio.fandom.com/ru/" target="_blank" rel="noopener noreferrer">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+        </svg>
+        <span>Wiki</span>
+    </a>
+</div>
+
 <div id="menuOverlay">
     <div class="game-title">Tflanks<span>.io</span></div>
 
-    <div class="lobby-grid">
-        <div class="center-panel">
-            <div class="gamemode-label">Gamemode</div>
-            <div class="gamemode-box" id="gamemodeBox" style="background: #e05a5b; border-color: #963839;">
-                <button class="mode-arrow" id="prevModeBtn" type="button" aria-label="Предыдущий режим">&lt;</button>
-                <div class="mode-info">
-                    <div class="mode-name" id="modeName">Free For All</div>
-                    <div class="mode-sub" id="modeSub">Классический спокойный мир</div>
+    <div class="center-panel">
+        <div class="menu-selectors-row">
+            <div class="menu-col">
+                <div class="menu-field-label">Gamemode</div>
+                <div class="gamemode-box" id="gamemodeBox" style="background: #e05a5b;">
+                    <button class="mode-arrow" id="prevModeBtn" type="button" aria-label="Предыдущий режим">&lt;</button>
+                    <div class="mode-info">
+                        <div class="mode-name" id="modeName">Free For All</div>
+                        <div class="mode-sub" id="modeSub">Классический спокойный мир</div>
+                    </div>
+                    <button class="mode-arrow" id="nextModeBtn" type="button" aria-label="Следующий режим">&gt;</button>
                 </div>
-                <button class="mode-arrow" id="nextModeBtn" type="button" aria-label="Следующий режим">&gt;</button>
             </div>
 
-            <div class="region-row">
-                <span class="region-label">Region</span>
+            <div class="menu-col">
+                <div class="menu-field-label">Region</div>
                 <div class="region-dropdown" id="menuRegionDropdown">
                     <button type="button" class="region-toggle" id="menuRegionToggle" aria-haspopup="listbox" aria-expanded="false">
                         <span class="region-toggle-left" id="menuRegionName">Europe #1</span>
@@ -943,79 +928,84 @@
                     <div class="region-menu" id="menuRegionMenu" role="listbox"></div>
                 </div>
             </div>
-
-            <div class="nick-row">
-                <input id="nickInput" type="text" maxlength="18" placeholder="Введи ник..." autocomplete="off">
-                <button id="playBtn" type="button">PLAY</button>
-                <a id="wikiBtn" href="https://tflanksio.fandom.com/ru/" target="_blank" rel="noopener noreferrer">Wiki</a>
-            </div>
-            <div id="respawnHint" aria-live="polite"></div>
         </div>
 
-        <div class="changelog-card">
-            <div class="changelog-header">
-                <div class="tab-buttons">
-                    <button class="tab-btn active" id="changelogTabBtn" type="button">Changelog</button>
-                    <button class="tab-btn" id="keybindsTabBtn" type="button">Keybinds</button>
-                </div>
+        <div class="nick-row">
+            <input id="nickInput" type="text" maxlength="18" placeholder="Введи ник..." autocomplete="off">
+        </div>
+
+        <button id="playBtn" type="button">PLAY</button>
+        <div id="respawnHint" aria-live="polite"></div>
+    </div>
+</div>
+
+<div id="changelogModal" class="flat-modal-backdrop" role="dialog" aria-modal="true" aria-label="Changelog and Keybinds">
+    <div class="flat-modal-card" style="max-width: 460px;">
+        <div class="flat-modal-header">
+            <div class="tab-buttons">
+                <button class="tab-btn active" id="changelogTabBtn" type="button">Changelog</button>
+                <button class="tab-btn" id="keybindsTabBtn" type="button">Keybinds</button>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
                 <span class="changelog-ver">BETA 0.2 (ALPHA 0.1.45)</span>
+                <button type="button" class="flat-close-btn" id="closeChangelogBtn" aria-label="Close">&times;</button>
             </div>
+        </div>
 
-            <div class="panel-list changelog-list" id="changelogPanel">
-                <div class="changelog-entry">
-                    <div class="changelog-date">BETA 0.2 — 16 Декабря 2026</div>
-                    <ul>
-                        <li>Переработан ИИ ботов: боты теперь эволюционируют до 45-го уровня, используют упреждение, стрейфы, уникальные стили боя и облетают крупные полигоны.</li>
-                        <li>Добавлен живой фон в главном меню с плавной камерой наблюдателя и сохранение 50% очков при возрождении после смерти.</li>
-                        <li>Обновлён баланс: танки плавно растут в размерах с каждым уровнем (новички быстрее на старте), прочность фигур увеличена, а урон при таране переведён в импульсный режим.</li>
-                    </ul>
-                </div>
-                <div class="changelog-entry">
-                    <div class="changelog-date">ALPHA 0.1.44 — 16 Декабря 2026</div>
-                    <ul>
-                        <li>В спавн добавлена редчайшая фигура — Розовый девятиугольник: в 4 раза реже, в 4 раза прочнее, в 3 раза больше и тяжелее восьмиугольника, даёт в 2 раза больше XP.</li>
-                    </ul>
-                </div>
-                <div class="changelog-entry">
-                    <div class="changelog-date">ALPHA 0.1.43 — 15 Декабря 2026</div>
-                    <ul>
-                        <li>Добавлен танк 45-го уровня Mega как финальная эволюция для ветки Big при достижении 45-го уровня.</li>
-                        <li>Mega выполнен в общем стиле игры с одним огромным массивным стволом (~22.5% шире и чуть длиннее ствола Big), скруглёнными краями и затемнённой обводкой.</li>
-                        <li>Выпускает гигантский снаряд с максимальным уроном и пробитием в игре, медленной перезарядкой и сильной отдачей; добавлен в Sandbox, лидерборд и превью.</li>
-                    </ul>
-                </div>
-                <div class="changelog-entry">
-                    <div class="changelog-date">ALPHA 0.1.42 — 15 Декабря 2026</div>
-                    <ul>
-                        <li>Добавлена эволюция 45-го уровня Triad для ветки Twin Flank: при достижении 45-го уровня на танке Twin Flank открывается выбор класса Triad.</li>
-                        <li>Triad выполнен в едином стиле игры: 3 направления по кругу под углами 0°, 120° и 240° (треугольником), на каждом по 2 параллельных стандартных ствола как у Twin (итого 6 стволов) со скруглёнными краями и обводкой.</li>
-                        <li>В каждой паре стволы стреляют по очереди (как у Twin / Twin Flank), создавая плотный огонь сразу в 3 стороны; характеристики снарядов сбалансированы для 45-го уровня.</li>
-                        <li>Класс Triad добавлен в меню выбора Sandbox, мини-иконки лидерборда и превью карточек эволюции.</li>
-                    </ul>
-                </div>
+        <div class="panel-list changelog-list" id="changelogPanel">
+            <div class="changelog-entry">
+                <div class="changelog-date">BETA 0.2 — 16 Декабря 2026</div>
+                <ul>
+                    <li>Переработан ИИ ботов: боты теперь эволюционируют до 45-го уровня, используют упреждение, стрейфы, уникальные стили боя и облетают крупные полигоны.</li>
+                    <li>Добавлен живой фон в главном меню с плавной камерой наблюдателя и сохранение 50% очков при возрождении после смерти.</li>
+                    <li>Обновлён баланс: танки плавно растут в размерах с каждым уровнем (новички быстрее на старте), прочность фигур увеличена, а урон при таране переведён в импульсный режим.</li>
+                </ul>
             </div>
+            <div class="changelog-entry">
+                <div class="changelog-date">ALPHA 0.1.44 — 16 Декабря 2026</div>
+                <ul>
+                    <li>В спавн добавлена редчайшая фигура — Розовый девятиугольник: в 4 раза реже, в 4 раза прочнее, в 3 раза больше и тяжелее восьмиугольника, даёт в 2 раза больше XP.</li>
+                </ul>
+            </div>
+            <div class="changelog-entry">
+                <div class="changelog-date">ALPHA 0.1.43 — 15 Декабря 2026</div>
+                <ul>
+                    <li>Добавлен танк 45-го уровня Mega как финальная эволюция для ветки Big при достижении 45-го уровня.</li>
+                    <li>Mega выполнен в общем стиле игры с одним огромным массивным стволом (~22.5% шире и чуть длиннее ствола Big), скруглёнными краями и затемнённой обводкой.</li>
+                    <li>Выпускает гигантский снаряд с максимальным уроном и пробитием в игре, медленной перезарядкой и сильной отдачей; добавлен в Sandbox, лидерборд и превью.</li>
+                </ul>
+            </div>
+            <div class="changelog-entry">
+                <div class="changelog-date">ALPHA 0.1.42 — 15 Декабря 2026</div>
+                <ul>
+                    <li>Добавлена эволюция 45-го уровня Triad для ветки Twin Flank: при достижении 45-го уровня на танке Twin Flank открывается выбор класса Triad.</li>
+                    <li>Triad выполнен в едином стиле игры: 3 направления по кругу под углами 0°, 120° и 240° (треугольником), на каждом по 2 параллельных стандартных ствола как у Twin (итого 6 стволов) со скруглёнными краями и обводкой.</li>
+                    <li>В каждой паре стволы стреляют по очереди (как у Twin / Twin Flank), создавая плотный огонь сразу в 3 стороны; характеристики снарядов сбалансированы для 45-го уровня.</li>
+                    <li>Класс Triad добавлен в меню выбора Sandbox, мини-иконки лидерборда и превью карточек эволюции.</li>
+                </ul>
+            </div>
+        </div>
 
-            <div class="panel-list keybinds-list" id="keybindsPanel">
-                <div class="keybind-row">
-                    <span class="key-chip">WASD / Стрелки</span>
-                    <span class="key-desc">Движение танка</span>
-                </div>
-                <div class="keybind-row">
-                    <span class="key-chip">Мышь + ЛКМ</span>
-                    <span class="key-desc">Прицел и выстрел</span>
-                </div>
-                <div class="keybind-row">
-                    <span class="key-chip">E</span>
-                    <span class="key-desc">Autofire (ON / OFF)</span>
-                </div>
-                <div class="keybind-row">
-                    <span class="key-chip">C</span>
-                    <span class="key-desc">Медленный Autospin</span>
-                </div>
-                <div class="keybind-row">
-                    <span class="key-chip">ESC</span>
-                    <span class="key-desc">Открыть меню</span>
-                </div>
+        <div class="panel-list keybinds-list" id="keybindsPanel">
+            <div class="keybind-row">
+                <span class="key-chip">WASD / Стрелки</span>
+                <span class="key-desc">Движение танка</span>
+            </div>
+            <div class="keybind-row">
+                <span class="key-chip">Мышь + ЛКМ</span>
+                <span class="key-desc">Прицел и выстрел</span>
+            </div>
+            <div class="keybind-row">
+                <span class="key-chip">E</span>
+                <span class="key-desc">Autofire (ON / OFF)</span>
+            </div>
+            <div class="keybind-row">
+                <span class="key-chip">C</span>
+                <span class="key-desc">Медленный Autospin</span>
+            </div>
+            <div class="keybind-row">
+                <span class="key-chip">ESC</span>
+                <span class="key-desc">Открыть меню</span>
             </div>
         </div>
     </div>
@@ -1285,6 +1275,26 @@ function switchRightTab(tab) {
 changelogTabBtn.addEventListener('click', () => switchRightTab('changelog'));
 keybindsTabBtn.addEventListener('click', () => switchRightTab('keybinds'));
 
+const changelogModal = document.getElementById('changelogModal');
+const openChangelogBtn = document.getElementById('openChangelogBtn');
+const closeChangelogBtn = document.getElementById('closeChangelogBtn');
+const topLeftBar = document.getElementById('topLeftBar');
+
+function openChangelogModal() {
+    if (changelogModal) changelogModal.classList.add('open');
+}
+function closeChangelogModal() {
+    if (changelogModal) changelogModal.classList.remove('open');
+}
+if (openChangelogBtn) openChangelogBtn.addEventListener('click', (e) => { e.stopPropagation(); openChangelogModal(); });
+if (closeChangelogBtn) closeChangelogBtn.addEventListener('click', closeChangelogModal);
+if (changelogModal) {
+    changelogModal.addEventListener('click', (e) => {
+        if (e.target === changelogModal) closeChangelogModal();
+    });
+}
+
+
 nickInput.value = playerNickname;
 
 nickInput.addEventListener('input', () => {
@@ -1301,7 +1311,7 @@ function updateModeUI() {
     modeNameEl.textContent = mode.name;
     modeSubEl.textContent = mode.sub;
     gamemodeBox.style.background = mode.bg;
-    gamemodeBox.style.borderColor = mode.border;
+    gamemodeBox.style.borderColor = '#222222';
 }
 updateModeUI();
 
@@ -1580,10 +1590,15 @@ function positionCustomRoomGearAndPopover() {
 }
 
 function updateCustomGamesButtonVisibility() {
-    if (!customGamesBtn) return;
     const hideInBattle = !inMenu && !isGameOver && player.alive === true;
-    if (hideInBattle) customGamesBtn.classList.add('hidden-in-battle');
-    else customGamesBtn.classList.remove('hidden-in-battle');
+    if (customGamesBtn) {
+        if (hideInBattle) customGamesBtn.classList.add('hidden-in-battle');
+        else customGamesBtn.classList.remove('hidden-in-battle');
+    }
+    if (topLeftBar) {
+        if (hideInBattle) topLeftBar.classList.add('hidden-in-battle');
+        else topLeftBar.classList.remove('hidden-in-battle');
+    }
 }
 
 function enterCustomRoomSession() {
@@ -5915,6 +5930,10 @@ window.addEventListener('keydown', e => {
     if (e.code === 'Escape') {
         if (passwordPromptModal && passwordPromptModal.classList.contains('open')) {
             closePasswordPromptModal();
+            return;
+        }
+        if (changelogModal && changelogModal.classList.contains('open')) {
+            closeChangelogModal();
             return;
         }
         if (customGamesModal && customGamesModal.classList.contains('open')) {
