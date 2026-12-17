@@ -199,6 +199,80 @@ function createShape() {
 }
 
 const shapes = Array.from({ length: 65 }, createShape);
+const players = new Map();
+const bots = [];
+const bullets = [];
+let nextBulletId = 1;
+let nextPlayerId = 1;
+
+function findSafeSpawnPoint(entityRadius = 26) {
+  const minCoord = 180;
+  const maxCoord = WORLD_SIZE - 180;
+  let bestPoint = {
+    x: minCoord + Math.random() * (maxCoord - minCoord),
+    y: minCoord + Math.random() * (maxCoord - minCoord)
+  };
+  let bestMinDist = -Infinity;
+
+  for (let attempt = 0; attempt < 35; attempt++) {
+    const x = minCoord + Math.random() * (maxCoord - minCoord);
+    const y = minCoord + Math.random() * (maxCoord - minCoord);
+    let safe = true;
+    let minHazardDist = Infinity;
+
+    for (let i = 0; i < shapes.length; i++) {
+      const s = shapes[i];
+      const d = Math.hypot(x - s.x, y - s.y);
+      const req = entityRadius + s.radius + 75;
+      const clearance = d - req;
+      if (clearance < minHazardDist) minHazardDist = clearance;
+      if (d <= req) {
+        safe = false;
+      }
+    }
+
+    for (const p of players.values()) {
+      if (!p.alive || p.hp <= 0) continue;
+      const d = Math.hypot(x - p.x, y - p.y);
+      const clearance = d - 320;
+      if (clearance < minHazardDist) minHazardDist = clearance;
+      if (d < 320) {
+        safe = false;
+      }
+    }
+
+    for (let i = 0; i < bots.length; i++) {
+      const b = bots[i];
+      if (!b || b.respawnTimer > 0 || b.hp <= 0) continue;
+      const d = Math.hypot(x - b.x, y - b.y);
+      const clearance = d - 320;
+      if (clearance < minHazardDist) minHazardDist = clearance;
+      if (d < 320) {
+        safe = false;
+      }
+    }
+
+    for (let i = 0; i < bullets.length; i++) {
+      const bl = bullets[i];
+      const d = Math.hypot(x - bl.x, y - bl.y);
+      const clearance = d - 160;
+      if (clearance < minHazardDist) minHazardDist = clearance;
+      if (d < 160) {
+        safe = false;
+      }
+    }
+
+    if (safe) {
+      return { x, y };
+    }
+    if (minHazardDist > bestMinDist) {
+      bestMinDist = minHazardDist;
+      bestPoint = { x, y };
+    }
+  }
+
+  return bestPoint;
+}
 
 // Дерево маршрутов эволюции и профили прокачки характеристик для ботов
 const BOT_CONFIGS = [
@@ -250,6 +324,7 @@ const BOT_CONFIGS = [
 
 function createBot(cfg, idx) {
   const ang = (idx / BOT_CONFIGS.length) * Math.PI * 2;
+  const spawn = findSafeSpawnPoint(26);
   const bot = {
     id: cfg.id,
     name: cfg.name,
@@ -259,8 +334,8 @@ function createBot(cfg, idx) {
     statWeights: cfg.statWeights || { reload: 8, bulletDamage: 8, bulletPenetration: 8, bulletSpeed: 7, movementSpeed: 6, maxHealth: 5, healthRegen: 4, bodyDamage: 0 },
     style: cfg.style || 'strafer',
     tankClass: 'tank',
-    x: WORLD_SIZE * 0.5 + Math.cos(ang) * 420,
-    y: WORLD_SIZE * 0.5 + Math.sin(ang) * 420,
+    x: spawn.x,
+    y: spawn.y,
     vx: 0,
     vy: 0,
     recoilVx: 0,
@@ -272,7 +347,7 @@ function createBot(cfg, idx) {
     aimJitter: cfg.aimJitter,
     hp: 100,
     maxHp: 100,
-    score: 180 + idx * 120,
+    score: 0,
     lastEarnedLevel: 1,
     upgradePoints: 0,
     stats: {
@@ -300,12 +375,6 @@ function createBot(cfg, idx) {
   initPlayerBarrelState(bot);
   return bot;
 }
-
-const bots = BOT_CONFIGS.map(createBot);
-const players = new Map();
-const bullets = [];
-let nextBulletId = 1;
-let nextPlayerId = 1;
 
 const WING_BACK_SPREAD_ANGLES = [-65 * Math.PI / 180, -35 * Math.PI / 180, 35 * Math.PI / 180, 65 * Math.PI / 180];
 const TRIAD_BRANCH_ANGLES = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
@@ -370,6 +439,10 @@ function initPlayerBarrelState(p) {
   p.pendingShots = [];
   p.recoil = 0;
 }
+
+BOT_CONFIGS.forEach((cfg, idx) => {
+  bots.push(createBot(cfg, idx));
+});
 
 function getGunScaleForPlayer(p) {
   const lvl = getLevelFromScore(p.score);
@@ -1353,9 +1426,9 @@ function stepPhysics() {
     if (bot.respawnTimer > 0) {
       bot.respawnTimer = Math.max(0, bot.respawnTimer - STEP_SCALE);
       if (bot.respawnTimer <= 0) {
-        const ang = Math.random() * Math.PI * 2;
-        bot.x = Math.max(140, Math.min(WORLD_SIZE - 140, WORLD_SIZE * 0.5 + Math.cos(ang) * 450));
-        bot.y = Math.max(140, Math.min(WORLD_SIZE - 140, WORLD_SIZE * 0.5 + Math.sin(ang) * 450));
+        const spawn = findSafeSpawnPoint(26);
+        bot.x = spawn.x;
+        bot.y = spawn.y;
         bot.vx = 0; bot.vy = 0; bot.recoilVx = 0; bot.recoilVy = 0;
         bot.score = Math.floor(bot.score * 0.25);
         const respawnLvl = getLevelFromScore(bot.score);
@@ -1943,12 +2016,13 @@ const wss = new WebSocketServer({ server });
 
 wss.on('connection', (ws) => {
   const id = 'p_' + (nextPlayerId++);
+  const initialSpawn = findSafeSpawnPoint(26);
   const player = {
     id,
     ws,
     name: 'Tank',
-    x: WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 320,
-    y: WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 320,
+    x: initialSpawn.x,
+    y: initialSpawn.y,
     vx: 0,
     vy: 0,
     recoilVx: 0,
@@ -1995,12 +2069,6 @@ wss.on('connection', (ws) => {
       player.lastJoinTime = now;
       player.name = String(msg.nick || 'Tank').trim().slice(0, 18) || 'Tank';
       player.mode = msg.mode === 'sandbox' ? 'sandbox' : 'ffa';
-      player.x = WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 360;
-      player.y = WORLD_SIZE * 0.5 + (Math.random() - 0.5) * 360;
-      player.vx = 0;
-      player.vy = 0;
-      player.recoilVx = 0;
-      player.recoilVy = 0;
       let startLvl = 1;
       if (player.mode === 'ffa') {
         const startScore = Math.floor((player.lastDeathScore || 0) * 0.5);
@@ -2016,6 +2084,13 @@ wss.on('connection', (ws) => {
       }
       player.tankClass = 'tank';
       player.radius = Math.round(26 * (1 + (Math.min(45, Math.max(1, startLvl)) - 1) * 0.01) * 100) / 100;
+      const spawn = findSafeSpawnPoint(player.radius);
+      player.x = spawn.x;
+      player.y = spawn.y;
+      player.vx = 0;
+      player.vy = 0;
+      player.recoilVx = 0;
+      player.recoilVy = 0;
       player.maxHp = 100;
       player.hp = 100;
       player.reload = 0;
