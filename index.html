@@ -6679,7 +6679,7 @@ function draw() {
         if (s.dying) ctx.globalAlpha = Math.max(0, s.deathAlpha);
         const renderRadius = s.radius + (s.dying ? s.deathExpand : 0);
         drawRoundedPolygon(ctx, s.x, s.y, renderRadius, s.sides, s.angle, s.corner || 3.5, softColor, 5.5);
-        if (!s.dying) drawHealthBar(ctx, s.x, s.y + s.radius + 12, s.radius * 1.8, 8, s.displayHp ?? s.hp, s.maxHp, s.color);
+        if (!s.dying && typeof s.hp === 'number' && typeof s.maxHp === 'number' && s.maxHp > 0 && s.hp < s.maxHp) drawHealthBar(ctx, s.x, s.y + s.radius + 12, s.radius * 1.8, 8, useOnlineRender ? s.hp : (s.displayHp ?? s.hp), s.maxHp, s.color);
         ctx.restore();
     }
 
