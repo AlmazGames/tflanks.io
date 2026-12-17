@@ -356,14 +356,14 @@ const CLASS_RELOAD_MULTS = {
   sniper: 1.32,
   heavy: 1.12,
   flank_guard: 0.60,
-  machine_gun: 0.54,
+  machine_gun: 0.36,
   crossfire: 0.96,
   twin_flank: 0.95,
   big: 1.24,
   jet: 0.88,
   longshot: 1.56,
   repeater: 1.42,
-  sprayer: 0.52,
+  sprayer: 0.28,
   star: 0.56,
   rocket: 0.62,
   wing: 0.78,
@@ -1250,24 +1250,33 @@ function firePlayerClass(room, p, ownerType = 'player') {
     firePlayerWingRearPair(room, p, 0, a, ownerType);
     p.pendingShots.push({ delay: 7, kind: 'wingRearB', baseAngle: a, ownerType });
   } else if (cls === 'machine_gun') {
-    const spread = (Math.random() - 0.5) * 0.48;
-    const shotA = a + spread;
-    const sCos = Math.cos(shotA);
-    const sSin = Math.sin(shotA);
-    spawnPlayerClassBullet(room, p, shotA, 1.02, 8.6, 34, 0.72, 0.85, 42, 0, 0.12, ownerType);
-    p.recoilVx -= sCos * 0.58;
-    p.recoilVy -= sSin * 0.58;
-    kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.4, 1.15);
+    const count = Math.random() < 0.45 ? 2 : 1;
+    for (let i = 0; i < count; i++) {
+      const shotAngle = a + (Math.random() - 0.5) * 0.52;
+      const spd = 1.14 + (Math.random() - 0.5) * 0.14;
+      spawnPlayerClassBullet(room, p, shotAngle, spd, 6.2, 50, 0.28, 0.48, 42, 0, 0.12, ownerType);
+    }
+    kickBarrel(p, 'recoilOffset', 'recoilVel', 4.5, 1.8, 0.95);
+    p.recoilVx -= cosA * 0.26;
+    p.recoilVy -= sinA * 0.26;
   } else if (cls === 'sprayer') {
-    const spread = (Math.random() - 0.5) * 0.44;
-    const shotA = a + spread;
-    const sCos = Math.cos(shotA);
-    const sSin = Math.sin(shotA);
-    spawnPlayerClassBullet(room, p, shotA, 1.04, 9.0, 36, 0.78, 0.90, 42, 0, 0.12, ownerType);
-    p.recoilVx -= sCos * 0.58;
-    p.recoilVy -= sSin * 0.58;
-    kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.6, 1.2);
-    p.pendingShots.push({ delay: 6, kind: 'sprayerSub', baseAngle: a, ownerType });
+    for (let i = 0; i < 2; i++) {
+      const shotAngle = a + (Math.random() - 0.5) * 0.64;
+      const spd = 1.20 + (Math.random() - 0.5) * 0.18;
+      spawnPlayerClassBullet(room, p, shotAngle, spd, 5.6, 56, 0.22, 0.42, 42, 0, 0.12, ownerType);
+    }
+    if (Math.random() < 0.5) {
+      const centerAngle = a + (Math.random() - 0.5) * 0.08;
+      const cCos = Math.cos(centerAngle);
+      const cSin = Math.sin(centerAngle);
+      spawnPlayerClassBullet(room, p, centerAngle, 1.28, 7.0, 58, 0.36, 0.62, 50, 0, 0.12, ownerType);
+      kickBarrel(p, 'repeaterSubRecoil', 'repeaterSubRecoilVel', 4.5, 2.0, 1.05);
+      p.recoilVx -= cCos * 0.32;
+      p.recoilVy -= cSin * 0.32;
+    }
+    kickBarrel(p, 'recoilOffset', 'recoilVel', 4.5, 2.1, 1.05);
+    p.recoilVx -= cosA * 0.32;
+    p.recoilVy -= sinA * 0.32;
   } else if (cls === 'streamliner') {
     const firstA = a + (Math.random() - 0.5) * 0.06;
     const fCos = Math.cos(firstA);
@@ -1287,7 +1296,8 @@ function firePlayerClass(room, p, ownerType = 'player') {
   }
 
   const mult = Object.prototype.hasOwnProperty.call(CLASS_RELOAD_MULTS, cls) ? CLASS_RELOAD_MULTS[cls] : 1.0;
-  p.reload = Math.max(16, Math.round(baseReload * mult));
+  const minReload = (cls === 'machine_gun' || cls === 'sprayer') ? 7 : 16;
+  p.reload = Math.max(minReload, Math.round(baseReload * mult));
 }
 
 // ============================================================================
