@@ -438,6 +438,329 @@
             0%, 100% { opacity: 1; transform: scale(1); }
             50% { opacity: 0.62; transform: scale(0.985); }
         }
+    
+        /* --- CUSTOM GAMES & CUSTOM ROOM MINIMALIST FLAT UI --- */
+        #customGamesBtn {
+            width: 100%;
+            height: 38px;
+            border-radius: 11px;
+            border: 2.5px solid #35687a;
+            background: #38bdf0;
+            color: #ffffff;
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            transition: background 0.14s ease, transform 0.1s ease;
+        }
+        #customGamesBtn:hover {
+            background: #29aee0;
+        }
+        #customGamesBtn:active {
+            transform: scale(0.98);
+        }
+
+        .flat-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(34, 34, 34, 0.52);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 45;
+            pointer-events: auto;
+        }
+        .flat-modal-backdrop.open {
+            display: flex;
+        }
+
+        .flat-modal-card {
+            width: 100%;
+            max-width: 430px;
+            background: #ececec;
+            border: 3px solid #484848;
+            border-radius: 12px;
+            padding: 14px;
+            color: #2b2b2b;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-height: 86dvh;
+            overflow-y: auto;
+        }
+
+        .flat-modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            border-bottom: 2px solid #c8c8c8;
+            padding-bottom: 8px;
+        }
+        .flat-modal-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: #262626;
+        }
+        .flat-rooms-counter {
+            font-size: 13px;
+            font-weight: 700;
+            color: #484848;
+            background: #dcdcdc;
+            border: 2px solid #9c9c9c;
+            border-radius: 7px;
+            padding: 2px 8px;
+        }
+        .flat-close-btn {
+            width: 30px;
+            height: 30px;
+            border-radius: 7px;
+            border: 2px solid #666666;
+            background: #dcdcdc;
+            color: #2b2b2b;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .flat-close-btn:hover {
+            background: #cfcfcf;
+        }
+
+        .flat-toolbar-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .flat-btn-primary {
+            height: 34px;
+            padding: 0 12px;
+            border-radius: 8px;
+            border: 2px solid #2d7d44;
+            background: #55c977;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+        }
+        .flat-btn-primary:hover {
+            background: #48b969;
+        }
+        .flat-btn-primary:disabled {
+            background: #98b8a2;
+            border-color: #778f7e;
+            cursor: not-allowed;
+        }
+
+        .flat-btn-secondary {
+            height: 34px;
+            padding: 0 12px;
+            border-radius: 8px;
+            border: 2px solid #666666;
+            background: #dcdcdc;
+            color: #2b2b2b;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .flat-btn-secondary:hover {
+            background: #cecece;
+        }
+
+        .flat-btn-join {
+            height: 30px;
+            padding: 0 12px;
+            border-radius: 7px;
+            border: 2px solid #2d7d44;
+            background: #55c977;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .flat-btn-join:hover:not(:disabled) {
+            background: #48b969;
+        }
+        .flat-btn-join:disabled {
+            background: #b0b0b0;
+            border-color: #888888;
+            cursor: not-allowed;
+        }
+
+        .flat-create-form {
+            background: #e2e2e2;
+            border: 2px solid #9e9e9e;
+            border-radius: 9px;
+            padding: 10px;
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .flat-create-form.open {
+            display: flex;
+        }
+        .flat-field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .flat-field-label {
+            font-size: 12px;
+            font-weight: 700;
+            color: #383838;
+        }
+        .flat-input, .flat-select {
+            height: 34px;
+            padding: 0 10px;
+            border-radius: 7px;
+            border: 2px solid #666666;
+            background: #ffffff;
+            color: #222222;
+            font-size: 13px;
+            font-weight: 700;
+            outline: none;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        .flat-input:focus, .flat-select:focus {
+            border-color: #00b2e1;
+        }
+        .flat-form-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 2px;
+        }
+
+        .flat-rooms-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 240px;
+            overflow-y: auto;
+        }
+        .flat-room-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: #f6f6f6;
+            border: 2px solid #9e9e9e;
+            border-radius: 8px;
+            padding: 8px 10px;
+        }
+        .flat-room-meta {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            min-width: 0;
+            flex: 1;
+        }
+        .flat-room-name {
+            font-size: 14px;
+            font-weight: 700;
+            color: #262626;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .flat-room-count {
+            font-size: 12px;
+            font-weight: 700;
+            color: #484848;
+            background: #e3e3e3;
+            border: 1.5px solid #b0b0b0;
+            border-radius: 6px;
+            padding: 1px 6px;
+            white-space: nowrap;
+        }
+        .flat-empty-msg {
+            text-align: center;
+            font-size: 13px;
+            font-weight: 700;
+            color: #555555;
+            padding: 18px 8px;
+            background: #e4e4e4;
+            border: 2px dashed #b2b2b2;
+            border-radius: 8px;
+        }
+        .flat-error-text {
+            font-size: 12px;
+            font-weight: 700;
+            color: #c92a2a;
+            min-height: 16px;
+        }
+
+        #customRoomGearBtn {
+            position: fixed;
+            display: none;
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            border: 3px solid #484848;
+            background: #e8e8e8;
+            color: #2b2b2b;
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
+            z-index: 22;
+            pointer-events: auto;
+        }
+        @media (max-width: 819px) {
+            #customRoomGearBtn {
+                width: 40px;
+                height: 40px;
+            }
+        }
+        #customRoomGearBtn:hover, #customRoomGearBtn.active {
+            background: #d2d2d2;
+            border-color: #2b2b2b;
+        }
+
+        #customRoomSettingsPopover {
+            position: fixed;
+            display: none;
+            width: 248px;
+            background: #ececec;
+            border: 3px solid #484848;
+            border-radius: 10px;
+            padding: 10px 12px;
+            color: #2b2b2b;
+            z-index: 24;
+            pointer-events: auto;
+            flex-direction: column;
+            gap: 8px;
+        }
+        #customRoomSettingsPopover.open {
+            display: flex;
+        }
+        .popover-title-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 2px solid #c9c9c9;
+            padding-bottom: 5px;
+            font-size: 14px;
+            font-weight: 700;
+        }
+
     </style>
 </head>
 <body>
@@ -465,6 +788,14 @@
                 <button id="playBtn" type="button">PLAY</button>
                 <a id="wikiBtn" href="https://tflanksio.fandom.com/ru/" target="_blank" rel="noopener noreferrer">Wiki</a>
             </div>
+            <button id="customGamesBtn" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                    <line x1="9" y1="4" x2="9" y2="20"></line>
+                    <line x1="15" y1="4" x2="15" y2="20"></line>
+                </svg>
+                <span>Custom Games</span>
+            </button>
             <div id="respawnHint" aria-live="polite"></div>
         </div>
 
@@ -534,6 +865,104 @@
                 </div>
             </div>
         </div>
+    </div>
+</div>
+
+
+<div id="customGamesModal" class="flat-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="customGamesTitle">
+    <div class="flat-modal-card" id="customGamesCard">
+        <div class="flat-modal-header">
+            <div class="flat-modal-title" id="customGamesTitle">Custom Games</div>
+            <div class="flat-rooms-counter" id="roomsCountBadge">0 / 3</div>
+            <button type="button" class="flat-close-btn" id="closeCustomGamesBtn" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="flat-toolbar-row">
+            <button type="button" class="flat-btn-primary" id="toggleCreateRoomBtn">+ Create Room</button>
+            <button type="button" class="flat-btn-secondary" id="refreshRoomsBtn">Refresh</button>
+        </div>
+
+        <form class="flat-create-form" id="createRoomForm">
+            <div class="flat-field-group">
+                <label class="flat-field-label" for="newRoomNameInput">Room Name</label>
+                <input type="text" id="newRoomNameInput" class="flat-input" maxlength="24" placeholder="Custom Arena" required>
+            </div>
+            <div class="flat-field-group">
+                <label class="flat-field-label" for="newRoomMaxPlayersSelect">Max Players</label>
+                <select id="newRoomMaxPlayersSelect" class="flat-select">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5" selected>5</option>
+                </select>
+            </div>
+            <div class="flat-field-group">
+                <label class="flat-field-label" for="newRoomPasswordInput">Password (Optional)</label>
+                <input type="text" id="newRoomPasswordInput" class="flat-input" maxlength="24" placeholder="Optional password" autocomplete="off">
+            </div>
+            <div class="flat-error-text" id="createRoomError"></div>
+            <div class="flat-form-actions">
+                <button type="button" class="flat-btn-secondary" id="cancelCreateRoomBtn">Cancel</button>
+                <button type="submit" class="flat-btn-primary" id="submitCreateRoomBtn">Create</button>
+            </div>
+        </form>
+
+        <div class="flat-error-text" id="roomsListError"></div>
+        <div class="flat-rooms-list" id="customRoomsList">
+            <div class="flat-empty-msg">No active rooms</div>
+        </div>
+    </div>
+</div>
+
+<div id="passwordPromptModal" class="flat-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="passwordPromptTitle">
+    <div class="flat-modal-card" style="max-width: 340px;">
+        <div class="flat-modal-header">
+            <div class="flat-modal-title" id="passwordPromptTitle">Enter Password</div>
+            <button type="button" class="flat-close-btn" id="closePasswordModalBtn" aria-label="Close">&times;</button>
+        </div>
+        <form id="passwordPromptForm" style="display:flex; flex-direction:column; gap:8px;">
+            <div class="flat-field-group">
+                <input type="password" id="joinRoomPasswordInput" class="flat-input" maxlength="24" placeholder="Password" autocomplete="off">
+            </div>
+            <div class="flat-error-text" id="passwordPromptError"></div>
+            <div class="flat-form-actions">
+                <button type="button" class="flat-btn-secondary" id="cancelPasswordModalBtn">Cancel</button>
+                <button type="submit" class="flat-btn-primary" id="confirmJoinPasswordBtn">Join</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<button type="button" id="customRoomGearBtn" title="Room Settings" aria-label="Room Settings">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3.2"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+    </svg>
+</button>
+
+<div id="customRoomSettingsPopover" role="dialog" aria-label="Room Settings">
+    <div class="popover-title-row">
+        <span>Room Settings</span>
+        <button type="button" class="flat-close-btn" id="closeRoomSettingsBtn" style="width:24px;height:24px;font-size:13px;" aria-label="Close">&times;</button>
+    </div>
+    <div class="flat-field-group">
+        <label class="flat-field-label" for="roomSettingsMaxPlayers">Max Players (1–5)</label>
+        <select id="roomSettingsMaxPlayers" class="flat-select">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+        </select>
+    </div>
+    <div class="flat-field-group">
+        <label class="flat-field-label" for="roomSettingsPassword">Password</label>
+        <input type="text" id="roomSettingsPassword" class="flat-input" maxlength="24" placeholder="Empty to remove" autocomplete="off">
+    </div>
+    <div class="flat-error-text" id="roomSettingsError"></div>
+    <div class="flat-form-actions">
+        <button type="button" class="flat-btn-primary" id="saveRoomSettingsBtn" style="width:100%;">Save</button>
     </div>
 </div>
 
@@ -745,6 +1174,419 @@ nickInput.addEventListener('pointerdown', (e) => {
 nickInput.addEventListener('touchstart', (e) => {
     e.stopPropagation();
 }, { passive: true });
+
+
+// --- CUSTOM GAMES & CUSTOM ROOM STATE / UI ---
+const customRoomState = {
+    active: false,
+    roomId: null,
+    isRoomOwner: false,
+    roomMaxPlayers: 5,
+    roomPassword: '',
+    rooms: [],
+    maxRooms: 3,
+    pendingJoinRoomId: null,
+    settingsOpen: false,
+    settingsDirty: false,
+    lastErrorTarget: null
+};
+
+const customGamesBtn = document.getElementById('customGamesBtn');
+const customGamesModal = document.getElementById('customGamesModal');
+const closeCustomGamesBtn = document.getElementById('closeCustomGamesBtn');
+const roomsCountBadge = document.getElementById('roomsCountBadge');
+const toggleCreateRoomBtn = document.getElementById('toggleCreateRoomBtn');
+const refreshRoomsBtn = document.getElementById('refreshRoomsBtn');
+const createRoomForm = document.getElementById('createRoomForm');
+const newRoomNameInput = document.getElementById('newRoomNameInput');
+const newRoomMaxPlayersSelect = document.getElementById('newRoomMaxPlayersSelect');
+const newRoomPasswordInput = document.getElementById('newRoomPasswordInput');
+const cancelCreateRoomBtn = document.getElementById('cancelCreateRoomBtn');
+const createRoomError = document.getElementById('createRoomError');
+const roomsListError = document.getElementById('roomsListError');
+const customRoomsList = document.getElementById('customRoomsList');
+
+const passwordPromptModal = document.getElementById('passwordPromptModal');
+const closePasswordModalBtn = document.getElementById('closePasswordModalBtn');
+const passwordPromptForm = document.getElementById('passwordPromptForm');
+const joinRoomPasswordInput = document.getElementById('joinRoomPasswordInput');
+const passwordPromptError = document.getElementById('passwordPromptError');
+const cancelPasswordModalBtn = document.getElementById('cancelPasswordModalBtn');
+
+const customRoomGearBtn = document.getElementById('customRoomGearBtn');
+const customRoomSettingsPopover = document.getElementById('customRoomSettingsPopover');
+const closeRoomSettingsBtn = document.getElementById('closeRoomSettingsBtn');
+const roomSettingsMaxPlayers = document.getElementById('roomSettingsMaxPlayers');
+const roomSettingsPassword = document.getElementById('roomSettingsPassword');
+const roomSettingsError = document.getElementById('roomSettingsError');
+const saveRoomSettingsBtn = document.getElementById('saveRoomSettingsBtn');
+
+function isCustomRoomMode() {
+    return Boolean(customRoomState.active && customRoomState.roomId && customRoomState.roomId !== 'ffa');
+}
+
+function isSandboxOrCustomRoom() {
+    return GAME_MODES[currentModeIndex]?.id === 'sandbox' || isCustomRoomMode();
+}
+
+function sendWsMessage(payload) {
+    if (!onlineSocket || onlineSocket.readyState !== WebSocket.OPEN) {
+        connectSpectatorSocket();
+        return false;
+    }
+    onlineSocket.send(JSON.stringify(payload));
+    return true;
+}
+
+function renderCustomRoomsList() {
+    const rooms = Array.isArray(customRoomState.rooms) ? customRoomState.rooms : [];
+    const maxRooms = typeof customRoomState.maxRooms === 'number' ? customRoomState.maxRooms : 3;
+    if (roomsCountBadge) {
+        roomsCountBadge.textContent = `${rooms.length} / ${maxRooms}`;
+    }
+    if (toggleCreateRoomBtn) {
+        toggleCreateRoomBtn.disabled = rooms.length >= maxRooms;
+    }
+    if (!customRoomsList) return;
+    customRoomsList.innerHTML = '';
+
+    if (rooms.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'flat-empty-msg';
+        empty.textContent = 'No active rooms';
+        customRoomsList.appendChild(empty);
+        return;
+    }
+
+    for (const room of rooms) {
+        const row = document.createElement('div');
+        row.className = 'flat-room-row';
+
+        const meta = document.createElement('div');
+        meta.className = 'flat-room-meta';
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'flat-room-name';
+        nameEl.textContent = room.name || 'Room';
+        meta.appendChild(nameEl);
+
+        if (room.hasPassword) {
+            const lockSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            lockSvg.setAttribute('width', '15');
+            lockSvg.setAttribute('height', '15');
+            lockSvg.setAttribute('viewBox', '0 0 24 24');
+            lockSvg.setAttribute('fill', 'none');
+            lockSvg.setAttribute('stroke', '#383838');
+            lockSvg.setAttribute('stroke-width', '2.4');
+            lockSvg.setAttribute('stroke-linecap', 'round');
+            lockSvg.setAttribute('stroke-linejoin', 'round');
+            lockSvg.style.flexShrink = '0';
+            lockSvg.innerHTML = '<rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path>';
+            meta.appendChild(lockSvg);
+        }
+
+        const countEl = document.createElement('span');
+        const pCount = Number(room.playersCount) || 0;
+        const mCount = Number(room.maxPlayers) || 5;
+        countEl.className = 'flat-room-count';
+        countEl.textContent = `${pCount} / ${mCount}`;
+        meta.appendChild(countEl);
+
+        const joinBtn = document.createElement('button');
+        joinBtn.type = 'button';
+        joinBtn.className = 'flat-btn-join';
+        joinBtn.textContent = 'Join';
+        joinBtn.disabled = pCount >= mCount;
+        joinBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (roomsListError) roomsListError.textContent = '';
+            const nick = (nickInput && nickInput.value.trim()) || playerNickname || 'Tank';
+            playerNickname = nick.slice(0, 18);
+            localStorage.setItem('tflanks_nick', playerNickname);
+
+            if (room.hasPassword) {
+                customRoomState.pendingJoinRoomId = room.id;
+                if (joinRoomPasswordInput) joinRoomPasswordInput.value = '';
+                if (passwordPromptError) passwordPromptError.textContent = '';
+                if (passwordPromptModal) {
+                    passwordPromptModal.classList.add('open');
+                    setTimeout(() => joinRoomPasswordInput && joinRoomPasswordInput.focus(), 0);
+                }
+            } else {
+                sendWsMessage({
+                    type: 'join_custom_room',
+                    roomId: room.id,
+                    password: '',
+                    nick: playerNickname
+                });
+            }
+        });
+
+        row.appendChild(meta);
+        row.appendChild(joinBtn);
+        customRoomsList.appendChild(row);
+    }
+}
+
+function openCustomGamesModal() {
+    if (roomsListError) roomsListError.textContent = '';
+    if (createRoomError) createRoomError.textContent = '';
+    if (customGamesModal) customGamesModal.classList.add('open');
+    renderCustomRoomsList();
+    if (onlineSocket && onlineSocket.readyState === WebSocket.OPEN) {
+        onlineSocket.send(JSON.stringify({ type: 'get_rooms' }));
+    } else {
+        connectSpectatorSocket();
+        if (onlineSocket) {
+            onlineSocket.addEventListener('open', () => {
+                if (customGamesModal && customGamesModal.classList.contains('open')) {
+                    onlineSocket.send(JSON.stringify({ type: 'get_rooms' }));
+                }
+            }, { once: true });
+        }
+    }
+}
+
+function closeCustomGamesModal() {
+    if (customGamesModal) customGamesModal.classList.remove('open');
+    if (createRoomForm) createRoomForm.classList.remove('open');
+    if (createRoomError) createRoomError.textContent = '';
+    if (roomsListError) roomsListError.textContent = '';
+}
+
+function closePasswordPromptModal() {
+    customRoomState.pendingJoinRoomId = null;
+    if (passwordPromptModal) passwordPromptModal.classList.remove('open');
+    if (passwordPromptError) passwordPromptError.textContent = '';
+}
+
+function closeRoomSettingsPopover() {
+    customRoomState.settingsOpen = false;
+    customRoomState.settingsDirty = false;
+    if (customRoomSettingsPopover) customRoomSettingsPopover.classList.remove('open');
+    if (customRoomGearBtn) customRoomGearBtn.classList.remove('active');
+    if (roomSettingsError) roomSettingsError.textContent = '';
+}
+
+function syncRoomSettingsInputsFromState() {
+    if (!customRoomState.settingsDirty) {
+        if (roomSettingsMaxPlayers) {
+            const clamped = Math.max(1, Math.min(5, Number(customRoomState.roomMaxPlayers) || 5));
+            roomSettingsMaxPlayers.value = String(clamped);
+        }
+        if (roomSettingsPassword) {
+            roomSettingsPassword.value = customRoomState.roomPassword || '';
+        }
+    }
+}
+
+function positionCustomRoomGearAndPopover() {
+    if (!customRoomGearBtn || !customRoomSettingsPopover) return;
+    const showGear = !inMenu && !isGameOver && isCustomRoomMode() && Boolean(customRoomState.isRoomOwner);
+    if (!showGear) {
+        customRoomGearBtn.style.display = 'none';
+        closeRoomSettingsPopover();
+        return;
+    }
+
+    const radarSize = width < 820
+        ? Math.min(108, Math.max(84, Math.min(width, height) * 0.21))
+        : Math.min(138, Math.max(106, Math.min(width, height) * 0.22));
+    const radarMargin = 16;
+    const radarRight = radarMargin + radarSize;
+    const tankBtnSize = width < 820 ? 44 : 50;
+    const tankBtnX = radarRight + 10;
+    const tankBtnY = radarMargin;
+
+    const gearSize = width < 820 ? 40 : 44;
+    const gearX = tankBtnX + tankBtnSize + 10;
+    const gearY = tankBtnY + Math.round((tankBtnSize - gearSize) / 2);
+
+    customRoomGearBtn.style.display = 'inline-flex';
+    customRoomGearBtn.style.left = `${gearX}px`;
+    customRoomGearBtn.style.top = `${gearY}px`;
+
+    if (customRoomState.settingsOpen) {
+        const popW = 248;
+        const popX = Math.max(12, Math.min(width - popW - 12, gearX));
+        const popY = Math.min(height - 230, gearY + gearSize + 8);
+        customRoomSettingsPopover.style.left = `${popX}px`;
+        customRoomSettingsPopover.style.top = `${popY}px`;
+    }
+}
+
+function enterCustomRoomSession() {
+    setRespawnHintLevel(null);
+    closeCustomGamesModal();
+    closePasswordPromptModal();
+    closeRoomSettingsPopover();
+    customRoomState.active = true;
+    resetPlayer();
+    player.alive = true;
+    player.hp = player.maxHp || 100;
+    inMenu = false;
+    menuOverlay.classList.add('hidden');
+    onlineWaitingState = false;
+    setConnectingOverlay(false);
+    refreshHudOnJoin();
+}
+
+function leaveCustomRoomToMenu(sendLeave = true) {
+    if (sendLeave && onlineSocket && onlineSocket.readyState === WebSocket.OPEN && isCustomRoomMode()) {
+        onlineSocket.send(JSON.stringify({ type: 'leave_room' }));
+    }
+    customRoomState.active = false;
+    customRoomState.roomId = null;
+    customRoomState.isRoomOwner = false;
+    customRoomState.roomPassword = '';
+    closeRoomSettingsPopover();
+    positionCustomRoomGearAndPopover();
+    openMainMenu();
+}
+
+if (customGamesBtn) {
+    customGamesBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openCustomGamesModal();
+    });
+}
+if (closeCustomGamesBtn) {
+    closeCustomGamesBtn.addEventListener('click', closeCustomGamesModal);
+}
+if (customGamesModal) {
+    customGamesModal.addEventListener('click', (e) => {
+        if (e.target === customGamesModal) closeCustomGamesModal();
+    });
+}
+if (refreshRoomsBtn) {
+    refreshRoomsBtn.addEventListener('click', () => {
+        if (roomsListError) roomsListError.textContent = '';
+        sendWsMessage({ type: 'get_rooms' });
+    });
+}
+if (toggleCreateRoomBtn) {
+    toggleCreateRoomBtn.addEventListener('click', () => {
+        if (!createRoomForm) return;
+        createRoomForm.classList.toggle('open');
+        if (createRoomError) createRoomError.textContent = '';
+        if (createRoomForm.classList.contains('open') && newRoomNameInput) {
+            setTimeout(() => newRoomNameInput.focus(), 0);
+        }
+    });
+}
+if (cancelCreateRoomBtn) {
+    cancelCreateRoomBtn.addEventListener('click', () => {
+        if (createRoomForm) createRoomForm.classList.remove('open');
+        if (createRoomError) createRoomError.textContent = '';
+    });
+}
+if (createRoomForm) {
+    createRoomForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const rName = (newRoomNameInput ? newRoomNameInput.value.trim() : '') || 'Custom Room';
+        const maxP = Math.max(1, Math.min(5, parseInt(newRoomMaxPlayersSelect ? newRoomMaxPlayersSelect.value : '5', 10) || 5));
+        const pwd = newRoomPasswordInput ? newRoomPasswordInput.value : '';
+        const nick = ((nickInput && nickInput.value.trim()) || playerNickname || 'Tank').slice(0, 18);
+        playerNickname = nick;
+        localStorage.setItem('tflanks_nick', playerNickname);
+        if (createRoomError) createRoomError.textContent = '';
+
+        sendWsMessage({
+            type: 'create_custom_room',
+            name: rName.slice(0, 24),
+            maxPlayers: maxP,
+            password: pwd,
+            nick
+        });
+    });
+}
+
+if (closePasswordModalBtn) {
+    closePasswordModalBtn.addEventListener('click', closePasswordPromptModal);
+}
+if (cancelPasswordModalBtn) {
+    cancelPasswordModalBtn.addEventListener('click', closePasswordPromptModal);
+}
+if (passwordPromptModal) {
+    passwordPromptModal.addEventListener('click', (e) => {
+        if (e.target === passwordPromptModal) closePasswordPromptModal();
+    });
+}
+if (passwordPromptForm) {
+    passwordPromptForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!customRoomState.pendingJoinRoomId) return;
+        const pwd = joinRoomPasswordInput ? joinRoomPasswordInput.value : '';
+        const nick = ((nickInput && nickInput.value.trim()) || playerNickname || 'Tank').slice(0, 18);
+        playerNickname = nick;
+        localStorage.setItem('tflanks_nick', playerNickname);
+        if (passwordPromptError) passwordPromptError.textContent = '';
+
+        sendWsMessage({
+            type: 'join_custom_room',
+            roomId: customRoomState.pendingJoinRoomId,
+            password: pwd,
+            nick
+        });
+    });
+}
+
+if (customRoomGearBtn) {
+    customRoomGearBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!isCustomRoomMode() || !customRoomState.isRoomOwner) return;
+        customRoomState.settingsOpen = !customRoomState.settingsOpen;
+        if (customRoomState.settingsOpen) {
+            customRoomState.settingsDirty = false;
+            syncRoomSettingsInputsFromState();
+            if (roomSettingsError) roomSettingsError.textContent = '';
+            customRoomGearBtn.classList.add('active');
+            customRoomSettingsPopover.classList.add('open');
+            positionCustomRoomGearAndPopover();
+        } else {
+            closeRoomSettingsPopover();
+        }
+    });
+}
+if (closeRoomSettingsBtn) {
+    closeRoomSettingsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeRoomSettingsPopover();
+    });
+}
+if (roomSettingsMaxPlayers) {
+    roomSettingsMaxPlayers.addEventListener('change', () => {
+        customRoomState.settingsDirty = true;
+    });
+}
+if (roomSettingsPassword) {
+    roomSettingsPassword.addEventListener('input', () => {
+        customRoomState.settingsDirty = true;
+    });
+}
+if (saveRoomSettingsBtn) {
+    saveRoomSettingsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const maxP = Math.max(1, Math.min(5, parseInt(roomSettingsMaxPlayers ? roomSettingsMaxPlayers.value : '5', 10) || 5));
+        const pwd = roomSettingsPassword ? roomSettingsPassword.value : '';
+        if (roomSettingsError) roomSettingsError.textContent = '';
+        sendWsMessage({
+            type: 'update_room_settings',
+            maxPlayers: maxP,
+            password: pwd
+        });
+        customRoomState.settingsDirty = false;
+        closeRoomSettingsPopover();
+    });
+}
+
+document.addEventListener('pointerdown', (e) => {
+    if (customRoomState.settingsOpen && customRoomSettingsPopover && customRoomGearBtn) {
+        if (!customRoomSettingsPopover.contains(e.target) && !customRoomGearBtn.contains(e.target)) {
+            closeRoomSettingsPopover();
+        }
+    }
+});
 
 // --- ПОДКЛЮЧЕНИЕ К ОНЛАЙН-СЕРВЕРУ FFA (WebSocket) + ИНТЕРПОЛЯЦИЯ ДО 60 FPS ---
 const connectingOverlayEl = document.getElementById('connectingOverlay');
@@ -1274,7 +2116,7 @@ function connectSpectatorSocket() {
     ws.addEventListener('open', () => {
         if (onlineSocket !== ws) return;
         onlineConnected = true;
-        if (!inMenu && isOnlineFfaActive()) {
+        if (!inMenu && (isOnlineFfaActive() || isCustomRoomMode())) {
             const modeId = GAME_MODES[currentModeIndex]?.id || 'ffa';
             sendJoinPayload(ws, playerNickname || 'Tank', modeId);
         }
@@ -1293,16 +2135,59 @@ function connectSpectatorSocket() {
                 onlineWorldSize = data.worldSize;
                 targetOnlineWorldSize = data.worldSize;
             }
-            if (!inMenu && isOnlineFfaActive()) {
+            if (!inMenu && (isOnlineFfaActive() || isCustomRoomMode())) {
                 const modeId = GAME_MODES[currentModeIndex]?.id || 'ffa';
                 sendJoinPayload(ws, playerNickname || 'Tank', modeId);
             }
+        } else if (data.type === 'rooms_list') {
+            customRoomState.rooms = Array.isArray(data.rooms) ? data.rooms : [];
+            if (typeof data.maxRooms === 'number') {
+                customRoomState.maxRooms = data.maxRooms;
+            }
+            renderCustomRoomsList();
+        } else if (data.type === 'custom_error') {
+            const errMsg = data.message || 'Custom room error';
+            if (passwordPromptModal && passwordPromptModal.classList.contains('open')) {
+                if (passwordPromptError) passwordPromptError.textContent = errMsg;
+            } else if (createRoomForm && createRoomForm.classList.contains('open')) {
+                if (createRoomError) createRoomError.textContent = errMsg;
+            } else if (customRoomState.settingsOpen) {
+                if (roomSettingsError) roomSettingsError.textContent = errMsg;
+            } else if (roomsListError) {
+                roomsListError.textContent = errMsg;
+            }
         } else if (data.type === 'state') {
             onlineConnected = true;
+            const prevRoomId = customRoomState.roomId;
+            const srcMeta = data.self || data;
+            const nextRoomId = (typeof srcMeta.roomId === 'string' && srcMeta.roomId)
+                ? srcMeta.roomId
+                : (typeof data.roomId === 'string' && data.roomId ? data.roomId : null);
+
+            if (nextRoomId && nextRoomId !== 'ffa') {
+                customRoomState.roomId = nextRoomId;
+                customRoomState.isRoomOwner = Boolean(srcMeta.isRoomOwner ?? data.isRoomOwner);
+                if (typeof (srcMeta.roomMaxPlayers ?? data.roomMaxPlayers) === 'number') {
+                    customRoomState.roomMaxPlayers = srcMeta.roomMaxPlayers ?? data.roomMaxPlayers;
+                }
+                if (typeof (srcMeta.roomPassword ?? data.roomPassword) === 'string') {
+                    customRoomState.roomPassword = srcMeta.roomPassword ?? data.roomPassword;
+                }
+                syncRoomSettingsInputsFromState();
+                if (!customRoomState.active || prevRoomId !== nextRoomId || inMenu) {
+                    enterCustomRoomSession();
+                }
+            } else {
+                customRoomState.roomId = nextRoomId;
+                customRoomState.isRoomOwner = false;
+                customRoomState.active = false;
+                closeRoomSettingsPopover();
+            }
+
             if (inMenu && data.self && Number(data.self.respawnLevel) > 1) {
                 setRespawnHintLevel(data.self.respawnLevel);
             }
-            if (!inMenu && isOnlineFfaActive()) {
+            if (!inMenu && (isOnlineFfaActive() || isCustomRoomMode())) {
                 onlineWaitingState = false;
                 setConnectingOverlay(false);
             }
@@ -2388,7 +3273,8 @@ const DIEP_UPGRADE_HEADER_FONT = '700 12.5px "Fredoka", "Arial Rounded MT Bold",
 
 function drawUpgradeBars(ctx) {
     upgradeHitboxes.length = 0;
-    if (inMenu || isGameOver || upgradeSlideProgress <= 0.005) return;
+    if (inMenu || isGameOver) return;
+    if (!isCustomRoomMode() && upgradeSlideProgress <= 0.005) return;
 
     const leftStats = STAT_DEFS.filter(s => s.side === 'left');
     const rightStats = STAT_DEFS.filter(s => s.side === 'right');
@@ -2401,15 +3287,16 @@ function drawUpgradeBars(ctx) {
     const rowGap = isCompact ? 4 : 5;
     const colHeight = 4 * barH + 3 * rowGap;
 
+    const effectiveSlide = isCustomRoomMode() ? 1 : upgradeSlideProgress;
     const targetBaseY = height - 14 - colHeight;
-    const slideOffsetY = (1 - upgradeSlideProgress) * (colHeight + 48);
+    const slideOffsetY = (1 - effectiveSlide) * (colHeight + 48);
     const baseY = targetBaseY + slideOffsetY;
 
     const leftX = isCompact ? 12 : 16;
     const rightX = width - (isCompact ? 12 : 16) - barW;
 
     ctx.save();
-    ctx.globalAlpha = Math.max(0, Math.min(1, upgradeSlideProgress * 1.15));
+    ctx.globalAlpha = isCustomRoomMode() ? 1 : Math.max(0, Math.min(1, upgradeSlideProgress * 1.15));
 
     ctx.font = DIEP_UPGRADE_HEADER_FONT;
     ctx.textAlign = 'left';
@@ -2476,7 +3363,7 @@ function drawUpgradeBars(ctx) {
             ctx.fillText(lvlText, lvlX, y + barH / 2 + 0.5);
 
             if (curLvl < MAX_STAT_LEVEL) {
-                const canClick = upgradePoints > 0;
+                const canClick = isCustomRoomMode() || upgradePoints > 0;
                 ctx.beginPath();
                 ctx.roundRect(plusX, plusY, plusBoxW, plusBoxH, plusBoxH / 2);
                 ctx.fillStyle = canClick ? '#ffe869' : 'rgba(255, 232, 105, 0.35)';
@@ -2514,7 +3401,7 @@ function drawUpgradeBars(ctx) {
 }
 
 function handleUpgradeTapOrClick(clientX, clientY) {
-    if (inMenu || isGameOver || upgradePoints <= 0) return false;
+    if (inMenu || isGameOver || (!isCustomRoomMode() && upgradePoints <= 0)) return false;
     for (let i = upgradeHitboxes.length - 1; i >= 0; i--) {
         const hb = upgradeHitboxes[i];
         if (clientX >= hb.x && clientX <= hb.x + hb.w && clientY >= hb.y && clientY <= hb.y + hb.h) {
@@ -2577,7 +3464,7 @@ function drawRadar(ctx) {
             drawGreyRadarDot(bot.x, bot.y, 6.5);
         }
 
-        const useOnlineRender = (inMenu || isOnlineFfaActive()) && onlineConnected;
+        const useOnlineRender = (inMenu || isOnlineFfaActive() || isCustomRoomMode()) && onlineConnected;
         if (useOnlineRender) {
             for (const op of onlinePlayers) {
                 if (op.id === onlineSelfId || op.hp <= 0 || op.alive === false) continue;
@@ -2781,8 +3668,11 @@ function drawBottomHud(ctx) {
 }
 
 function getWorldSize() {
-    if (isOnlineFfaActive() && typeof onlineWorldSize === 'number' && Number.isFinite(onlineWorldSize) && onlineWorldSize > 0) {
+    if ((isOnlineFfaActive() || isCustomRoomMode()) && typeof onlineWorldSize === 'number' && Number.isFinite(onlineWorldSize) && onlineWorldSize > 0) {
         return onlineWorldSize;
+    }
+    if (isCustomRoomMode()) {
+        return 600;
     }
     return (GAME_MODES[currentModeIndex] && GAME_MODES[currentModeIndex].worldSize) || DEFAULT_WORLD_SIZE;
 }
@@ -2861,7 +3751,7 @@ function updateSmoothStatLevels() {
         const next = cur + (target - cur) * 0.12;
         statSmoothLevel[st.id] = Math.abs(target - next) < 0.002 ? target : next;
     }
-    const wantVisible = (!inMenu && !isGameOver && upgradePoints > 0) ? 1 : 0;
+    const wantVisible = (!inMenu && !isGameOver && (isCustomRoomMode() || upgradePoints > 0)) ? 1 : 0;
     const nextSlide = upgradeSlideProgress + (wantVisible - upgradeSlideProgress) * 0.14;
     upgradeSlideProgress = Math.abs(wantVisible - nextSlide) < 0.002 ? wantVisible : nextSlide;
 }
@@ -2908,13 +3798,16 @@ function getEffectiveMaxHp() {
 
 function spendUpgradePoint(statId) {
     if (inMenu || isGameOver) return false;
-    if (upgradePoints <= 0) return false;
+    const freeCustomUpgrade = isCustomRoomMode();
+    if (!freeCustomUpgrade && upgradePoints <= 0) return false;
     const cur = statLevels[statId] || 0;
     if (cur >= MAX_STAT_LEVEL) return false;
 
     const prevMaxHp = getEffectiveMaxHp();
     statLevels[statId] = cur + 1;
-    upgradePoints--;
+    if (!freeCustomUpgrade && upgradePoints > 0) {
+        upgradePoints--;
+    }
 
     const newMaxHp = getEffectiveMaxHp();
     if (newMaxHp > prevMaxHp) {
@@ -2923,7 +3816,7 @@ function spendUpgradePoint(statId) {
         player.hp = Math.min(player.maxHp, player.hp + diff);
     }
     player.reloadTime = getEffectiveReloadTime();
-    if (isOnlineFfaActive() && onlineConnected && onlineSocket && onlineSocket.readyState === 1) {
+    if ((isOnlineFfaActive() || isCustomRoomMode()) && onlineConnected && onlineSocket && onlineSocket.readyState === 1) {
         onlineSocket.send(JSON.stringify({ type: 'upgrade_stat', statId }));
     }
     return true;
@@ -4018,8 +4911,9 @@ function selectTankClass(classId) {
 
 function drawSandboxTankButton(ctx) {
     sandboxBtnHitbox = null;
+    positionCustomRoomGearAndPopover();
     if (inMenu || isGameOver) return;
-    if (GAME_MODES[currentModeIndex]?.id !== 'sandbox') return;
+    if (!isSandboxOrCustomRoom()) return;
 
     const radarSize = width < 820
         ? Math.min(108, Math.max(84, Math.min(width, height) * 0.21))
@@ -4069,7 +4963,7 @@ function drawSandboxTankButton(ctx) {
 function drawSandboxPickerScreen(ctx) {
     sandboxPickerHitboxes.length = 0;
     if (inMenu || isGameOver || !sandboxPickerOpen) return;
-    if (GAME_MODES[currentModeIndex]?.id !== 'sandbox') {
+    if (!isSandboxOrCustomRoom()) {
         sandboxPickerOpen = false;
         return;
     }
@@ -4133,7 +5027,7 @@ function drawSandboxPickerScreen(ctx) {
 
 function handleSandboxUiTapOrClick(clientX, clientY) {
     if (inMenu || isGameOver) return false;
-    if (GAME_MODES[currentModeIndex]?.id !== 'sandbox') return false;
+    if (!isSandboxOrCustomRoom()) return false;
 
     if (sandboxPickerOpen) {
         for (let i = sandboxPickerHitboxes.length - 1; i >= 0; i--) {
@@ -4144,6 +5038,9 @@ function handleSandboxUiTapOrClick(clientX, clientY) {
                 tier30ChoiceDismissed = true;
                 tier45ChoiceDismissed = true;
                 sandboxPickerOpen = false;
+                if (isCustomRoomMode() && onlineConnected && onlineSocket && onlineSocket.readyState === 1) {
+                    onlineSocket.send(JSON.stringify({ type: 'select_class', classId: hb.classId }));
+                }
                 return true;
             }
         }
@@ -4551,7 +5448,26 @@ function aimAtLastCursor() {
 }
 
 window.addEventListener('keydown', e => {
-    if (document.activeElement === nickInput) return;
+    if (e.code === 'Escape') {
+        if (passwordPromptModal && passwordPromptModal.classList.contains('open')) {
+            closePasswordPromptModal();
+            return;
+        }
+        if (customGamesModal && customGamesModal.classList.contains('open')) {
+            closeCustomGamesModal();
+            return;
+        }
+        if (customRoomState.settingsOpen) {
+            closeRoomSettingsPopover();
+            return;
+        }
+        if (!inMenu && !isGameOver && isCustomRoomMode()) {
+            leaveCustomRoomToMenu(true);
+            return;
+        }
+    }
+    const activeTag = document.activeElement && document.activeElement.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') return;
     keys[e.code] = true;
 
     if (inMenu || isGameOver) return;
@@ -4564,7 +5480,15 @@ window.addEventListener('keydown', e => {
         if (!autospinEnabled && !joysticks.aim.active) aimAtLastCursor();
         pushToast(`Autospin: ${autospinEnabled ? 'ON' : 'OFF'}`, autospinEnabled ? '#00b2e1' : '#fc7677');
     } else if (e.code === 'Escape') {
-        openMainMenu();
+        if (customRoomState.settingsOpen) {
+            closeRoomSettingsPopover();
+        } else if (sandboxPickerOpen) {
+            sandboxPickerOpen = false;
+        } else if (isCustomRoomMode()) {
+            leaveCustomRoomToMenu(true);
+        } else {
+            openMainMenu();
+        }
     }
 });
 window.addEventListener('keyup', e => keys[e.code] = false);
@@ -4757,7 +5681,7 @@ function update(dtSec = 1 / 60) {
     }
 
     const activeMode = GAME_MODES[currentModeIndex];
-    if (isOnlineFfaActive() && onlineConnected) {
+    if ((isOnlineFfaActive() || isCustomRoomMode()) && onlineConnected) {
         checkLevelUpPoints();
         updateTankScale();
         let netMoveX = joysticks.move.dx;
@@ -5462,7 +6386,7 @@ function draw() {
             ctx.restore();
         }
 
-        if (isOnlineFfaActive() && onlineConnected) {
+        if ((isOnlineFfaActive() || isCustomRoomMode()) && onlineConnected) {
             for (const op of onlinePlayers) {
                 if (!op || op.id === onlineSelfId || op.hp <= 0 || op.alive === false) continue;
                 const opClass = op.tankClass || 'tank';
