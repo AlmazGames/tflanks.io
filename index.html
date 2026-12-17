@@ -5604,6 +5604,8 @@ const TANK_CLASSES = {
             player.recoilOffset = 0; player.recoilVel = 0;
             dartCycleCount = 0;
     viperCycleCount = 0;
+    hornetCycleCount = 0;
+    viperCycleCount = 0;
         }
     },
     viper: {
@@ -5675,10 +5677,86 @@ const TANK_CLASSES = {
             viperCycleCount = 0;
         }
     },
+    hornet: {
+        id: 'hornet', label: 'Hornet', tier: 45, zoom: 1.0, reloadMult: 0.68,
+        card: { cardBg: '#ffe066', cardBorder: '#a88c24', barBg: 'rgba(138, 114, 28, 0.74)' },
+        evolutions: [],
+        drawBarrels: (ctx, { drawGun }) => {
+            drawGun(0 - twinRecoilTop, -18.5, 44, 18.5, 2.5);
+            drawGun(0 - twinRecoilBot, 0, 44, 18.5, 2.5);
+            const jetSpread = 0.42;
+            ctx.save();
+            ctx.rotate(Math.PI - jetSpread);
+            drawGun(0 - jetBackRecoilTop, -7.8, 40, 15.6, 2.8);
+            ctx.restore();
+
+            ctx.save();
+            ctx.rotate(Math.PI + jetSpread);
+            drawGun(0 - jetBackRecoilBot, -7.8, 40, 15.6, 2.8);
+            ctx.restore();
+        },
+        drawPreview: (ctx, { drawBarrel }) => {
+            drawBarrel(0, -9.2, 21, 9.2, 1.5);
+            drawBarrel(0, 0, 21, 9.2, 1.5);
+            for (const sign of [-1, 1]) {
+                ctx.save();
+                ctx.rotate(Math.PI + sign * 0.42);
+                drawBarrel(0, -3.5, 19.5, 7.0, 1.4);
+                ctx.restore();
+            }
+        },
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+            const thick = radius * 0.88;
+            drawMiniBarrel(0, -thick, radius * 1.55, thick, 1.2);
+            drawMiniBarrel(0, 0, radius * 1.55, thick, 1.2);
+            for (const sign of [-1, 1]) {
+                ctx.save();
+                ctx.rotate(Math.PI + sign * 0.42);
+                drawMiniBarrel(0, -radius * 0.36, radius * 1.5, radius * 0.72, 1.3);
+                ctx.restore();
+            }
+        },
+        shoot: ({ cosA, sinA }) => {
+            const isTop = twinSideToggle === 0;
+            twinSideToggle = 1 - twinSideToggle;
+            const sideOffset = isTop ? -6.25 : 6.25;
+            spawnClassBullet(player.angle, 1.02, 7.6, 36, 0.65, 0.80, 42, sideOffset);
+            if (isTop) {
+                twinRecoilTopVel = Math.max(twinRecoilTopVel, 1.45);
+                twinRecoilTop = Math.min(12, Math.max(twinRecoilTop, 3.8));
+            } else {
+                twinRecoilBotVel = Math.max(twinRecoilBotVel, 1.45);
+                twinRecoilBot = Math.min(12, Math.max(twinRecoilBot, 3.8));
+            }
+            player.recoilVx -= cosA * 0.25;
+            player.recoilVy -= sinA * 0.25;
+
+            hornetCycleCount = (hornetCycleCount + 1) % 2;
+            if (hornetCycleCount === 0) {
+                const jetSpread = 0.42;
+                const backAngle1 = player.angle + Math.PI - jetSpread;
+                const backAngle2 = player.angle + Math.PI + jetSpread;
+                spawnClassBullet(backAngle1, 1.05, 7.2, 31, 0.60, 0.76, 40, 0);
+                spawnClassBullet(backAngle2, 1.05, 7.2, 31, 0.60, 0.76, 40, 0);
+                jetBackRecoilTopVel = Math.max(jetBackRecoilTopVel, 1.65);
+                jetBackRecoilTop = Math.min(13, Math.max(jetBackRecoilTop, 4.4));
+                jetBackRecoilBotVel = Math.max(jetBackRecoilBotVel, 1.65);
+                jetBackRecoilBot = Math.min(13, Math.max(jetBackRecoilBot, 4.4));
+                player.recoilVx += cosA * 1.45;
+                player.recoilVy += sinA * 1.45;
+            }
+        },
+        resetState: () => {
+            twinSideToggle = 0; twinRecoilTop = 0; twinRecoilTopVel = 0; twinRecoilBot = 0; twinRecoilBotVel = 0;
+            jetBackRecoilTop = 0; jetBackRecoilTopVel = 0;
+            jetBackRecoilBot = 0; jetBackRecoilBotVel = 0;
+            hornetCycleCount = 0;
+        }
+    },
     jet: {
         id: 'jet', label: 'Jet', tier: 30, zoom: 1.0, reloadMult: 0.88,
         card: { cardBg: '#f7de86', cardBorder: '#a88f38', barBg: 'rgba(136, 112, 36, 0.72)' },
-        evolutions: ['rocket', 'wing', 'rammer', 'dart', 'viper'],
+        evolutions: ['rocket', 'wing', 'rammer', 'dart', 'viper', 'hornet'],
         drawBarrels: (ctx, { drawGun }) => {
             drawGun(0 - player.recoilOffset, -10.5, 43, 21, 3);
             const jetSpread = 0.42;
@@ -6249,6 +6327,7 @@ let jetBackRecoilBotVel = 0;
 let rammerCycleCount = 0;
 let dartCycleCount = 0;
 let viperCycleCount = 0;
+let hornetCycleCount = 0;
 let repeaterSubRecoil = 0;
 let repeaterSubRecoilVel = 0;
 let mgSideToggle = 0;
@@ -8287,6 +8366,17 @@ function draw(dtSec = 1 / 60) {
                 ctx.rotate(Math.PI + 0.42);
                 drawBotGun(0 - (bBs ? bBs.jetBackRecoilBot : bRecoil), -7.8, 40, 15.6, 2.8);
                 ctx.restore();
+            } else if (botClass === 'hornet') {
+                drawBotGun(0 - (bBs ? bBs.twinRecoilTop : bRecoil), -18.5, 44, 18.5, 2.5);
+                drawBotGun(0 - (bBs ? bBs.twinRecoilBot : bRecoil), 0, 44, 18.5, 2.5);
+                ctx.save();
+                ctx.rotate(Math.PI - 0.42);
+                drawBotGun(0 - (bBs ? bBs.jetBackRecoilTop : bRecoil), -7.8, 40, 15.6, 2.8);
+                ctx.restore();
+                ctx.save();
+                ctx.rotate(Math.PI + 0.42);
+                drawBotGun(0 - (bBs ? bBs.jetBackRecoilBot : bRecoil), -7.8, 40, 15.6, 2.8);
+                ctx.restore();
             } else if (botClass === 'rocket') {
                 drawBotGun(0 - bRecoil, -10.5, 43, 21, 3);
                 const rDefs = [
@@ -8482,6 +8572,17 @@ function draw(dtSec = 1 / 60) {
                 } else if (opClass === 'viper') {
                     drawNetGun(24 - (opBs ? opBs.repeaterSubRecoil : opRecoil), -8.2, 36, 16.4, 2.8);
                     drawNetGun(0 - opRecoil, -9.5, 55, 19, 3);
+                    ctx.save();
+                    ctx.rotate(Math.PI - 0.42);
+                    drawNetGun(0 - (opBs ? opBs.jetBackRecoilTop : opRecoil), -7.8, 40, 15.6, 2.8);
+                    ctx.restore();
+                    ctx.save();
+                    ctx.rotate(Math.PI + 0.42);
+                    drawNetGun(0 - (opBs ? opBs.jetBackRecoilBot : opRecoil), -7.8, 40, 15.6, 2.8);
+                    ctx.restore();
+                } else if (opClass === 'hornet') {
+                    drawNetGun(0 - (opBs ? opBs.twinRecoilTop : opRecoil), -18.5, 44, 18.5, 2.5);
+                    drawNetGun(0 - (opBs ? opBs.twinRecoilBot : opRecoil), 0, 44, 18.5, 2.5);
                     ctx.save();
                     ctx.rotate(Math.PI - 0.42);
                     drawNetGun(0 - (opBs ? opBs.jetBackRecoilTop : opRecoil), -7.8, 40, 15.6, 2.8);
