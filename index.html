@@ -4454,11 +4454,13 @@ function drawUpgradeBars(ctx) {
     drawUpgradeColumn(ctx, allStats, leftX, baseY, showAlwaysInSandbox, colAlpha);
 }
 
-function handleUpgradeTapOrClick(clientX, clientY) {
-    if (inMenu || isGameOver || (!isCustomRoomMode() && upgradePoints <= 0)) return false;
+function handleUpgradeTapOrClick(clientX, clientY, isTouch = false) {
+    if (inMenu || isGameOver || !(isCustomRoomMode() || isLocalSandboxActive() || upgradePoints > 0)) return false;
+    const padX = isTouch ? 6 : 0;
+    const padY = isTouch ? 4 : 0;
     for (let i = upgradeHitboxes.length - 1; i >= 0; i--) {
         const hb = upgradeHitboxes[i];
-        if (clientX >= hb.x && clientX <= hb.x + hb.w && clientY >= hb.y && clientY <= hb.y + hb.h) {
+        if (clientX >= hb.x - padX && clientX <= hb.x + hb.w + padX && clientY >= hb.y - padY && clientY <= hb.y + hb.h + padY) {
             return spendUpgradePoint(hb.statId);
         }
     }
@@ -7271,8 +7273,11 @@ const MAX_JOY_RADIUS = 55;
 
 canvas.addEventListener('touchstart', (e) => {
     if (inMenu || isGameOver) return;
+    const rect = canvas.getBoundingClientRect();
     for (let touch of e.changedTouches) {
-        if (handleSandboxUiTapOrClick(touch.clientX, touch.clientY) || handleClassCardTapOrClick(touch.clientX, touch.clientY) || handleUpgradeTapOrClick(touch.clientX, touch.clientY)) {
+        const tapX = touch.clientX - rect.left;
+        const tapY = touch.clientY - rect.top;
+        if (handleSandboxUiTapOrClick(tapX, tapY) || handleClassCardTapOrClick(tapX, tapY) || handleUpgradeTapOrClick(tapX, tapY, true)) {
             e.preventDefault();
             return;
         }
