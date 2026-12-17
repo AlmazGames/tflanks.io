@@ -13,7 +13,7 @@ const CUSTOM_SHAPE_COUNT = 12;
 const MAX_CUSTOM_ROOMS = 3;
 
 let worldSize = BASE_WORLD_SIZE;
-const TICK_RATE = 20;
+const TICK_RATE = 15;
 const STEP_SCALE = 60 / TICK_RATE;
 const SPEED_MULT = 3;
 
@@ -704,6 +704,47 @@ function updatePlayerBarrelSprings(p) {
     if (val > maxSpring) maxSpring = val;
   }
   p.recoil = Math.round(maxSpring * 10) / 10;
+}
+
+function hasActiveBarrelRecoil(p) {
+  if (!p) return false;
+  if ((p.recoil || 0) > 0 || (p.recoilOffset || 0) > 0 || Math.abs(p.recoilVel || 0) >= 0.02) return true;
+  const scalarPairs = [
+    ['twinRecoilTop', 'twinRecoilTopVel'],
+    ['twinRecoilBot', 'twinRecoilBotVel'],
+    ['flankRecoilBack', 'flankRecoilBackVel'],
+    ['twinFlankRecoilBackTop', 'twinFlankRecoilBackTopVel'],
+    ['twinFlankRecoilBackBot', 'twinFlankRecoilBackBotVel'],
+    ['jetBackRecoilTop', 'jetBackRecoilTopVel'],
+    ['jetBackRecoilBot', 'jetBackRecoilBotVel'],
+    ['repeaterSubRecoil', 'repeaterSubRecoilVel'],
+    ['starStraightRecoil', 'starStraightRecoilVel'],
+    ['starDiagRecoil', 'starDiagRecoilVel']
+  ];
+  for (const [vKey, sKey] of scalarPairs) {
+    if ((p[vKey] || 0) > 0 || Math.abs(p[sKey] || 0) >= 0.02) return true;
+  }
+  const arrayPairs = [
+    ['triadRecoilTop', 'triadRecoilTopVel'],
+    ['triadRecoilBot', 'triadRecoilBotVel'],
+    ['rocketRearRecoil', 'rocketRearRecoilVel'],
+    ['wingRearRecoil', 'wingRearRecoilVel']
+  ];
+  for (const [vArrKey, sArrKey] of arrayPairs) {
+    const vArr = p[vArrKey];
+    const sArr = p[sArrKey];
+    if (Array.isArray(vArr)) {
+      for (let i = 0; i < vArr.length; i++) {
+        if ((vArr[i] || 0) > 0) return true;
+      }
+    }
+    if (Array.isArray(sArr)) {
+      for (let i = 0; i < sArr.length; i++) {
+        if (Math.abs(sArr[i] || 0) >= 0.02) return true;
+      }
+    }
+  }
+  return false;
 }
 
 function buildBarrelStateSnapshot(p) {
@@ -2248,7 +2289,7 @@ const server = http.createServer((req, res) => {
   res.end('Not found');
 });
 
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, perMessageDeflate: true });
 
 wss.on('connection', (ws) => {
   const id = 'p_' + (nextPlayerId++);
@@ -2456,52 +2497,48 @@ wss.on('connection', (ws) => {
   });
 });
 
-setInterval(() => {
-  stepPhysics();
+function serializeRoomWorld(room) {
+  const publicPlayers = Array.from(room.players.values()).filter(p => p.alive).map(p => ({
+    id: p.id,
+    name: p.name,
+    x: Math.round(p.x * 10) / 10,
+    y: Math.round(p.y * 10) / 10,
+    vx: Math.round(p.vx * 1000) / 1000,
+    vy: Math.round(p.vy * 1000) / 1000,
+    recoilVx: Math.round(p.recoilVx * 1000) / 1000,
+    recoilVy: Math.round(p.recoilVy * 1000) / 1000,
+    angle: Math.round(p.angle * 1000) / 1000,
+    radius: p.radius,
+    color: p.color || '#fc7677',
+    hp: Math.round(p.hp * 10) / 10,
+    maxHp: Math.round(p.maxHp * 10) / 10,
+    score: Math.floor(p.score),
+    tankClass: p.tankClass,
+    recoil: Math.round(p.recoil * 10) / 10,
+    ...(hasActiveBarrelRecoil(p) ? { barrelState: buildBarrelStateSnapshot(p) } : {}),
+    upgradePoints: p.upgradePoints,
+    stats: p.stats,
+    alive: p.alive
+  }));
 
-  for (const room of rooms.values()) {
-    if (room.players.size === 0) continue;
+  const publicBots = room.bots.filter(b => b.respawnTimer <= 0 && b.hp > 0).map(b => ({
+    id: b.id,
+    name: b.name,
+    x: Math.round(b.x * 10) / 10,
+    y: Math.round(b.y * 10) / 10,
+    angle: Math.round(b.angle * 1000) / 1000,
+    radius: b.radius,
+    color: b.color,
+    hp: Math.round(b.hp * 10) / 10,
+    maxHp: Math.round(b.maxHp * 10) / 10,
+    score: Math.floor(b.score),
+    tankClass: b.tankClass,
+    recoil: Math.round((b.recoil || 0) * 10) / 10,
+    ...(hasActiveBarrelRecoil(b) ? { barrelState: buildBarrelStateSnapshot(b) } : {})
+  }));
 
-    const publicPlayers = Array.from(room.players.values()).filter(p => p.alive).map(p => ({
-      id: p.id,
-      name: p.name,
-      x: Math.round(p.x * 10) / 10,
-      y: Math.round(p.y * 10) / 10,
-      vx: Math.round(p.vx * 1000) / 1000,
-      vy: Math.round(p.vy * 1000) / 1000,
-      recoilVx: Math.round(p.recoilVx * 1000) / 1000,
-      recoilVy: Math.round(p.recoilVy * 1000) / 1000,
-      angle: Math.round(p.angle * 1000) / 1000,
-      radius: p.radius,
-      color: p.color || '#fc7677',
-      hp: Math.round(p.hp * 10) / 10,
-      maxHp: Math.round(p.maxHp * 10) / 10,
-      score: Math.floor(p.score),
-      tankClass: p.tankClass,
-      recoil: Math.round(p.recoil * 10) / 10,
-      barrelState: buildBarrelStateSnapshot(p),
-      upgradePoints: p.upgradePoints,
-      stats: p.stats,
-      alive: p.alive
-    }));
-
-    const publicBots = room.bots.filter(b => b.respawnTimer <= 0 && b.hp > 0).map(b => ({
-      id: b.id,
-      name: b.name,
-      x: Math.round(b.x * 10) / 10,
-      y: Math.round(b.y * 10) / 10,
-      angle: Math.round(b.angle * 1000) / 1000,
-      radius: b.radius,
-      color: b.color,
-      hp: Math.round(b.hp * 10) / 10,
-      maxHp: Math.round(b.maxHp * 10) / 10,
-      score: Math.floor(b.score),
-      tankClass: b.tankClass,
-      recoil: Math.round((b.recoil || 0) * 10) / 10,
-      barrelState: buildBarrelStateSnapshot(b)
-    }));
-
-    const publicShapes = room.shapes.map(s => ({
+  const publicShapes = room.shapes.map(s => {
+    const item = {
       id: s.id,
       x: Math.round(s.x * 10) / 10,
       y: Math.round(s.y * 10) / 10,
@@ -2509,28 +2546,64 @@ setInterval(() => {
       radius: s.radius,
       sides: s.sides,
       color: s.color,
-      hp: Math.round(s.hp * 10) / 10,
       maxHp: Math.round(s.maxHp * 10) / 10
-    }));
+    };
+    if (s.hp < s.maxHp) {
+      item.hp = Math.round(s.hp);
+    }
+    return item;
+  });
 
-    const publicBullets = room.bullets.map(bl => ({
+  const publicBullets = room.bullets.map(bl => {
+    const alphaRatio = bl.initialDamage ? Math.max(0.25, Math.min(1, bl.damage / bl.initialDamage)) : 1;
+    const item = {
       id: bl.id,
-      ownerId: bl.ownerId,
-      ownerType: bl.ownerType,
       x: Math.round(bl.x * 10) / 10,
       y: Math.round(bl.y * 10) / 10,
       radius: Math.round(bl.radius * 10) / 10,
       color: bl.color,
       life: bl.life,
-      maxLife: bl.maxLife,
-      alphaRatio: bl.initialDamage ? Math.max(0.25, Math.min(1, bl.damage / bl.initialDamage)) : 1
-    }));
+      maxLife: bl.maxLife
+    };
+    if (alphaRatio < 1) {
+      item.alphaRatio = alphaRatio;
+    }
+    return item;
+  });
 
-    const currentWorldSize = Math.round(room.worldSize);
+  return {
+    worldSize: Math.round(room.worldSize),
+    players: publicPlayers,
+    bots: publicBots,
+    shapes: publicShapes,
+    bullets: publicBullets
+  };
+}
+
+let serverTickCounter = 0;
+
+setInterval(() => {
+  stepPhysics();
+  serverTickCounter++;
+  const sendMenuTick = (serverTickCounter % 3 === 0);
+
+  const roomSnapshots = new Map();
+  for (const room of rooms.values()) {
+    if (room.players.size > 0 || room.id === 'ffa') {
+      roomSnapshots.set(room.id, serializeRoomWorld(room));
+    }
+  }
+
+  for (const room of rooms.values()) {
+    if (room.players.size === 0) continue;
+
+    const snap = roomSnapshots.get(room.id) || serializeRoomWorld(room);
     const isCustomRoom = room.type === 'custom';
 
     for (const p of room.players.values()) {
       if (p.ws.readyState !== 1) continue;
+      if (!p.alive && !sendMenuTick) continue;
+
       const isRoomOwner = isCustomRoom ? (room.ownerId === p.id) : false;
       const selfSnapshot = {
         id: p.id,
@@ -2549,7 +2622,7 @@ setInterval(() => {
         score: Math.floor(p.score),
         tankClass: p.tankClass,
         recoil: Math.round(p.recoil * 10) / 10,
-        barrelState: buildBarrelStateSnapshot(p),
+        ...(hasActiveBarrelRecoil(p) ? { barrelState: buildBarrelStateSnapshot(p) } : {}),
         upgradePoints: p.upgradePoints,
         stats: p.stats,
         respawnScore: room.type === 'ffa' ? Math.floor((p.lastDeathScore || 0) * 0.5) : 0,
@@ -2568,15 +2641,34 @@ setInterval(() => {
         p.ws.send(JSON.stringify({
           type: 'state',
           selfId: p.id,
-          worldSize: currentWorldSize,
+          worldSize: snap.worldSize,
           ...(includeCustomRoomId ? { roomId: room.id } : {}),
           self: selfSnapshot,
-          players: publicPlayers,
-          bots: publicBots,
-          shapes: publicShapes,
-          bullets: publicBullets
+          players: snap.players,
+          bots: snap.bots,
+          shapes: snap.shapes,
+          bullets: snap.bullets
         }));
       } catch {}
+    }
+  }
+
+  if (sendMenuTick) {
+    const ffaSnap = roomSnapshots.get('ffa') || serializeRoomWorld(ffaRoom);
+    for (const p of players.values()) {
+      if (!p.alive && !p.roomId && p.ws && p.ws.readyState === 1) {
+        try {
+          p.ws.send(JSON.stringify({
+            type: 'state',
+            selfId: p.id,
+            worldSize: ffaSnap.worldSize,
+            players: ffaSnap.players,
+            bots: ffaSnap.bots,
+            shapes: ffaSnap.shapes,
+            bullets: ffaSnap.bullets
+          }));
+        } catch {}
+      }
     }
   }
 }, 1000 / TICK_RATE);
