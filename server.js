@@ -370,7 +370,7 @@ const CLASS_RELOAD_MULTS = {
   triad: 0.68,
   mega: 2.05,
   deadeye: 1.78,
-  streamliner: 1.65
+  streamliner: 1.85
 };
 
 function initPlayerBarrelState(p) {
@@ -1288,8 +1288,8 @@ function firePlayerClass(room, p, ownerType = 'player') {
     p.recoilVx -= fCos * 0.16;
     p.recoilVy -= fSin * 0.16;
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.0, 1.8, 1.0);
-    for (const d of [3, 6, 9, 12]) {
-      p.pendingShots.push({ delay: d, kind: 'streamlinerSub', baseAngle: a, ownerType });
+    for (const d of [6, 12, 18, 24]) {
+      p.pendingShots.push({ delay: d, kind: 'streamlinerSub', ownerType });
     }
   } else {
     spawnPlayerClassBullet(room, p, a, 1.0, 10, 36, 1.0, 1.0, 42, 0, 0.12, ownerType);
@@ -1301,7 +1301,7 @@ function firePlayerClass(room, p, ownerType = 'player') {
   const mult = Object.prototype.hasOwnProperty.call(CLASS_RELOAD_MULTS, cls) ? CLASS_RELOAD_MULTS[cls] : 1.0;
   const minReload = cls === 'machine_gun' ? 7 : (cls === 'sprayer' ? 10 : 16);
   const computedReload = Math.max(minReload, Math.round(baseReload * mult));
-  p.reload = (cls === 'streamliner') ? Math.max(computedReload, Math.round(baseReload * 1.65)) : computedReload;
+  p.reload = (cls === 'streamliner') ? Math.max(computedReload, Math.round(baseReload * 1.85)) : computedReload;
 }
 
 // ============================================================================
