@@ -441,27 +441,35 @@
     
         /* --- CUSTOM GAMES & CUSTOM ROOM MINIMALIST FLAT UI --- */
         #customGamesBtn {
-            width: 100%;
-            height: 38px;
-            border-radius: 11px;
-            border: 2.5px solid #35687a;
-            background: #38bdf0;
+            position: fixed;
+            top: max(16px, env(safe-area-inset-top));
+            right: max(16px, env(safe-area-inset-right));
+            height: 36px;
+            padding: 0 14px;
+            border-radius: 8px;
+            border: 2px solid #2b2b2b;
+            background: #474747;
             color: #ffffff;
-            font-size: 15px;
+            font-size: 14px;
             font-weight: 700;
-            letter-spacing: 0.3px;
+            letter-spacing: 0.25px;
             cursor: pointer;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 7px;
-            transition: background 0.14s ease, transform 0.1s ease;
+            gap: 6px;
+            z-index: 35;
+            pointer-events: auto;
+            transition: background 0.12s ease;
         }
         #customGamesBtn:hover {
-            background: #29aee0;
+            background: #555555;
         }
         #customGamesBtn:active {
-            transform: scale(0.98);
+            background: #3b3b3b;
+        }
+        #customGamesBtn.hidden-in-battle {
+            display: none;
         }
 
         .flat-modal-backdrop {
@@ -766,6 +774,14 @@
 <body>
 
 <canvas id="gameCanvas"></canvas>
+<button id="customGamesBtn" type="button">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+        <line x1="9" y1="4" x2="9" y2="20"></line>
+        <line x1="15" y1="4" x2="15" y2="20"></line>
+    </svg>
+    <span>Custom Games</span>
+</button>
 <div id="connectingOverlay"><div class="connecting-label">Connecting...</div></div>
 
 <div id="menuOverlay">
@@ -788,14 +804,6 @@
                 <button id="playBtn" type="button">PLAY</button>
                 <a id="wikiBtn" href="https://tflanksio.fandom.com/ru/" target="_blank" rel="noopener noreferrer">Wiki</a>
             </div>
-            <button id="customGamesBtn" type="button">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="3" y="4" width="18" height="16" rx="2"></rect>
-                    <line x1="9" y1="4" x2="9" y2="20"></line>
-                    <line x1="15" y1="4" x2="15" y2="20"></line>
-                </svg>
-                <span>Custom Games</span>
-            </button>
             <div id="respawnHint" aria-live="polite"></div>
         </div>
 
@@ -1415,6 +1423,13 @@ function positionCustomRoomGearAndPopover() {
     }
 }
 
+function updateCustomGamesButtonVisibility() {
+    if (!customGamesBtn) return;
+    const hideInBattle = !inMenu && !isGameOver && player.alive === true;
+    if (hideInBattle) customGamesBtn.classList.add('hidden-in-battle');
+    else customGamesBtn.classList.remove('hidden-in-battle');
+}
+
 function enterCustomRoomSession() {
     setRespawnHintLevel(null);
     closeCustomGamesModal();
@@ -1426,6 +1441,7 @@ function enterCustomRoomSession() {
     player.hp = player.maxHp || 100;
     inMenu = false;
     menuOverlay.classList.add('hidden');
+    updateCustomGamesButtonVisibility();
     onlineWaitingState = false;
     setConnectingOverlay(false);
     refreshHudOnJoin();
@@ -2160,11 +2176,14 @@ function connectSpectatorSocket() {
             onlineConnected = true;
             const prevRoomId = customRoomState.roomId;
             const srcMeta = data.self || data;
-            const nextRoomId = (typeof srcMeta.roomId === 'string' && srcMeta.roomId)
+            const isSelfAlive = Boolean(data.self && data.self.alive === true && (typeof data.self.hp !== 'number' || data.self.hp > 0));
+            const isSelfDead = Boolean(data.self && (data.self.alive === false || data.self.hp <= 0));
+            const rawNextRoomId = (typeof srcMeta.roomId === 'string' && srcMeta.roomId)
                 ? srcMeta.roomId
                 : (typeof data.roomId === 'string' && data.roomId ? data.roomId : null);
+            const nextRoomId = isSelfDead ? null : rawNextRoomId;
 
-            if (nextRoomId && nextRoomId !== 'ffa') {
+            if (nextRoomId && nextRoomId !== 'ffa' && isSelfAlive) {
                 customRoomState.roomId = nextRoomId;
                 customRoomState.isRoomOwner = Boolean(srcMeta.isRoomOwner ?? data.isRoomOwner);
                 if (typeof (srcMeta.roomMaxPlayers ?? data.roomMaxPlayers) === 'number') {
@@ -2178,7 +2197,7 @@ function connectSpectatorSocket() {
                     enterCustomRoomSession();
                 }
             } else {
-                customRoomState.roomId = nextRoomId;
+                customRoomState.roomId = null;
                 customRoomState.isRoomOwner = false;
                 customRoomState.active = false;
                 closeRoomSettingsPopover();
@@ -2187,11 +2206,11 @@ function connectSpectatorSocket() {
             if (inMenu && data.self && Number(data.self.respawnLevel) > 1) {
                 setRespawnHintLevel(data.self.respawnLevel);
             }
-            if (!inMenu && (isOnlineFfaActive() || isCustomRoomMode())) {
+            if (!inMenu && (isOnlineFfaActive() || isCustomRoomMode()) && isSelfAlive) {
                 onlineWaitingState = false;
                 setConnectingOverlay(false);
             }
-            if (!inMenu && data.self && (data.self.alive === false || data.self.hp <= 0)) {
+            if (!inMenu && isSelfDead) {
                 setRespawnHintLevel(data.respawnLevel);
                 player.hp = 0;
                 player.displayHp = 0;
@@ -2261,6 +2280,7 @@ function connectOnlineFfa(nick) {
         onlineConnected = true;
         inMenu = false;
         menuOverlay.classList.add('hidden');
+        updateCustomGamesButtonVisibility();
         onlineWaitingState = false;
         setConnectingOverlay(false);
         sendJoinPayload(onlineSocket, joinNick, modeId);
@@ -2272,6 +2292,7 @@ function connectOnlineFfa(nick) {
         const pendingWs = onlineSocket;
         inMenu = false;
         menuOverlay.classList.add('hidden');
+        updateCustomGamesButtonVisibility();
         onlineWaitingState = true;
         setConnectingOverlay(true);
         pendingWs.addEventListener('open', () => {
@@ -2346,6 +2367,7 @@ function startGameFromMenu() {
     } else {
         inMenu = false;
         menuOverlay.classList.add('hidden');
+        updateCustomGamesButtonVisibility();
         onlineWaitingState = false;
         setConnectingOverlay(false);
         refreshHudOnJoin();
@@ -2367,6 +2389,7 @@ function openMainMenu() {
     spectatorCam.transitionTimer = 0;
     spectatorCam.arcInitialized = false;
     menuOverlay.classList.remove('hidden');
+    updateCustomGamesButtonVisibility();
     connectSpectatorSocket();
 }
 
