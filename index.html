@@ -815,7 +815,7 @@
             position: fixed;
             left: 16px;
             display: none;
-            grid-template-columns: repeat(2, 88px);
+            grid-template-columns: repeat(2, 104px);
             gap: 8px;
             padding: 2px;
             overflow-y: auto;
@@ -841,14 +841,14 @@
         @media (max-width: 819px) {
             #classPickerPanel {
                 left: 12px;
-                grid-template-columns: repeat(2, 72px);
+                grid-template-columns: repeat(2, 82px);
                 gap: 8px;
             }
         }
         .class-choice-card {
             position: relative;
-            width: 88px;
-            height: 88px;
+            width: 104px;
+            height: 104px;
             border-radius: 2px;
             border: 2px solid #222222;
             padding: 0;
@@ -862,8 +862,8 @@
         }
         @media (max-width: 819px) {
             .class-choice-card {
-                width: 72px;
-                height: 72px;
+                width: 82px;
+                height: 82px;
             }
         }
         .class-choice-card:hover {
@@ -3087,6 +3087,9 @@ function connectSpectatorSocket() {
                 roomsListError.textContent = errMsg;
             }
         } else if (data.type === 'state') {
+            if (!inMenu && !isCustomRoomMode() && GAME_MODES[currentModeIndex]?.id === 'sandbox') {
+                return;
+            }
             onlineConnected = true;
             const prevRoomId = customRoomState.roomId;
             const srcMeta = data.self || data;
@@ -3259,21 +3262,50 @@ function startGameFromMenu() {
     autospinEnabled = false;
     toasts.length = 0;
     selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
-    if (!isOnlineFfaActive()) {
+
+    const isLocalSandboxStart = !isOnlineFfaActive() && !isCustomRoomMode() && GAME_MODES[currentModeIndex]?.id === 'sandbox';
+    if (isLocalSandboxStart) {
+        customRoomState.active = false;
+        customRoomState.roomId = null;
+        customRoomState.isRoomOwner = false;
+        onlineWorldSize = 2400;
+        targetOnlineWorldSize = 2400;
+        clearInterpolationBuffers();
+        shapes.length = 0;
+        bullets.length = 0;
+        botBullets.length = 0;
+        delayedTankShots.length = 0;
+        resetPlayer();
+        const safeCenter = 2400 / 2;
+        const offsetX = (Math.random() * 2 - 1) * 120;
+        const offsetY = (Math.random() * 2 - 1) * 120;
+        player.x = Math.max(200, Math.min(2400 - 200, safeCenter + offsetX));
+        player.y = Math.max(200, Math.min(2400 - 200, safeCenter + offsetY));
+        player.vx = 0;
+        player.vy = 0;
+        player.recoilVx = 0;
+        player.recoilVy = 0;
+        spectatorCam.x = player.x;
+        spectatorCam.y = player.y;
+    } else if (!isOnlineFfaActive()) {
         clearInterpolationBuffers();
         rebuildWorldShapes();
         resetLeaderboardBots();
+        resetPlayer();
+    } else {
+        resetPlayer();
     }
-    resetPlayer();
 
     // Плавный переход камеры из режима наблюдателя на танк игрока
     spectatorCam.targetId = null;
     spectatorCam.transitionTimer = 0;
     spectatorCam.arcInitialized = false;
-    spectatorCam.x = prevCamX;
-    spectatorCam.y = prevCamY;
+    if (!isLocalSandboxStart) {
+        spectatorCam.x = prevCamX;
+        spectatorCam.y = prevCamY;
+    }
     spectatorCam.zoom = prevCamZoom;
-    spectatorCam.handoverBlend = 1.0;
+    spectatorCam.handoverBlend = isLocalSandboxStart ? 0 : 1.0;
 
     player.alive = true;
     player.hp = player.maxHp || 100;
@@ -4549,12 +4581,21 @@ function getLevelState(currentScore) {
     };
 }
 
-function drawBottomHud(ctx) {
+function drawBottomHud(ctx, dtSec = 1 / 60) {
     if (inMenu) return;
 
     const { level, targetProgress } = getLevelState(score);
-    smoothProgress += (targetProgress - smoothProgress) * 0.14;
-    if (Math.abs(targetProgress - smoothProgress) < 0.001) {
+    const hudTimeScale = Math.max(0.25, Math.min(2.5, dtSec * 60));
+    const progAlpha = 1 - Math.pow(1 - 0.24, hudTimeScale);
+    if (targetProgress + 0.08 < smoothProgress && level > 1) {
+        smoothProgress += (1.02 - smoothProgress) * Math.min(1, progAlpha * 1.45);
+        if (smoothProgress >= 0.995) {
+            smoothProgress = targetProgress * 0.35;
+        }
+    } else {
+        smoothProgress += (targetProgress - smoothProgress) * progAlpha;
+    }
+    if (Math.abs(targetProgress - smoothProgress) < 0.0015) {
         smoothProgress = targetProgress;
     }
 
@@ -4786,6 +4827,87 @@ function spendUpgradePoint(statId) {
         onlineSocket.send(JSON.stringify({ type: 'upgrade_stat', statId }));
     }
     return true;
+}
+
+const MAX_LEVEL_UP_CAP = 45;
+const LEVEL_UP_HOLD_INTERVAL_MS = 95;
+let levelUpHoldTimer = null;
+
+function isFfaModeSelected() {
+    return GAME_MODES[currentModeIndex]?.id === 'ffa';
+}
+
+function isLocalSandboxActive() {
+    return !inMenu && !isGameOver && player.alive === true && !isCustomRoomMode() && GAME_MODES[currentModeIndex]?.id === 'sandbox';
+}
+
+function canUseLevelUpKeyN() {
+    if (inMenu || isGameOver || player.alive !== true) return false;
+    const isCustom = isCustomRoomMode();
+    const isSandboxMode = isLocalSandboxActive();
+    if (!isCustom && !isSandboxMode) return false;
+    if (!isCustom && isFfaModeSelected()) return false;
+    return true;
+}
+
+function advanceOfflineSandboxOneLevel() {
+    const curState = getLevelState(score);
+    if (curState.level >= MAX_LEVEL_UP_CAP) {
+        return false;
+    }
+    const targetLevel = Math.min(MAX_LEVEL_UP_CAP, curState.level + 1);
+    ensureLevelThresholds(targetLevel);
+    const nextThreshold = levelThresholds[targetLevel];
+    if (typeof nextThreshold === 'number' && nextThreshold > score) {
+        score = nextThreshold;
+    } else {
+        score += 500;
+    }
+    checkLevelUpPoints();
+    updateTankScale();
+    syncClassPickerDom(performance.now());
+    return true;
+}
+
+function triggerLevelUpStep() {
+    if (!canUseLevelUpKeyN()) {
+        stopLevelUpHoldTimer();
+        return false;
+    }
+    const { level } = getLevelState(score);
+    if (level >= MAX_LEVEL_UP_CAP) {
+        stopLevelUpHoldTimer();
+        return false;
+    }
+    if (isLocalSandboxActive()) {
+        const progressed = advanceOfflineSandboxOneLevel();
+        if (!progressed) stopLevelUpHoldTimer();
+        return progressed;
+    }
+    const wsOpen = Boolean(onlineSocket && onlineSocket.readyState === WebSocket.OPEN);
+    if (wsOpen && isCustomRoomMode()) {
+        onlineSocket.send(JSON.stringify({ type: 'level_up' }));
+        return true;
+    }
+    return false;
+}
+
+function startLevelUpHoldTimer() {
+    if (levelUpHoldTimer !== null) return;
+    levelUpHoldTimer = setInterval(() => {
+        if (!keys['KeyN'] || !canUseLevelUpKeyN()) {
+            stopLevelUpHoldTimer();
+            return;
+        }
+        triggerLevelUpStep();
+    }, LEVEL_UP_HOLD_INTERVAL_MS);
+}
+
+function stopLevelUpHoldTimer() {
+    if (levelUpHoldTimer !== null) {
+        clearInterval(levelUpHoldTimer);
+        levelUpHoldTimer = null;
+    }
 }
 
 function checkLevelUpPoints() {
@@ -5866,9 +5988,9 @@ function syncClassPickerDom(nowMs = performance.now()) {
     classPickerPanelEl.style.maxHeight = `${panelMaxH}px`;
     classPickerPanelEl.classList.add('open');
 
-    const cardSize = isMobileLike ? 72 : 88;
-    const previewW = isMobileLike ? 48 : 58;
-    const previewH = isMobileLike ? 46 : 56;
+    const cardSize = isMobileLike ? 82 : 104;
+    const previewW = isMobileLike ? 58 : 74;
+    const previewH = isMobileLike ? 56 : 72;
     const sig = items.map(it => `${it.id}:${selectedTankClass === it.id ? 1 : 0}:${cardSize}`).join('|');
 
     if (sig !== lastRenderedClassSignature) {
@@ -5930,7 +6052,7 @@ function syncClassPickerDom(nowMs = performance.now()) {
         });
     }
 
-    const spinBase = (nowMs || performance.now()) * 0.00085;
+    const spinBase = (nowMs || performance.now()) * 0.00045;
     for (const entry of classPickerCardItems) {
         const pCtx = entry.canvas.getContext('2d');
         if (!pCtx) continue;
@@ -5938,7 +6060,7 @@ function syncClassPickerDom(nowMs = performance.now()) {
         pCtx.setTransform(1, 0, 0, 1, 0, 0);
         pCtx.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
         pCtx.scale(dpr, dpr);
-        const scaleFactor = isMobileLike ? 0.78 : 0.92;
+        const scaleFactor = isMobileLike ? 0.92 : 1.18;
         pCtx.translate(entry.w / 2, entry.h / 2 + 1);
         pCtx.scale(scaleFactor, scaleFactor);
         drawMiniClassPreview(pCtx, 0, 0, entry.id, '#00b2e1', spinBase + entry.idx * 0.55);
@@ -6552,8 +6674,14 @@ window.addEventListener('keydown', e => {
     if (e.code === 'KeyE' && !e.repeat) {
         autofireEnabled = !autofireEnabled;
         pushToast(autofireEnabled ? 'Autofire enabled.' : 'Autofire disabled.');
-    } else if (e.code === 'KeyN' && !e.repeat && player.alive === true && isSandboxOrCustomRoom()) {
-        sendWsMessage({ type: 'level_up' });
+    } else if (e.code === 'KeyN' && canUseLevelUpKeyN()) {
+        e.preventDefault();
+        if (!e.repeat) {
+            triggerLevelUpStep();
+            startLevelUpHoldTimer();
+        } else if (!levelUpHoldTimer) {
+            triggerLevelUpStep();
+        }
     } else if (e.code === 'KeyC' && !e.repeat) {
         autospinEnabled = !autospinEnabled;
         if (!autospinEnabled && !joysticks.aim.active) aimAtLastCursor();
@@ -6570,7 +6698,15 @@ window.addEventListener('keydown', e => {
         }
     }
 });
-window.addEventListener('keyup', e => keys[e.code] = false);
+window.addEventListener('keyup', e => {
+    keys[e.code] = false;
+    if (e.code === 'KeyN') {
+        stopLevelUpHoldTimer();
+    }
+});
+window.addEventListener('blur', () => {
+    stopLevelUpHoldTimer();
+});
 
 canvas.addEventListener('mousemove', e => {
     lastMouseX = e.clientX;
@@ -7640,7 +7776,7 @@ function draw(dtSec = 1 / 60) {
         drawLeaderboard(ctx);
         drawClassChoiceCards(ctx);
         drawUpgradeBars(ctx);
-        drawBottomHud(ctx);
+        drawBottomHud(ctx, dtSec);
         drawSandboxPickerScreen(ctx);
     }
 
