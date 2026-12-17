@@ -1300,7 +1300,7 @@ let autospinEnabled = false;
 
 const TOP_STACK_MAX = 5;
 const TOP_STACK_TOP_Y = 14;
-const TOP_STACK_PILL_H = 22;
+const TOP_STACK_PILL_H = 25;
 const TOP_STACK_GAP = 3;
 const TOP_STACK_LIFE_SEC = 3.0;
 const TOP_STACK_FONT = '700 13.5px sans-serif';
@@ -1310,8 +1310,9 @@ function pushTopNotification(text) {
     if (!text) return;
     const item = {
         text: String(text),
-        y: TOP_STACK_TOP_Y - 12,
+        y: TOP_STACK_TOP_Y,
         targetY: TOP_STACK_TOP_Y,
+        exitY: null,
         alpha: 0,
         age: 0,
         maxAge: TOP_STACK_LIFE_SEC,
@@ -1320,7 +1321,10 @@ function pushTopNotification(text) {
     toasts.unshift(item);
     if (toasts.length > TOP_STACK_MAX) {
         for (let i = TOP_STACK_MAX; i < toasts.length; i++) {
-            toasts[i].exiting = true;
+            if (!toasts[i].exiting) {
+                toasts[i].exiting = true;
+                toasts[i].exitY = toasts[i].y;
+            }
         }
     }
 }
@@ -1862,7 +1866,7 @@ document.addEventListener('pointerdown', (e) => {
 // --- CHAT SYSTEM (PC + MOBILE + BUBBLE STACK + SLOW DOWN BANNER) ---
 const CHAT_LIFETIME_MS = 8000;
 const CHAT_MAX_BUBBLES = 4;
-const DIEP_CHAT_BUBBLE_FONT = '700 12px sans-serif';
+const DIEP_CHAT_BUBBLE_FONT = 'bold 14px sans-serif';
 
 const mobileChatBtn = document.getElementById('mobileChatBtn');
 const chatInputWrapper = document.getElementById('chatInputWrapper');
@@ -1917,11 +1921,33 @@ function drawPlayerChatBubbles(ctx, entityKey, wx, wy, radius, hasNickAbove, raw
     const msgs = trackEntityChatMessages(entityKey, rawMessages, nowMs);
     if (!msgs || msgs.length === 0) return;
 
-    const bubbleH = 19;
-    const gapY = 3;
+    const bubbleH = 21;
+    const gapY = 6;
     const stepY = bubbleH + gapY;
-    const baseOffsetY = hasNickAbove ? (radius + 26) : (radius + 13);
-    const fillColor = isSelf ? '#00b2e1' : '#fc7677';
+    const cornerRadius = 10.5;
+    const tankBaseOffsetY = hasNickAbove ? (radius + 26 + 26) : (radius + 26);
+    let minAllowedOffsetY = tankBaseOffsetY;
+
+    if (isSelf && isChatInputFocused() && chatInputWrapper && chatInput) {
+        const inputRect = chatInput.getBoundingClientRect();
+        const zoomVal = (typeof getCameraZoom === 'function' && getCameraZoom() > 0) ? getCameraZoom() : 1;
+        const screenX = width / 2 + (wx - spectatorCam.x) * zoomVal;
+        const screenY = height / 2 + (wy - spectatorCam.y) * zoomVal;
+        const padX = 12;
+        const padY = 8;
+        const overlapsInputX =
+            screenX >= inputRect.left - padX &&
+            screenX <= inputRect.right + padX &&
+            screenY >= inputRect.top - padY &&
+            screenY <= inputRect.bottom + padY + 90;
+        if (overlapsInputX) {
+            const worldInputTop = spectatorCam.y + (inputRect.top - height / 2) / zoomVal;
+            const clearAboveInputWorld = (wy - worldInputTop) + 8 / zoomVal;
+            minAllowedOffsetY = Math.max(tankBaseOffsetY, clearAboveInputWorld);
+        }
+    }
+
+    const fillColor = isSelf ? 'rgba(45, 148, 172, 0.56)' : 'rgba(195, 85, 88, 0.56)';
     const smoothRate = 1 - Math.exp(-16 * Math.max(0.001, Math.min(0.05, dtSec)));
 
     ctx.save();
@@ -1933,7 +1959,7 @@ function drawPlayerChatBubbles(ctx, entityKey, wx, wy, radius, hasNickAbove, raw
     for (let i = 0; i < count; i++) {
         const m = msgs[i];
         const stackSlot = (count - 1) - i;
-        const targetOffsetY = baseOffsetY + stackSlot * stepY + bubbleH / 2;
+        const targetOffsetY = minAllowedOffsetY + stackSlot * stepY + bubbleH / 2;
 
         let slotState = chatVisualSlots.get(m.key);
         if (!slotState) {
@@ -1950,7 +1976,7 @@ function drawPlayerChatBubbles(ctx, entityKey, wx, wy, radius, hasNickAbove, raw
         if (finalAlpha <= 0.01) continue;
 
         const textW = ctx.measureText(m.text).width;
-        const boxW = Math.max(22, Math.ceil(textW + 12));
+        const boxW = Math.max(32, Math.ceil(textW + 20));
         const boxX = wx - boxW / 2;
         const boxY = wy - slotState.offsetY - bubbleH / 2;
 
@@ -1958,14 +1984,11 @@ function drawPlayerChatBubbles(ctx, entityKey, wx, wy, radius, hasNickAbove, raw
         ctx.globalAlpha = finalAlpha;
 
         ctx.beginPath();
-        ctx.roundRect(boxX, boxY, boxW, bubbleH, 999);
+        ctx.roundRect(boxX, boxY, boxW, bubbleH, cornerRadius);
         ctx.fillStyle = fillColor;
         ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = '#222222';
-        ctx.stroke();
 
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 3.2;
         ctx.strokeStyle = '#222222';
         ctx.strokeText(m.text, wx, boxY + bubbleH / 2 + 0.5);
         ctx.fillStyle = '#ffffff';
@@ -4303,29 +4326,34 @@ function updateAndDrawToasts(ctx, dtSec = 1 / 60) {
         const t = toasts[i];
         t.age += clampedDt;
 
-        if (visibleIdx >= TOP_STACK_MAX) {
-            t.exiting = true;
-        }
-        if (t.age >= t.maxAge - 0.35) {
-            t.exiting = true;
+        if (visibleIdx >= TOP_STACK_MAX || t.age >= t.maxAge - 0.35) {
+            if (!t.exiting) {
+                t.exiting = true;
+                t.exitY = t.y;
+            }
         }
 
         if (!t.exiting) {
             t.targetY = TOP_STACK_TOP_Y + visibleIdx * stepY;
+            t.y += (t.targetY - t.y) * smoothRate;
             visibleIdx++;
         } else {
-            t.targetY = t.y + 8;
+            if (typeof t.exitY === 'number') {
+                t.y = t.exitY;
+            }
         }
-
-        t.y += (t.targetY - t.y) * smoothRate;
 
         const fadeIn = Math.min(1, t.age / 0.14);
         const fadeOut = t.exiting
             ? Math.max(0, Math.min(1, (t.maxAge - t.age) / 0.35))
             : 1;
         const desiredAlpha = Math.max(0, Math.min(1, fadeIn * fadeOut));
-        t.alpha += (desiredAlpha - t.alpha) * smoothRate;
-        if (t.exiting && (t.age >= t.maxAge || t.alpha <= 0.015)) {
+        if (t.exiting) {
+            t.alpha = desiredAlpha;
+        } else {
+            t.alpha += (desiredAlpha - t.alpha) * smoothRate;
+        }
+        if (t.exiting && (t.age >= t.maxAge || t.alpha <= 0.01)) {
             toasts.splice(i, 1);
             i--;
         }
