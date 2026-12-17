@@ -11,6 +11,15 @@ const BASE_SHAPE_COUNT = 65;
 const CUSTOM_WORLD_SIZE = 600;
 const CUSTOM_SHAPE_COUNT = 12;
 const MAX_CUSTOM_ROOMS = 3;
+const MAX_SERVER_PLAYERS = Math.max(1, parseInt(process.env.MAX_SERVER_PLAYERS || '10', 10));
+
+function getActivePlayersCount() {
+  let count = 0;
+  for (const p of players.values()) {
+    if (p.alive === true) count++;
+  }
+  return count;
+}
 
 let worldSize = BASE_WORLD_SIZE;
 const TICK_RATE = 20;
@@ -2273,6 +2282,27 @@ function spawnPlayerIntoRoom(player, room, nick, mode) {
 }
 
 const server = http.createServer((req, res) => {
+  if (req.url && req.url.startsWith('/info')) {
+    const corsHeaders = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Content-Type': 'application/json; charset=utf-8'
+    };
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, corsHeaders);
+      res.end();
+      return;
+    }
+    const activePlayersCount = getActivePlayersCount();
+    res.writeHead(200, corsHeaders);
+    res.end(JSON.stringify({
+      ok: true,
+      players: activePlayersCount,
+      maxPlayers: MAX_SERVER_PLAYERS,
+      customRooms: getActiveCustomRooms().length
+    }));
+    return;
+  }
   if (req.url === '/' || req.url.startsWith('/index.html')) {
     fs.readFile(INDEX_PATH, (err, data) => {
       if (err) {
@@ -2358,6 +2388,12 @@ wss.on('connection', (ws) => {
       }
       sendRoomsListToClient(ws);
     } else if (msg.type === 'create_custom_room') {
+      if (!player.alive && getActivePlayersCount() >= MAX_SERVER_PLAYERS) {
+        try {
+          ws.send(JSON.stringify({ type: 'custom_error', message: 'Server is full' }));
+        } catch {}
+        return;
+      }
       const customRoomsCount = getActiveCustomRooms().length;
       if (customRoomsCount >= MAX_CUSTOM_ROOMS) {
         try {
@@ -2372,6 +2408,12 @@ wss.on('connection', (ws) => {
       spawnPlayerIntoRoom(player, newRoom, msg.nick, 'custom');
       broadcastRoomsList();
     } else if (msg.type === 'join_custom_room') {
+      if (!player.alive && getActivePlayersCount() >= MAX_SERVER_PLAYERS) {
+        try {
+          ws.send(JSON.stringify({ type: 'custom_error', message: 'Server is full' }));
+        } catch {}
+        return;
+      }
       const targetRoomId = String(msg.roomId || '');
       const targetRoom = rooms.get(targetRoomId);
       if (!targetRoom || targetRoom.type !== 'custom') {
@@ -2439,6 +2481,12 @@ wss.on('connection', (ws) => {
     } else if (msg.type === 'join') {
       const now = Date.now();
       if (player.alive && (now - (player.lastJoinTime || 0)) < 1500) return;
+      if (!player.alive && getActivePlayersCount() >= MAX_SERVER_PLAYERS) {
+        try {
+          ws.send(JSON.stringify({ type: 'custom_error', message: 'Server is full' }));
+        } catch {}
+        return;
+      }
       player.lastJoinTime = now;
 
       const requestedMode = msg.mode === 'sandbox' ? 'sandbox' : 'ffa';
