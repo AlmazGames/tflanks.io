@@ -769,6 +769,137 @@
             font-weight: 700;
         }
 
+    
+        /* --- MINIMALIST FLAT REGION SELECTOR --- */
+        .region-row {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-top: 2px;
+            position: relative;
+        }
+        .region-label {
+            font-size: 13px;
+            font-weight: 700;
+            color: #ffffff;
+            letter-spacing: 0.2px;
+            white-space: nowrap;
+        }
+        .region-dropdown {
+            position: relative;
+            flex: 1;
+            min-width: 0;
+        }
+        .region-toggle {
+            width: 100%;
+            height: 34px;
+            padding: 0 10px;
+            border-radius: 7px;
+            border: 2px solid #484848;
+            background: #f5f5f5;
+            color: #2b2b2b;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+        .region-toggle:hover {
+            background: #ffffff;
+        }
+        .region-toggle-left {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .region-toggle-right {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-shrink: 0;
+            font-size: 12px;
+            color: #484848;
+        }
+        .region-status-offline {
+            color: #888888;
+        }
+        .region-menu {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            background: #f5f5f5;
+            border: 2px solid #484848;
+            border-radius: 7px;
+            display: none;
+            flex-direction: column;
+            overflow: hidden;
+            z-index: 60;
+        }
+        .region-menu.open {
+            display: flex;
+        }
+        .region-option {
+            width: 100%;
+            padding: 7px 10px;
+            border: none;
+            border-bottom: 1px solid #d4d4d4;
+            background: #f5f5f5;
+            color: #2b2b2b;
+            font-size: 12.5px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            text-align: left;
+        }
+        .region-option:last-child {
+            border-bottom: none;
+        }
+        .region-option:hover {
+            background: #e2e2e2;
+        }
+        .region-option.selected {
+            background: #d9f1f9;
+        }
+        .region-option-meta {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11.5px;
+            color: #484848;
+            white-space: nowrap;
+        }
+        .region-ping {
+            color: #666666;
+            font-weight: 600;
+        }
+        .cg-server-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .cg-server-label {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #383838;
+            white-space: nowrap;
+        }
+        .cg-server-select {
+            flex: 1;
+            min-width: 0;
+        }
+
     </style>
 </head>
 <body>
@@ -797,6 +928,20 @@
                     <div class="mode-sub" id="modeSub">Классический спокойный мир</div>
                 </div>
                 <button class="mode-arrow" id="nextModeBtn" type="button" aria-label="Следующий режим">&gt;</button>
+            </div>
+
+            <div class="region-row">
+                <span class="region-label">Region</span>
+                <div class="region-dropdown" id="menuRegionDropdown">
+                    <button type="button" class="region-toggle" id="menuRegionToggle" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="region-toggle-left" id="menuRegionName">Europe #1</span>
+                        <span class="region-toggle-right">
+                            <span id="menuRegionCount">0/5</span>
+                            <span aria-hidden="true">&#9662;</span>
+                        </span>
+                    </button>
+                    <div class="region-menu" id="menuRegionMenu" role="listbox"></div>
+                </div>
             </div>
 
             <div class="nick-row">
@@ -885,6 +1030,11 @@
             <button type="button" class="flat-close-btn" id="closeCustomGamesBtn" aria-label="Close">&times;</button>
         </div>
 
+        <div class="cg-server-row">
+            <label class="cg-server-label" for="cgServerSelect">Server:</label>
+            <select id="cgServerSelect" class="flat-select cg-server-select"></select>
+        </div>
+
         <div class="flat-toolbar-row">
             <button type="button" class="flat-btn-primary" id="toggleCreateRoomBtn">+ Create Room</button>
             <button type="button" class="flat-btn-secondary" id="refreshRoomsBtn">Refresh</button>
@@ -904,6 +1054,10 @@
                     <option value="4">4</option>
                     <option value="5" selected>5</option>
                 </select>
+            </div>
+            <div class="flat-field-group">
+                <label class="flat-field-label" for="newRoomServerSelect">Server</label>
+                <select id="newRoomServerSelect" class="flat-select"></select>
             </div>
             <div class="flat-field-group">
                 <label class="flat-field-label" for="newRoomPasswordInput">Password (Optional)</label>
@@ -1340,6 +1494,8 @@ function openCustomGamesModal() {
     if (roomsListError) roomsListError.textContent = '';
     if (createRoomError) createRoomError.textContent = '';
     if (customGamesModal) customGamesModal.classList.add('open');
+    renderServerSelectors();
+    pollAllServers(false);
     renderCustomRoomsList();
     if (onlineSocket && onlineSocket.readyState === WebSocket.OPEN) {
         onlineSocket.send(JSON.stringify({ type: 'get_rooms' }));
@@ -1606,11 +1762,296 @@ document.addEventListener('pointerdown', (e) => {
 
 // --- ПОДКЛЮЧЕНИЕ К ОНЛАЙН-СЕРВЕРУ FFA (WebSocket) + ИНТЕРПОЛЯЦИЯ ДО 60 FPS ---
 const connectingOverlayEl = document.getElementById('connectingOverlay');
-const ONLINE_SERVER_URL = window.TFLANKS_WS_URL || (
-    location.hostname === 'localhost' || location.hostname === '127.0.0.1'
-        ? 'ws://localhost:8080'
-        : `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`
-);
+const SERVERS = [
+    { id: 'eu1', name: 'Europe #1', defaultMax: 5, httpUrl: 'https://tflanks-io.onrender.com', wsUrl: 'wss://tflanks-io.onrender.com' },
+    { id: 'eu2', name: 'Europe #2', defaultMax: 10, httpUrl: 'https://tflanks-io.fly.dev', wsUrl: 'wss://tflanks-io.fly.dev' }
+];
+
+const serverStatuses = new Map();
+SERVERS.forEach((srv, idx) => {
+    serverStatuses.set(srv.id, {
+        ...srv,
+        orderIndex: idx,
+        online: null,
+        players: 0,
+        maxPlayers: srv.defaultMax,
+        customRooms: 0,
+        pingMs: null
+    });
+});
+
+function detectInitialServer() {
+    const host = (location.hostname || '').toLowerCase();
+    const isGithubPages = host.endsWith('github.io');
+    if (!isGithubPages && host) {
+        const directMatch = SERVERS.find(s => {
+            try {
+                return new URL(s.httpUrl).hostname.toLowerCase() === host;
+            } catch {
+                return false;
+            }
+        });
+        if (directMatch) return directMatch;
+        if (host === 'localhost' || host === '127.0.0.1') {
+            return {
+                id: 'local',
+                name: 'Localhost',
+                defaultMax: 10,
+                httpUrl: `${location.protocol}//${location.host}`,
+                wsUrl: `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`
+            };
+        }
+    }
+    return SERVERS[0];
+}
+
+let selectedServer = detectInitialServer();
+let ONLINE_SERVER_URL = window.TFLANKS_WS_URL || selectedServer.wsUrl;
+let hasAutoPickedSortedServer = false;
+let serverPollTimer = null;
+
+function getSortedServers() {
+    const list = SERVERS.map(srv => serverStatuses.get(srv.id));
+    list.sort((a, b) => {
+        const aOnline = a.online === true ? 1 : 0;
+        const bOnline = b.online === true ? 1 : 0;
+        if (aOnline !== bOnline) return bOnline - aOnline;
+        if (a.players !== b.players) return b.players - a.players;
+        return a.orderIndex - b.orderIndex;
+    });
+    return list;
+}
+
+const menuRegionDropdown = document.getElementById('menuRegionDropdown');
+const menuRegionToggle = document.getElementById('menuRegionToggle');
+const menuRegionName = document.getElementById('menuRegionName');
+const menuRegionCount = document.getElementById('menuRegionCount');
+const menuRegionMenu = document.getElementById('menuRegionMenu');
+const cgServerSelect = document.getElementById('cgServerSelect');
+const newRoomServerSelect = document.getElementById('newRoomServerSelect');
+
+function formatServerOptionText(st) {
+    if (st.online === false) return `${st.name} (OFFLINE)`;
+    const countStr = `${st.players}/${st.maxPlayers}`;
+    const pingStr = typeof st.pingMs === 'number' ? ` · ${st.pingMs}ms` : '';
+    return `${st.name} (${countStr}${pingStr})`;
+}
+
+function renderServerSelectors() {
+    const sorted = getSortedServers();
+    const currentStatus = serverStatuses.get(selectedServer.id) || {
+        name: selectedServer.name,
+        online: null,
+        players: 0,
+        maxPlayers: selectedServer.defaultMax || 10,
+        pingMs: null
+    };
+
+    if (menuRegionName) menuRegionName.textContent = currentStatus.name;
+    if (menuRegionCount) {
+        if (currentStatus.online === false) {
+            menuRegionCount.textContent = 'OFFLINE';
+            menuRegionCount.className = 'region-status-offline';
+        } else {
+            menuRegionCount.textContent = `${currentStatus.players}/${currentStatus.maxPlayers}`;
+            menuRegionCount.className = '';
+        }
+    }
+
+    if (menuRegionMenu) {
+        menuRegionMenu.innerHTML = '';
+        for (const st of sorted) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'region-option' + (st.id === selectedServer.id ? ' selected' : '');
+            btn.setAttribute('role', 'option');
+            btn.setAttribute('aria-selected', st.id === selectedServer.id ? 'true' : 'false');
+
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = st.name;
+
+            const metaSpan = document.createElement('span');
+            metaSpan.className = 'region-option-meta';
+
+            const countSpan = document.createElement('span');
+            if (st.online === false) {
+                countSpan.textContent = 'OFFLINE';
+                countSpan.className = 'region-status-offline';
+            } else {
+                countSpan.textContent = `${st.players}/${st.maxPlayers}`;
+            }
+            metaSpan.appendChild(countSpan);
+
+            if (st.online !== false && typeof st.pingMs === 'number') {
+                const pingSpan = document.createElement('span');
+                pingSpan.className = 'region-ping';
+                pingSpan.textContent = `${st.pingMs}ms`;
+                metaSpan.appendChild(pingSpan);
+            }
+
+            btn.appendChild(nameSpan);
+            btn.appendChild(metaSpan);
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                closeMenuRegionDropdown();
+                switchSelectedServer(st.id, true);
+            });
+            menuRegionMenu.appendChild(btn);
+        }
+    }
+
+    [cgServerSelect, newRoomServerSelect].forEach(sel => {
+        if (!sel) return;
+        sel.innerHTML = '';
+        for (const st of sorted) {
+            const opt = document.createElement('option');
+            opt.value = st.id;
+            opt.textContent = formatServerOptionText(st);
+            if (st.id === selectedServer.id) opt.selected = true;
+            sel.appendChild(opt);
+        }
+    });
+}
+
+function closeMenuRegionDropdown() {
+    if (menuRegionMenu) menuRegionMenu.classList.remove('open');
+    if (menuRegionToggle) menuRegionToggle.setAttribute('aria-expanded', 'false');
+}
+
+function switchSelectedServer(serverId, reconnectNow = true) {
+    const target = SERVERS.find(s => s.id === serverId);
+    if (!target) return;
+    if (selectedServer.id === target.id && onlineSocket && onlineSocket.readyState === WebSocket.OPEN) {
+        renderServerSelectors();
+        return;
+    }
+    selectedServer = target;
+    ONLINE_SERVER_URL = target.wsUrl;
+    renderServerSelectors();
+
+    if (reconnectNow) {
+        if (spectatorReconnectTimer) {
+            clearTimeout(spectatorReconnectTimer);
+            spectatorReconnectTimer = null;
+        }
+        const oldWs = onlineSocket;
+        onlineSocket = null;
+        onlineConnected = false;
+        onlinePlayers = [];
+        onlineBots = [];
+        onlineShapes = [];
+        onlineBullets = [];
+        clearInterpolationBuffers();
+        if (oldWs && (oldWs.readyState === WebSocket.OPEN || oldWs.readyState === WebSocket.CONNECTING)) {
+            try { oldWs.close(); } catch {}
+        }
+        connectSpectatorSocket();
+        if (customGamesModal && customGamesModal.classList.contains('open')) {
+            if (roomsListError) roomsListError.textContent = '';
+            customRoomState.rooms = [];
+            renderCustomRoomsList();
+            if (onlineSocket) {
+                onlineSocket.addEventListener('open', () => {
+                    if (customGamesModal.classList.contains('open')) {
+                        onlineSocket.send(JSON.stringify({ type: 'get_rooms' }));
+                    }
+                }, { once: true });
+            }
+        }
+    }
+}
+
+async function fetchServerInfo(srv) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const startMs = performance.now();
+    try {
+        const res = await fetch(`${srv.httpUrl}/info`, {
+            method: 'GET',
+            cache: 'no-store',
+            signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const pingMs = Math.max(1, Math.round(performance.now() - startMs));
+        const cur = serverStatuses.get(srv.id);
+        serverStatuses.set(srv.id, {
+            ...cur,
+            online: true,
+            players: Number(data.players) || 0,
+            maxPlayers: Math.max(1, Number(data.maxPlayers) || srv.defaultMax),
+            customRooms: Number(data.customRooms) || 0,
+            pingMs
+        });
+    } catch {
+        clearTimeout(timer);
+        const cur = serverStatuses.get(srv.id);
+        serverStatuses.set(srv.id, {
+            ...cur,
+            online: false,
+            players: 0,
+            maxPlayers: srv.defaultMax,
+            customRooms: 0,
+            pingMs: null
+        });
+    }
+}
+
+async function pollAllServers(autoPickOnFirst = false) {
+    await Promise.all(SERVERS.map(srv => fetchServerInfo(srv)));
+    const sorted = getSortedServers();
+    if (autoPickOnFirst && !hasAutoPickedSortedServer) {
+        hasAutoPickedSortedServer = true;
+        const firstAvailable = sorted.find(st => st.online === true && st.players < st.maxPlayers) || sorted[0];
+        if (firstAvailable && firstAvailable.id !== selectedServer.id) {
+            switchSelectedServer(firstAvailable.id, inMenu);
+            return;
+        }
+    }
+    renderServerSelectors();
+}
+
+if (menuRegionToggle) {
+    menuRegionToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = !menuRegionMenu.classList.contains('open');
+        if (willOpen) {
+            renderServerSelectors();
+            menuRegionMenu.classList.add('open');
+            menuRegionToggle.setAttribute('aria-expanded', 'true');
+            pollAllServers(false);
+        } else {
+            closeMenuRegionDropdown();
+        }
+    });
+}
+document.addEventListener('pointerdown', (e) => {
+    if (menuRegionDropdown && !menuRegionDropdown.contains(e.target)) {
+        closeMenuRegionDropdown();
+    }
+});
+if (cgServerSelect) {
+    cgServerSelect.addEventListener('change', () => {
+        switchSelectedServer(cgServerSelect.value, true);
+    });
+}
+if (newRoomServerSelect) {
+    newRoomServerSelect.addEventListener('change', () => {
+        switchSelectedServer(newRoomServerSelect.value, true);
+    });
+}
+
+function startServerPolling() {
+    if (serverPollTimer) clearInterval(serverPollTimer);
+    serverPollTimer = setInterval(() => {
+        if (inMenu || (customGamesModal && customGamesModal.classList.contains('open'))) {
+            pollAllServers(false);
+        }
+    }, 10000);
+}
+
+renderServerSelectors();
 
 let onlineSocket = null;
 let onlineConnected = false;
@@ -6600,6 +7041,8 @@ function loop(nowMs = performance.now()) {
 }
 initSpectatorCameraPosition();
 connectSpectatorSocket();
+pollAllServers(true);
+startServerPolling();
 requestAnimationFrame(loop);
 </script>
 </body>
