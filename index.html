@@ -1298,20 +1298,35 @@ let playerNickname = localStorage.getItem('tflanks_nick') || '';
 let autofireEnabled = false;
 let autospinEnabled = false;
 
+const TOP_STACK_MAX = 5;
+const TOP_STACK_TOP_Y = 14;
+const TOP_STACK_PILL_H = 22;
+const TOP_STACK_GAP = 3;
+const TOP_STACK_LIFE_SEC = 3.0;
+const TOP_STACK_FONT = '700 13.5px sans-serif';
+
 const toasts = [];
-function pushToast(text, accentColor = '#00b2e1') {
-    toasts.unshift({
-        text,
-        accentColor,
-        y: -36,
-        targetY: 0,
+function pushTopNotification(text) {
+    if (!text) return;
+    const item = {
+        text: String(text),
+        y: TOP_STACK_TOP_Y - 12,
+        targetY: TOP_STACK_TOP_Y,
         alpha: 0,
-        life: 115,
-        maxLife: 115
-    });
-    if (toasts.length > 8) {
-        toasts.length = 8;
+        age: 0,
+        maxAge: TOP_STACK_LIFE_SEC,
+        exiting: false
+    };
+    toasts.unshift(item);
+    if (toasts.length > TOP_STACK_MAX) {
+        for (let i = TOP_STACK_MAX; i < toasts.length; i++) {
+            toasts[i].exiting = true;
+        }
     }
+}
+
+function pushToast(text) {
+    pushTopNotification(text);
 }
 
 const menuOverlay = document.getElementById('menuOverlay');
@@ -1847,9 +1862,7 @@ document.addEventListener('pointerdown', (e) => {
 // --- CHAT SYSTEM (PC + MOBILE + BUBBLE STACK + SLOW DOWN BANNER) ---
 const CHAT_LIFETIME_MS = 8000;
 const CHAT_MAX_BUBBLES = 4;
-const CHAT_WARN_DURATION_MS = 2500;
-const DIEP_CHAT_BUBBLE_FONT = '700 13px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
-const DIEP_CHAT_WARN_FONT = '700 22px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+const DIEP_CHAT_BUBBLE_FONT = '700 12px sans-serif';
 
 const mobileChatBtn = document.getElementById('mobileChatBtn');
 const chatInputWrapper = document.getElementById('chatInputWrapper');
@@ -1857,53 +1870,10 @@ const chatInput = document.getElementById('chatInput');
 
 const chatSeenMessageTimes = new Map();
 const chatVisualSlots = new Map();
-const chatWarnBanner = {
-    text: '',
-    startMs: 0,
-    endMs: 0
-};
 
 function triggerChatWarnBanner(message) {
-    const now = performance.now();
-    chatWarnBanner.text = (typeof message === 'string' && message.trim()) ? message.trim() : 'Please slow down!';
-    chatWarnBanner.startMs = now;
-    chatWarnBanner.endMs = now + CHAT_WARN_DURATION_MS;
-}
-
-function drawChatWarnBanner(ctx, nowMs = performance.now()) {
-    if (!chatWarnBanner.text || nowMs >= chatWarnBanner.endMs) return;
-    const total = Math.max(1, chatWarnBanner.endMs - chatWarnBanner.startMs);
-    const remaining = Math.max(0, chatWarnBanner.endMs - nowMs);
-    const fadeIn = Math.min(1, (nowMs - chatWarnBanner.startMs) / 140);
-    const fadeOut = Math.min(1, remaining / 450);
-    const alpha = Math.max(0, Math.min(1, fadeIn * fadeOut));
-    if (alpha <= 0.01) return;
-
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.font = DIEP_CHAT_WARN_FONT;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    const textW = ctx.measureText(chatWarnBanner.text).width;
-    const padX = 24;
-    const boxW = Math.max(190, textW + padX * 2);
-    const boxH = 42;
-    const boxX = width / 2 - boxW / 2;
-    const boxY = Math.max(16, height * 0.09);
-
-    ctx.beginPath();
-    ctx.roundRect(boxX, boxY, boxW, boxH, 12);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-    ctx.fill();
-
-    ctx.lineWidth = 3.2;
-    ctx.strokeStyle = '#222222';
-    ctx.strokeText(chatWarnBanner.text, width / 2, boxY + boxH / 2 + 1);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(chatWarnBanner.text, width / 2, boxY + boxH / 2 + 1);
-
-    ctx.restore();
+    const text = (typeof message === 'string' && message.trim()) ? message.trim() : 'Please slow down!';
+    pushTopNotification(text);
 }
 
 function trackEntityChatMessages(entityKey, rawMessages, nowMs = performance.now()) {
@@ -1947,10 +1917,10 @@ function drawPlayerChatBubbles(ctx, entityKey, wx, wy, radius, hasNickAbove, raw
     const msgs = trackEntityChatMessages(entityKey, rawMessages, nowMs);
     if (!msgs || msgs.length === 0) return;
 
-    const bubbleH = 24;
-    const gapY = 4;
+    const bubbleH = 19;
+    const gapY = 3;
     const stepY = bubbleH + gapY;
-    const baseOffsetY = hasNickAbove ? (radius + 28) : (radius + 14);
+    const baseOffsetY = hasNickAbove ? (radius + 26) : (radius + 13);
     const fillColor = isSelf ? '#00b2e1' : '#fc7677';
     const smoothRate = 1 - Math.exp(-16 * Math.max(0.001, Math.min(0.05, dtSec)));
 
@@ -1959,7 +1929,6 @@ function drawPlayerChatBubbles(ctx, entityKey, wx, wy, radius, hasNickAbove, raw
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // msgs comes from oldest to newest; newest sits closest to tank (index = msgs.length - 1 -> stackSlot = 0)
     const count = msgs.length;
     for (let i = 0; i < count; i++) {
         const m = msgs[i];
@@ -1969,7 +1938,7 @@ function drawPlayerChatBubbles(ctx, entityKey, wx, wy, radius, hasNickAbove, raw
         let slotState = chatVisualSlots.get(m.key);
         if (!slotState) {
             slotState = {
-                offsetY: targetOffsetY + 12,
+                offsetY: targetOffsetY + 10,
                 alpha: 0
             };
             chatVisualSlots.set(m.key, slotState);
@@ -1981,7 +1950,7 @@ function drawPlayerChatBubbles(ctx, entityKey, wx, wy, radius, hasNickAbove, raw
         if (finalAlpha <= 0.01) continue;
 
         const textW = ctx.measureText(m.text).width;
-        const boxW = Math.max(36, Math.ceil(textW + 20));
+        const boxW = Math.max(22, Math.ceil(textW + 12));
         const boxX = wx - boxW / 2;
         const boxY = wy - slotState.offsetY - bubbleH / 2;
 
@@ -1989,14 +1958,14 @@ function drawPlayerChatBubbles(ctx, entityKey, wx, wy, radius, hasNickAbove, raw
         ctx.globalAlpha = finalAlpha;
 
         ctx.beginPath();
-        ctx.roundRect(boxX, boxY, boxW, bubbleH, bubbleH / 2);
+        ctx.roundRect(boxX, boxY, boxW, bubbleH, 999);
         ctx.fillStyle = fillColor;
         ctx.fill();
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.5;
         ctx.strokeStyle = '#222222';
         ctx.stroke();
 
-        ctx.lineWidth = 2.8;
+        ctx.lineWidth = 2.2;
         ctx.strokeStyle = '#222222';
         ctx.strokeText(m.text, wx, boxY + bubbleH / 2 + 0.5);
         ctx.fillStyle = '#ffffff';
@@ -4322,58 +4291,75 @@ function drawRadar(ctx) {
     ctx.restore();
 }
 
-function updateAndDrawToasts(ctx) {
+function updateAndDrawToasts(ctx, dtSec = 1 / 60) {
     if (toasts.length === 0) return;
 
-    const baseTop = 16;
-    const stepY = 36;
+    const clampedDt = Math.max(0.001, Math.min(0.05, dtSec));
+    const smoothRate = 1 - Math.exp(-18 * clampedDt);
+    const stepY = TOP_STACK_PILL_H + TOP_STACK_GAP;
 
-    for (let i = toasts.length - 1; i >= 0; i--) {
+    let visibleIdx = 0;
+    for (let i = 0; i < toasts.length; i++) {
         const t = toasts[i];
-        t.targetY = baseTop + i * stepY;
-        t.y += (t.targetY - t.y) * 0.22;
+        t.age += clampedDt;
 
-        t.life--;
-        const fadeIn = Math.min(1, (t.maxLife - t.life) / 10);
-        const fadeOut = Math.min(1, t.life / 24);
-        t.alpha = Math.max(0, Math.min(fadeIn, fadeOut));
+        if (visibleIdx >= TOP_STACK_MAX) {
+            t.exiting = true;
+        }
+        if (t.age >= t.maxAge - 0.35) {
+            t.exiting = true;
+        }
 
-        if (t.life <= 0) {
+        if (!t.exiting) {
+            t.targetY = TOP_STACK_TOP_Y + visibleIdx * stepY;
+            visibleIdx++;
+        } else {
+            t.targetY = t.y + 8;
+        }
+
+        t.y += (t.targetY - t.y) * smoothRate;
+
+        const fadeIn = Math.min(1, t.age / 0.14);
+        const fadeOut = t.exiting
+            ? Math.max(0, Math.min(1, (t.maxAge - t.age) / 0.35))
+            : 1;
+        const desiredAlpha = Math.max(0, Math.min(1, fadeIn * fadeOut));
+        t.alpha += (desiredAlpha - t.alpha) * smoothRate;
+        if (t.exiting && (t.age >= t.maxAge || t.alpha <= 0.015)) {
             toasts.splice(i, 1);
+            i--;
         }
     }
 
     ctx.save();
-    ctx.font = DIEP_TOAST_FONT;
+    ctx.font = TOP_STACK_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    for (const t of toasts) {
+    for (let i = toasts.length - 1; i >= 0; i--) {
+        const t = toasts[i];
         if (t.alpha <= 0.01) continue;
-        const textWidth = ctx.measureText(t.text).width;
-        const boxW = Math.max(150, textWidth + 34);
-        const boxH = 29;
-        const boxX = width / 2 - boxW / 2;
-        const boxY = t.y;
+
+        const textW = ctx.measureText(t.text).width;
+        const pillW = Math.ceil(textW + 24);
+        const pillH = TOP_STACK_PILL_H;
+        const pillX = width / 2 - pillW / 2;
+        const pillY = t.y;
 
         ctx.save();
         ctx.globalAlpha = t.alpha;
 
         ctx.beginPath();
-        ctx.roundRect(boxX, boxY, boxW, boxH, 10);
-        ctx.fillStyle = 'rgba(54, 54, 54, 0.82)';
+        ctx.roundRect(pillX, pillY, pillW, pillH, 999);
+        ctx.fillStyle = 'rgba(105, 105, 105, 0.72)';
         ctx.fill();
+
         ctx.lineWidth = 2.5;
-        ctx.strokeStyle = darkenColor(t.accentColor, 24);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.roundRect(boxX + 6, boxY + 7, 5, boxH - 14, 2.5);
-        ctx.fillStyle = t.accentColor;
-        ctx.fill();
-
+        ctx.strokeStyle = 'rgba(20, 20, 20, 0.9)';
+        ctx.strokeText(t.text, width / 2, pillY + pillH / 2 + 0.5);
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(t.text, width / 2 + 4, boxY + boxH / 2 + 0.5);
+        ctx.fillText(t.text, width / 2, pillY + pillH / 2 + 0.5);
+
         ctx.restore();
     }
 
@@ -6324,11 +6310,11 @@ window.addEventListener('keydown', e => {
 
     if (e.code === 'KeyE' && !e.repeat) {
         autofireEnabled = !autofireEnabled;
-        pushToast(`Autofire: ${autofireEnabled ? 'ON' : 'OFF'}`, autofireEnabled ? '#55c977' : '#fc7677');
+        pushToast(autofireEnabled ? 'Autofire enabled.' : 'Autofire disabled.');
     } else if (e.code === 'KeyC' && !e.repeat) {
         autospinEnabled = !autospinEnabled;
         if (!autospinEnabled && !joysticks.aim.active) aimAtLastCursor();
-        pushToast(`Autospin: ${autospinEnabled ? 'ON' : 'OFF'}`, autospinEnabled ? '#00b2e1' : '#fc7677');
+        pushToast(autospinEnabled ? 'Autospin enabled.' : 'Autospin disabled.');
     } else if (e.code === 'Escape') {
         if (customRoomState.settingsOpen) {
             closeRoomSettingsPopover();
@@ -6946,7 +6932,7 @@ function update(dtSec = 1 / 60) {
     }
 }
 
-function draw() {
+function draw(dtSec = 1 / 60) {
     ctx.save();
     ctx.scale(dpr, dpr);
     ctx.fillStyle = '#dcdcdc';
@@ -7073,7 +7059,7 @@ function draw() {
             }
             if (!isGameOver) {
                 drawHealthBar(ctx, player.x, player.y + player.radius + 14, 52, 9, player.displayHp, player.maxHp, '#86e374');
-                drawPlayerChatBubbles(ctx, 'self_' + (onlineSelfId || 'player'), player.x, player.y, player.radius, false, player.chatMessages, true, lastFrameTimeMs, 1 / 60);
+                drawPlayerChatBubbles(ctx, 'self_' + (onlineSelfId || 'player'), player.x, player.y, player.radius, false, player.chatMessages, true, lastFrameTimeMs, dtSec);
             }
         }
     }
@@ -7218,7 +7204,7 @@ function draw() {
             ctx.restore();
 
             drawHealthBar(ctx, bot.x, bot.y + bRadius + 14, 52, 9, bot.displayHp ?? bot.hp, bot.maxHp, '#fc7677');
-            drawPlayerChatBubbles(ctx, 'bot_' + bot.id, bot.x, bot.y, bRadius, true, bot.chatMessages, false, lastFrameTimeMs, 1 / 60);
+            drawPlayerChatBubbles(ctx, 'bot_' + bot.id, bot.x, bot.y, bRadius, true, bot.chatMessages, false, lastFrameTimeMs, dtSec);
         }
 
         const renderNetBullets = useOnlineRender ? onlineBullets : botBullets;
@@ -7375,7 +7361,7 @@ function draw() {
                 ctx.restore();
 
                 drawHealthBar(ctx, op.x, op.y + opRadius + 14, 52, 9, op.hp, op.maxHp || 100, '#fc7677');
-                drawPlayerChatBubbles(ctx, 'player_' + op.id, op.x, op.y, opRadius, true, op.chatMessages, false, lastFrameTimeMs, 1 / 60);
+                drawPlayerChatBubbles(ctx, 'player_' + op.id, op.x, op.y, opRadius, true, op.chatMessages, false, lastFrameTimeMs, dtSec);
             }
         }
     }
@@ -7408,9 +7394,9 @@ function draw() {
         drawUpgradeBars(ctx);
         drawBottomHud(ctx);
         drawSandboxPickerScreen(ctx);
-        updateAndDrawToasts(ctx);
-        drawChatWarnBanner(ctx, lastFrameTimeMs);
     }
+
+    updateAndDrawToasts(ctx, dtSec);
 
     ctx.restore();
 }
@@ -7426,7 +7412,7 @@ function loop(nowMs = performance.now()) {
     const dtSec = Math.max(0.001, Math.min(0.05, rawDtSec || 1 / 60));
 
     update(dtSec);
-    draw();
+    draw(dtSec);
     requestAnimationFrame(loop);
 }
 initSpectatorCameraPosition();
