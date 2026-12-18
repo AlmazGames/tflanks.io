@@ -5,6 +5,13 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 8080;
 const INDEX_PATH = path.join(__dirname, 'index.html');
+const STATIC_FILES = {
+  '/': { file: 'index.html', contentType: 'text/html; charset=utf-8' },
+  '/index.html': { file: 'index.html', contentType: 'text/html; charset=utf-8' },
+  '/style.css': { file: 'style.css', contentType: 'text/css; charset=utf-8' },
+  '/tanks.js': { file: 'tanks.js', contentType: 'application/javascript; charset=utf-8' },
+  '/game.js': { file: 'game.js', contentType: 'application/javascript; charset=utf-8' }
+};
 const BASE_WORLD_SIZE = 2400;
 const MAX_WORLD_SIZE = 6000;
 const BASE_SHAPE_COUNT = 65;
@@ -3182,14 +3189,19 @@ const server = http.createServer((req, res) => {
     }));
     return;
   }
-  if (req.url === '/' || req.url.startsWith('/index.html')) {
-    fs.readFile(INDEX_PATH, (err, data) => {
+  const reqPath = (req.url || '/').split('?')[0];
+  const staticEntry = Object.prototype.hasOwnProperty.call(STATIC_FILES, reqPath)
+    ? STATIC_FILES[reqPath]
+    : null;
+  if (staticEntry) {
+    const filePath = path.join(__dirname, staticEntry.file);
+    fs.readFile(filePath, (err, data) => {
       if (err) {
-        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('Failed to load index.html');
+        res.writeHead(err.code === 'ENOENT' ? 404 : 500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end(`Failed to load ${staticEntry.file}`);
         return;
       }
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.writeHead(200, { 'Content-Type': staticEntry.contentType });
       res.end(data);
     });
     return;
