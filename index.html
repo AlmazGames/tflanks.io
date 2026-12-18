@@ -1138,6 +1138,10 @@ min-width: 0;
 <span class="key-desc">Медленный Autospin</span>
 </div>
 <div class="keybind-row">
+<span class="key-chip">V</span>
+<span class="key-desc">Пассивный режим авто-турелей (ON / OFF)</span>
+</div>
+<div class="keybind-row">
 <span class="key-chip">ESC</span>
 <span class="key-desc">Открыть меню</span>
 </div>
@@ -1344,6 +1348,7 @@ let inMenu = true;
 let playerNickname = localStorage.getItem('tflanks_nick') || '';
 let autofireEnabled = false;
 let autospinEnabled = false;
+let autoPassiveMode = false;
 const TOP_STACK_MAX = 5;
 const TOP_STACK_TOP_Y = 14;
 const TOP_STACK_PILL_H = 25;
@@ -3072,7 +3077,8 @@ type: 'input',
 moveX,
 moveY,
 angle,
-shooting
+shooting,
+autoPassive: autoPassiveMode
 }));
 }
 function startGameFromMenu() {
@@ -3084,6 +3090,7 @@ playerNickname = nickInput.value.trim().slice(0, 18);
 localStorage.setItem('tflanks_nick', playerNickname);
 autofireEnabled = false;
 autospinEnabled = false;
+autoPassiveMode = false;
 toasts.length = 0;
 selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
 const isLocalSandboxStart = !isOnlineFfaActive() && !isCustomRoomMode() && GAME_MODES[currentModeIndex]?.id === 'sandbox';
@@ -3155,6 +3162,7 @@ onlineWaitingState = false;
 setConnectingOverlay(false);
 autofireEnabled = false;
 autospinEnabled = false;
+autoPassiveMode = false;
 joysticks.move.active = false;
 joysticks.aim.active = false;
 mouseDown = false;
@@ -7193,6 +7201,9 @@ triggerLevelUpStep();
 autospinEnabled = !autospinEnabled;
 if (!autospinEnabled && !joysticks.aim.active) aimAtLastCursor();
 pushToast(autospinEnabled ? 'Autospin enabled.' : 'Autospin disabled.');
+} else if (e.code === 'KeyV' && !e.repeat) {
+autoPassiveMode = !autoPassiveMode;
+pushToast(autoPassiveMode ? 'Passive Turrets (ON)' : 'Passive Turrets (OFF)');
 } else if (e.code === 'Escape') {
 if (isCustomRoomMode()) {
 leaveCustomRoomToMenu(true);
@@ -7430,6 +7441,26 @@ player.angle += 0.014;
 sendOnlineInput(netMoveX, netMoveY, player.angle, netShooting);
 bullets.length = 0;
 stepOnlineInterpolation(dtSec);
+if (autoPassiveMode) {
+if (selectedTankClass === 'auto_tank') {
+player.autoTurretAngle = lerpAngleShortest(player.autoTurretAngle || 0, player.angle, 0.16);
+} else if (selectedTankClass === 'auto_3' && Array.isArray(player.auto3Angles)) {
+for (let idx = 0; idx < 3; idx++) {
+const mountAngle = player.angle + (idx * 2 * Math.PI) / 3;
+player.auto3Angles[idx] = lerpAngleShortest(player.auto3Angles[idx], mountAngle, 0.14);
+}
+} else if (selectedTankClass === 'heavy_3' && Array.isArray(player.heavy3Angles)) {
+for (let idx = 0; idx < 3; idx++) {
+const mountAngle = player.angle + (idx * 2 * Math.PI) / 3;
+player.heavy3Angles[idx] = lerpAngleShortest(player.heavy3Angles[idx], mountAngle, 0.14);
+}
+} else if (selectedTankClass === 'auto_5' && Array.isArray(player.auto5Angles)) {
+for (let idx = 0; idx < 5; idx++) {
+const mountAngle = player.angle + (idx * 2 * Math.PI) / 5;
+player.auto5Angles[idx] = lerpAngleShortest(player.auto5Angles[idx], mountAngle, 0.14);
+}
+}
+}
 if (!onlinePlayers.some(p => p.id === onlineSelfId && p.barrelState)) {
 player.recoilOffset *= Math.pow(0.92, dtSec * 60);
 }
@@ -7578,6 +7609,9 @@ player.autoTurretRecoilVel = 0;
 if (player.autoTurretReload > 0) player.autoTurretReload--;
 // Independent auto-turret logic in local Sandbox
 if (isLocalSandboxActive() && selectedTankClass === 'auto_tank') {
+if (autoPassiveMode) {
+player.autoTurretAngle = lerpAngleShortest(player.autoTurretAngle || 0, player.angle, 0.16);
+} else {
 const range = 430;
 let nearestTarget = null;
 let nearestDist = range;
@@ -7613,6 +7647,7 @@ player.autoTurretAngle += 0.018;
 if (player.autoTurretAngle > Math.PI * 2) player.autoTurretAngle -= Math.PI * 2;
 }
 }
+}
 // Spring recoil for Auto-3 turrets
 if (!Array.isArray(player.auto3Angles) || player.auto3Angles.length !== 3) {
 player.auto3Angles = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
@@ -7640,6 +7675,13 @@ if (player.auto3Reloads[idx] > 0) player.auto3Reloads[idx]--;
 }
 // Independent 3 auto-turrets logic in local Sandbox
 if (isLocalSandboxActive() && selectedTankClass === 'auto_3') {
+if (autoPassiveMode) {
+const r = player.radius > 0 ? player.radius : 26;
+for (let idx = 0; idx < 3; idx++) {
+const mountAngle = player.angle + (idx * 2 * Math.PI) / 3;
+player.auto3Angles[idx] = lerpAngleShortest(player.auto3Angles[idx], mountAngle, 0.14);
+}
+} else {
 const range = 450;
 const sectorHalf = 1.35;
 const r = player.radius > 0 ? player.radius : 26;
@@ -7711,6 +7753,7 @@ player.auto3Angles[idx] = lerpAngleShortest(player.auto3Angles[idx], mountAngle,
 }
 }
 }
+}
 // Spring recoil for Heavy-3 turrets
 if (!Array.isArray(player.heavy3Angles) || player.heavy3Angles.length !== 3) {
 player.heavy3Angles = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
@@ -7738,6 +7781,13 @@ if (player.heavy3Reloads[idx] > 0) player.heavy3Reloads[idx]--;
 }
 // Independent 3 heavy-turrets logic in local Sandbox
 if (isLocalSandboxActive() && selectedTankClass === 'heavy_3') {
+if (autoPassiveMode) {
+const r = player.radius > 0 ? player.radius : 26;
+for (let idx = 0; idx < 3; idx++) {
+const mountAngle = player.angle + (idx * 2 * Math.PI) / 3;
+player.heavy3Angles[idx] = lerpAngleShortest(player.heavy3Angles[idx], mountAngle, 0.14);
+}
+} else {
 const range = 470;
 const sectorHalf = 1.35;
 const r = player.radius > 0 ? player.radius : 26;
@@ -7809,6 +7859,7 @@ player.heavy3Angles[idx] = lerpAngleShortest(player.heavy3Angles[idx], mountAngl
 }
 }
 }
+}
 // Spring recoil for Auto-5 turrets
 if (!Array.isArray(player.auto5Angles) || player.auto5Angles.length !== 5) {
 player.auto5Angles = [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5);
@@ -7836,6 +7887,13 @@ if (player.auto5Reloads[idx] > 0) player.auto5Reloads[idx]--;
 }
 // Independent 5 auto-turrets logic in local Sandbox
 if (isLocalSandboxActive() && selectedTankClass === 'auto_5') {
+if (autoPassiveMode) {
+const r = player.radius > 0 ? player.radius : 26;
+for (let idx = 0; idx < 5; idx++) {
+const mountAngle = player.angle + (idx * 2 * Math.PI) / 5;
+player.auto5Angles[idx] = lerpAngleShortest(player.auto5Angles[idx], mountAngle, 0.14);
+}
+} else {
 const range = 450;
 const sectorHalf = 1.25;
 const r = player.radius > 0 ? player.radius : 26;
@@ -7904,6 +7962,7 @@ player.auto5Reloads[idx] = Math.max(16, Math.round(42 * (player.reloadTime / 58)
 }
 } else {
 player.auto5Angles[idx] = lerpAngleShortest(player.auto5Angles[idx], mountAngle, 0.08);
+}
 }
 }
 }
