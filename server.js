@@ -1850,6 +1850,14 @@ function updateAutoTurret(room, ent, ownerType) {
     ent.autoTurretReload = Math.max(0, ent.autoTurretReload - STEP_SCALE);
   }
 
+  if (ent.autoPassive === true) {
+    const curAngle = ent.autoTurretAngle || 0;
+    const diff = normalizeAngle(ent.angle - curAngle);
+    const turnStep = Math.sign(diff) * Math.min(Math.abs(diff), 0.12 * STEP_SCALE);
+    ent.autoTurretAngle = normalizeAngle(curAngle + turnStep);
+    return;
+  }
+
   const maxRange = 430;
   let target = null;
   let bestEnemyDist = maxRange;
@@ -1956,6 +1964,14 @@ function updateAuto3Turrets(room, ent, ownerType) {
     }
 
     const mountAngle = ent.angle + (idx * 2 * Math.PI) / 3;
+    const curAngle = typeof ent.auto3Angles[idx] === 'number' ? ent.auto3Angles[idx] : mountAngle;
+    if (ent.autoPassive === true) {
+      const diff = normalizeAngle(mountAngle - curAngle);
+      const turnStep = Math.sign(diff) * Math.min(Math.abs(diff), 0.12 * STEP_SCALE);
+      ent.auto3Angles[idx] = normalizeAngle(curAngle + turnStep);
+      continue;
+    }
+
     const tx = ent.x + Math.cos(mountAngle) * (ent.radius * 0.88);
     const ty = ent.y + Math.sin(mountAngle) * (ent.radius * 0.88);
 
@@ -2002,7 +2018,6 @@ function updateAuto3Turrets(room, ent, ownerType) {
       }
     }
 
-    const curAngle = typeof ent.auto3Angles[idx] === 'number' ? ent.auto3Angles[idx] : mountAngle;
     if (target) {
       let desiredAngle = computeLeadAimAngle(tx, ty, target.x, target.y, target.vx, target.vy, turretBulletSpd);
       const dev = normalizeAngle(desiredAngle - mountAngle);
@@ -2081,6 +2096,14 @@ function updateHeavy3Turrets(room, ent, ownerType) {
     }
 
     const mountAngle = ent.angle + (idx * 2 * Math.PI) / 3;
+    const curAngle = typeof ent.heavy3Angles[idx] === 'number' ? ent.heavy3Angles[idx] : mountAngle;
+    if (ent.autoPassive === true) {
+      const diff = normalizeAngle(mountAngle - curAngle);
+      const turnStep = Math.sign(diff) * Math.min(Math.abs(diff), 0.12 * STEP_SCALE);
+      ent.heavy3Angles[idx] = normalizeAngle(curAngle + turnStep);
+      continue;
+    }
+
     const tx = ent.x + Math.cos(mountAngle) * (ent.radius * 0.88);
     const ty = ent.y + Math.sin(mountAngle) * (ent.radius * 0.88);
 
@@ -2127,7 +2150,6 @@ function updateHeavy3Turrets(room, ent, ownerType) {
       }
     }
 
-    const curAngle = typeof ent.heavy3Angles[idx] === 'number' ? ent.heavy3Angles[idx] : mountAngle;
     if (target) {
       let desiredAngle = computeLeadAimAngle(tx, ty, target.x, target.y, target.vx, target.vy, turretBulletSpd);
       const dev = normalizeAngle(desiredAngle - mountAngle);
@@ -2169,6 +2191,14 @@ function updateAuto5Turrets(room, ent, ownerType) {
     }
 
     const mountAngle = ent.angle + (idx * 2 * Math.PI) / 5;
+    const curAngle = typeof ent.auto5Angles[idx] === 'number' ? ent.auto5Angles[idx] : mountAngle;
+    if (ent.autoPassive === true) {
+      const diff = normalizeAngle(mountAngle - curAngle);
+      const turnStep = Math.sign(diff) * Math.min(Math.abs(diff), 0.12 * STEP_SCALE);
+      ent.auto5Angles[idx] = normalizeAngle(curAngle + turnStep);
+      continue;
+    }
+
     const tx = ent.x + Math.cos(mountAngle) * (ent.radius * 0.88);
     const ty = ent.y + Math.sin(mountAngle) * (ent.radius * 0.88);
 
@@ -2215,7 +2245,6 @@ function updateAuto5Turrets(room, ent, ownerType) {
       }
     }
 
-    const curAngle = typeof ent.auto5Angles[idx] === 'number' ? ent.auto5Angles[idx] : mountAngle;
     if (target) {
       let desiredAngle = computeLeadAimAngle(tx, ty, target.x, target.y, target.vx, target.vy, turretBulletSpd);
       const dev = normalizeAngle(desiredAngle - mountAngle);
@@ -2947,6 +2976,7 @@ function spawnPlayerIntoRoom(player, room, nick, mode) {
   }
 
   player.tankClass = 'tank';
+  player.autoPassive = false;
   player.radius = Math.round(26 * (1 + (Math.min(45, Math.max(1, startLvl)) - 1) * 0.01) * 100) / 100;
   const spawn = findSafeSpawnPointInRoom(room, player.radius);
   player.x = spawn.x;
@@ -3029,6 +3059,7 @@ wss.on('connection', (ws) => {
     lastEarnedLevel: 1,
     upgradePoints: 0,
     tankClass: 'tank',
+    autoPassive: false,
     reload: 0,
     alive: false,
     lastJoinTime: 0,
@@ -3196,6 +3227,7 @@ wss.on('connection', (ws) => {
         player.input.angle = rawAngle;
       }
       player.input.shooting = Boolean(msg.shooting);
+      player.autoPassive = Boolean(msg.autoPassive);
     } else if (msg.type === 'upgrade_stat') {
       const st = String(msg.statId || '');
       if (!Object.prototype.hasOwnProperty.call(player.stats, st) || player.stats[st] >= 10) return;
