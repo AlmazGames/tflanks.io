@@ -378,7 +378,9 @@ const CLASS_RELOAD_MULTS = {
   auto_tank: 1.04,
   auto_3: 1.0,
   heavy_3: 1.0,
-  auto_5: 1.0
+  auto_5: 1.0,
+  warden: 1.0,
+  goliath: 1.48
 };
 
 function initPlayerBarrelState(p) {
@@ -439,6 +441,10 @@ function initPlayerBarrelState(p) {
   p.auto5Reloads = [0, 8, 16, 24, 32];
   p.auto5Recoils = [0, 0, 0, 0, 0];
   p.auto5RecoilVels = [0, 0, 0, 0, 0];
+  p.rearAutoAngles = [0, 0];
+  p.rearAutoReloads = [0, 14];
+  p.rearAutoRecoils = [0, 0];
+  p.rearAutoRecoilVels = [0, 0];
   p.pendingShots = [];
   p.recoil = 0;
 }
@@ -745,6 +751,8 @@ function updatePlayerBarrelSprings(p) {
   if (!Array.isArray(p.heavy3RecoilVels)) p.heavy3RecoilVels = [0, 0, 0];
   if (!Array.isArray(p.auto5Recoils)) p.auto5Recoils = [0, 0, 0, 0, 0];
   if (!Array.isArray(p.auto5RecoilVels)) p.auto5RecoilVels = [0, 0, 0, 0, 0];
+  if (!Array.isArray(p.rearAutoRecoils)) p.rearAutoRecoils = [0, 0];
+  if (!Array.isArray(p.rearAutoRecoilVels)) p.rearAutoRecoilVels = [0, 0];
   for (let i = 0; i < 3; i++) {
     [p.triadRecoilTop[i], p.triadRecoilTopVel[i]] = stepBarrelSpring(p.triadRecoilTop[i], p.triadRecoilTopVel[i], 5.2);
     [p.triadRecoilBot[i], p.triadRecoilBotVel[i]] = stepBarrelSpring(p.triadRecoilBot[i], p.triadRecoilBotVel[i], 5.2);
@@ -753,6 +761,9 @@ function updatePlayerBarrelSprings(p) {
   }
   for (let i = 0; i < 5; i++) {
     [p.auto5Recoils[i], p.auto5RecoilVels[i]] = stepBarrelSpring(p.auto5Recoils[i] || 0, p.auto5RecoilVels[i] || 0, 4.8);
+  }
+  for (let i = 0; i < 2; i++) {
+    [p.rearAutoRecoils[i], p.rearAutoRecoilVels[i]] = stepBarrelSpring(p.rearAutoRecoils[i] || 0, p.rearAutoRecoilVels[i] || 0, 4.8);
   }
   for (let i = 0; i < 4; i++) {
     [p.rocketRearRecoil[i], p.rocketRearRecoilVel[i]] = stepBarrelSpring(p.rocketRearRecoil[i], p.rocketRearRecoilVel[i], 4.0);
@@ -769,6 +780,7 @@ function updatePlayerBarrelSprings(p) {
     ...p.auto3Recoils,
     ...p.heavy3Recoils,
     ...p.auto5Recoils,
+    ...p.rearAutoRecoils,
     ...p.rocketRearRecoil, ...p.wingRearRecoil
   ];
   for (const val of candidates) {
@@ -802,6 +814,7 @@ function hasActiveBarrelRecoil(p) {
     ['auto3Recoils', 'auto3RecoilVels'],
     ['heavy3Recoils', 'heavy3RecoilVels'],
     ['auto5Recoils', 'auto5RecoilVels'],
+    ['rearAutoRecoils', 'rearAutoRecoilVels'],
     ['rocketRearRecoil', 'rocketRearRecoilVel'],
     ['wingRearRecoil', 'wingRearRecoilVel']
   ];
@@ -869,6 +882,10 @@ function buildBarrelStateSnapshot(p) {
     ...(p.tankClass === 'auto_5' ? {
       auto5Recoils: (p.auto5Recoils || [0, 0, 0, 0, 0]).map(v => Math.round(v * 100) / 100),
       auto5RecoilVels: (p.auto5RecoilVels || [0, 0, 0, 0, 0]).map(v => Math.round(v * 100) / 100)
+    } : {}),
+    ...((p.tankClass === 'warden' || p.tankClass === 'goliath') ? {
+      rearAutoRecoils: (p.rearAutoRecoils || [0, 0]).map(v => Math.round(v * 100) / 100),
+      rearAutoRecoilVels: (p.rearAutoRecoilVels || [0, 0]).map(v => Math.round(v * 100) / 100)
     } : {})
   };
 }
@@ -1128,11 +1145,11 @@ const CLASS_EVOLUTIONS = {
   twin: ['crossfire', 'twin_flank', 'big'],
   sniper: ['big', 'longshot', 'repeater'],
   heavy: ['big'],
-  flank_guard: ['twin_flank', 'crossfire', 'jet'],
+  flank_guard: ['twin_flank', 'crossfire', 'jet', 'warden'],
   machine_gun: ['sprayer'],
   crossfire: ['star', 'triad'],
   twin_flank: ['triad'],
-  big: ['mega', 'rammer', 'heavy_3'],
+  big: ['mega', 'rammer', 'heavy_3', 'goliath'],
   jet: ['rocket', 'wing', 'rammer', 'dart', 'viper', 'hornet'],
   longshot: ['deadeye', 'dart'],
   repeater: ['deadeye', 'viper'],
@@ -1148,10 +1165,12 @@ const CLASS_EVOLUTIONS = {
   dart: [],
   viper: [],
   hornet: [],
-  auto_tank: ['auto_3'],
+  auto_tank: ['auto_3', 'warden'],
   auto_3: ['heavy_3', 'auto_5'],
   heavy_3: [],
-  auto_5: []
+  auto_5: [],
+  warden: ['goliath'],
+  goliath: []
 };
 
 const CLASS_MIN_LEVEL = {
@@ -1182,7 +1201,9 @@ const CLASS_MIN_LEVEL = {
   auto_tank: 15,
   auto_3: 30,
   heavy_3: 45,
-  auto_5: 45
+  auto_5: 45,
+  warden: 30,
+  goliath: 45
 };
 
 function isFreeSandboxRoom(room) {
@@ -1447,6 +1468,16 @@ function firePlayerClass(room, p, ownerType = 'player') {
     p.recoilVx -= cosA * 0.95;
     p.recoilVy -= sinA * 0.95;
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.5, 1.15);
+  } else if (cls === 'warden') {
+    spawnPlayerClassBullet(room, p, a, 1.0, 10, 36, 0.96, 0.96, 42, 0, 0.12, ownerType);
+    p.recoilVx -= cosA * 0.70;
+    p.recoilVy -= sinA * 0.70;
+    kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.5, 1.15);
+  } else if (cls === 'goliath') {
+    spawnPlayerClassBullet(room, p, a, 0.95, 14.5, 42, 1.42, 1.36, 46, 0, 0.12, ownerType);
+    p.recoilVx -= cosA * 1.25;
+    p.recoilVy -= sinA * 1.25;
+    kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 3.2, 1.4);
   } else if (cls === 'auto_3' || cls === 'heavy_3' || cls === 'auto_5') {
     p.reload = 20;
     return;
@@ -2269,6 +2300,139 @@ function updateAuto5Turrets(room, ent, ownerType) {
   }
 }
 
+
+function spawnRearAutoBullet(room, ent, tx, ty, angle, ownerType) {
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  const gs = getGunScaleForPlayer(ent);
+  const muzzleDist = 20 * gs;
+
+  const bx = tx + cosA * muzzleDist;
+  const by = ty + sinA * muzzleDist;
+
+  const rangeLife = Math.max(4, Math.round(36 * 1.40 * STEP_SCALE));
+  const bSpeed = 3.45 * SPEED_MULT * (1 + (ent.stats.bulletSpeed || 0) * 0.036) * 1.12 * 1.02;
+  const shooterLvl = getLevelFromScore(ent.score);
+  const levelDmgMult = 1 + Math.min(44, Math.max(0, shooterLvl - 1)) * 0.004;
+  const bDamage = 15 * (1 + (ent.stats.bulletDamage || 0) * 0.05) * 0.46 * levelDmgMult;
+  const bPen = (1 + (ent.stats.bulletPenetration || 0) * 0.08) * 0.70;
+
+  room.bullets.push({
+    id: 'b_' + (nextBulletId++),
+    ownerId: ent.id,
+    ownerType,
+    x: bx,
+    y: by,
+    vx: cosA * bSpeed + (ent.vx || 0) * 0.12,
+    vy: sinA * bSpeed + (ent.vy || 0) * 0.12,
+    radius: 6.8 * gs,
+    damage: bDamage,
+    initialDamage: bDamage,
+    penetration: bPen,
+    pierceHits: 0,
+    hitCooldowns: new Map(),
+    life: rangeLife,
+    maxLife: rangeLife,
+    color: ent.color
+  });
+}
+
+function updateRearAutoTurrets(room, ent, ownerType) {
+  if (!ent || (ent.tankClass !== 'warden' && ent.tankClass !== 'goliath')) return;
+  if (!Array.isArray(ent.rearAutoAngles)) ent.rearAutoAngles = [ent.angle + 2.45, ent.angle - 2.45];
+  if (!Array.isArray(ent.rearAutoReloads)) ent.rearAutoReloads = [0, 14];
+  if (!Array.isArray(ent.rearAutoRecoils)) ent.rearAutoRecoils = [0, 0];
+  if (!Array.isArray(ent.rearAutoRecoilVels)) ent.rearAutoRecoilVels = [0, 0];
+
+  const mountAngles = [ent.angle + 2.45, ent.angle - 2.45];
+  const maxRange = 450;
+  const maxSectorDev = 1.35;
+  const turretBulletSpd = 3.45 * SPEED_MULT * (1 + (ent.stats.bulletSpeed || 0) * 0.036) * 1.12 * 1.02;
+
+  for (let idx = 0; idx < 2; idx++) {
+    if (ent.rearAutoReloads[idx] > 0) {
+      ent.rearAutoReloads[idx] = Math.max(0, ent.rearAutoReloads[idx] - STEP_SCALE);
+    }
+
+    const mountAngle = mountAngles[idx];
+    const curAngle = typeof ent.rearAutoAngles[idx] === 'number' ? ent.rearAutoAngles[idx] : mountAngle;
+    if (ent.autoPassive === true) {
+      const diff = normalizeAngle(mountAngle - curAngle);
+      const turnStep = Math.sign(diff) * Math.min(Math.abs(diff), 0.12 * STEP_SCALE);
+      ent.rearAutoAngles[idx] = normalizeAngle(curAngle + turnStep);
+      continue;
+    }
+
+    const tx = ent.x + Math.cos(mountAngle) * (ent.radius * 0.88);
+    const ty = ent.y + Math.sin(mountAngle) * (ent.radius * 0.88);
+
+    let target = null;
+    let bestEnemyDist = maxRange;
+
+    for (const other of room.players.values()) {
+      if (!other || !other.alive || other.hp <= 0 || other.id === ent.id) continue;
+      const d = Math.hypot(other.x - tx, other.y - ty);
+      if (d < bestEnemyDist) {
+        const angToTarget = Math.atan2(other.y - ty, other.x - tx);
+        if (Math.abs(normalizeAngle(angToTarget - mountAngle)) <= maxSectorDev) {
+          bestEnemyDist = d;
+          target = { x: other.x, y: other.y, vx: (other.vx || 0) + (other.recoilVx || 0), vy: (other.vy || 0) + (other.recoilVy || 0) };
+        }
+      }
+    }
+
+    for (let k = 0; k < room.bots.length; k++) {
+      const bot = room.bots[k];
+      if (!bot || bot.respawnTimer > 0 || bot.hp <= 0 || bot.id === ent.id) continue;
+      const d = Math.hypot(bot.x - tx, bot.y - ty);
+      if (d < bestEnemyDist) {
+        const angToTarget = Math.atan2(bot.y - ty, bot.x - tx);
+        if (Math.abs(normalizeAngle(angToTarget - mountAngle)) <= maxSectorDev) {
+          bestEnemyDist = d;
+          target = { x: bot.x, y: bot.y, vx: (bot.vx || 0) + (bot.recoilVx || 0), vy: (bot.vy || 0) + (bot.recoilVy || 0) };
+        }
+      }
+    }
+
+    if (!target) {
+      let bestShapeDist = maxRange;
+      for (let j = 0; j < room.shapes.length; j++) {
+        const s = room.shapes[j];
+        const d = Math.hypot(s.x - tx, s.y - ty);
+        if (d < bestShapeDist) {
+          const angToTarget = Math.atan2(s.y - ty, s.x - tx);
+          if (Math.abs(normalizeAngle(angToTarget - mountAngle)) <= maxSectorDev) {
+            bestShapeDist = d;
+            target = { x: s.x, y: s.y, vx: s.vx || 0, vy: s.vy || 0 };
+          }
+        }
+      }
+    }
+
+    if (target) {
+      let desiredAngle = computeLeadAimAngle(tx, ty, target.x, target.y, target.vx, target.vy, turretBulletSpd);
+      const dev = normalizeAngle(desiredAngle - mountAngle);
+      if (Math.abs(dev) > maxSectorDev) {
+        desiredAngle = normalizeAngle(mountAngle + Math.sign(dev) * maxSectorDev);
+      }
+      const diff = normalizeAngle(desiredAngle - curAngle);
+      const turnRate = 0.22 * STEP_SCALE;
+      const nextAngle = normalizeAngle(curAngle + Math.sign(diff) * Math.min(Math.abs(diff), Math.max(0.08, Math.abs(diff) * 0.45 + turnRate * 0.15)));
+      ent.rearAutoAngles[idx] = nextAngle;
+
+      if (ent.rearAutoReloads[idx] <= 0 && Math.abs(diff) < 0.35) {
+        spawnRearAutoBullet(room, ent, tx, ty, nextAngle, ownerType);
+        kickArrayBarrel(ent, 'rearAutoRecoils', 'rearAutoRecoilVels', idx, 4.8, 2.4, 1.15);
+        ent.rearAutoReloads[idx] = Math.max(15, Math.round(44 * (1 - (ent.stats.reload || 0) * 0.045)));
+      }
+    } else {
+      const diff = normalizeAngle(mountAngle - curAngle);
+      const turnStep = Math.sign(diff) * Math.min(Math.abs(diff), 0.12 * STEP_SCALE);
+      ent.rearAutoAngles[idx] = normalizeAngle(curAngle + turnStep);
+    }
+  }
+}
+
 function stepRoomPhysics(room) {
   updateRoomWorldSizeAndShapes(room);
   const ws = room.worldSize;
@@ -2318,6 +2482,7 @@ function stepRoomPhysics(room) {
     updateAuto3Turrets(room, p, 'player');
     updateHeavy3Turrets(room, p, 'player');
     updateAuto5Turrets(room, p, 'player');
+    updateRearAutoTurrets(room, p, 'player');
     updatePlayerBarrelSprings(p);
 
     if (p.hp < p.maxHp) {
@@ -2508,6 +2673,7 @@ function stepRoomPhysics(room) {
     updateAuto3Turrets(room, bot, 'bot');
     updateHeavy3Turrets(room, bot, 'bot');
     updateAuto5Turrets(room, bot, 'bot');
+    updateRearAutoTurrets(room, bot, 'bot');
     updatePlayerBarrelSprings(bot);
 
     if (bot.hp < bot.maxHp) {
@@ -3320,6 +3486,7 @@ function serializeRoomWorld(room) {
     ...(p.tankClass === 'auto_3' ? { auto3Angles: (p.auto3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(p.tankClass === 'heavy_3' ? { heavy3Angles: (p.heavy3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(p.tankClass === 'auto_5' ? { auto5Angles: (p.auto5Angles || [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5)).map(a => Math.round(a * 1000) / 1000) } : {}),
+    ...((p.tankClass === 'warden' || p.tankClass === 'goliath') ? { rearAutoAngles: (p.rearAutoAngles || [p.angle + 2.45, p.angle - 2.45]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(hasActiveBarrelRecoil(p) ? { barrelState: buildBarrelStateSnapshot(p) } : {}),
     upgradePoints: p.upgradePoints,
     stats: p.stats,
@@ -3344,6 +3511,7 @@ function serializeRoomWorld(room) {
     ...(b.tankClass === 'auto_3' ? { auto3Angles: (b.auto3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(b.tankClass === 'heavy_3' ? { heavy3Angles: (b.heavy3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(b.tankClass === 'auto_5' ? { auto5Angles: (b.auto5Angles || [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5)).map(a => Math.round(a * 1000) / 1000) } : {}),
+    ...((b.tankClass === 'warden' || b.tankClass === 'goliath') ? { rearAutoAngles: (b.rearAutoAngles || [b.angle + 2.45, b.angle - 2.45]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(hasActiveBarrelRecoil(b) ? { barrelState: buildBarrelStateSnapshot(b) } : {})
   }));
 
@@ -3445,6 +3613,7 @@ setInterval(() => {
     ...(p.tankClass === 'auto_3' ? { auto3Angles: (p.auto3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(p.tankClass === 'heavy_3' ? { heavy3Angles: (p.heavy3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(p.tankClass === 'auto_5' ? { auto5Angles: (p.auto5Angles || [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5)).map(a => Math.round(a * 1000) / 1000) } : {}),
+    ...((p.tankClass === 'warden' || p.tankClass === 'goliath') ? { rearAutoAngles: (p.rearAutoAngles || [p.angle + 2.45, p.angle - 2.45]).map(a => Math.round(a * 1000) / 1000) } : {}),
         ...(hasActiveBarrelRecoil(p) ? { barrelState: buildBarrelStateSnapshot(p) } : {}),
         upgradePoints: p.upgradePoints,
         stats: p.stats,
