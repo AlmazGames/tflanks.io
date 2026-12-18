@@ -7752,7 +7752,7 @@ x: bx,
 y: by,
 vx: cosS * bSpeed + player.vx * 0.12,
 vy: sinS * bSpeed + player.vy * 0.12,
-radius: 12.6 * gs,
+radius: 9.0 * gs,
 color: player.color,
 life: rangeLife,
 maxLife: rangeLife,
@@ -8260,10 +8260,7 @@ ctx.scale(botScale, botScale);
 drawSprayerBarrels(ctx, bRecoil, bBs ? bBs.repeaterSubRecoil : bRecoil, 1.0, 5, 30);
 ctx.restore();
 } else if (botClass === 'streamliner') {
-ctx.save();
-ctx.scale(botScale, botScale);
 drawStreamlinerBarrels(ctx, bRecoil, 1.0, 5, 30);
-ctx.restore();
 } else if (botClass === 'mega') {
 drawBotGun(0 - bRecoil, -19.0, 52, 38, 4.2);
 } else if (botClass === 'flank_guard') {
@@ -8480,10 +8477,7 @@ ctx.scale(opScale, opScale);
 drawSprayerBarrels(ctx, opRecoil, opBs ? opBs.repeaterSubRecoil : opRecoil, 1.0, 5, 30);
 ctx.restore();
 } else if (opClass === 'streamliner') {
-ctx.save();
-ctx.scale(opScale, opScale);
 drawStreamlinerBarrels(ctx, opRecoil, 1.0, 5, 30);
-ctx.restore();
 } else if (opClass === 'mega') {
 drawNetGun(0 - opRecoil, -19.0, 52, 38, 4.2);
 } else if (opClass === 'flank_guard') {
