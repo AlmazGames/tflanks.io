@@ -2759,12 +2759,38 @@ player.auto3RecoilVels[i] = snapOrBlend(player.auto3RecoilVels[i], bs.auto3Recoi
 }
 }
 }
+if (Array.isArray(bs.heavy3Recoils) && bs.heavy3Recoils.length === 3) {
+for (let i = 0; i < 3; i++) {
+player.heavy3Recoils[i] = snapOrBlend(player.heavy3Recoils[i], bs.heavy3Recoils[i], 0.55);
+if (bs.heavy3RecoilVels && bs.heavy3RecoilVels.length === 3) {
+player.heavy3RecoilVels[i] = snapOrBlend(player.heavy3RecoilVels[i], bs.heavy3RecoilVels[i], 0.55);
+}
+}
+}
+if (Array.isArray(bs.auto5Recoils) && bs.auto5Recoils.length === 5) {
+for (let i = 0; i < 5; i++) {
+player.auto5Recoils[i] = snapOrBlend(player.auto5Recoils[i], bs.auto5Recoils[i], 0.55);
+if (bs.auto5RecoilVels && bs.auto5RecoilVels.length === 5) {
+player.auto5RecoilVels[i] = snapOrBlend(player.auto5RecoilVels[i], bs.auto5RecoilVels[i], 0.55);
+}
+}
+}
 } else if (typeof data.self.recoil === 'number') {
 player.recoilOffset += (Math.min(13, data.self.recoil) - player.recoilOffset) * 0.55;
 }
 if (Array.isArray(data.self.auto3Angles) && data.self.auto3Angles.length === 3) {
 for (let i = 0; i < 3; i++) {
 player.auto3Angles[i] = lerpAngleShortest(player.auto3Angles[i], data.self.auto3Angles[i], 0.45);
+}
+}
+if (Array.isArray(data.self.heavy3Angles) && data.self.heavy3Angles.length === 3) {
+for (let i = 0; i < 3; i++) {
+player.heavy3Angles[i] = lerpAngleShortest(player.heavy3Angles[i], data.self.heavy3Angles[i], 0.45);
+}
+}
+if (Array.isArray(data.self.auto5Angles) && data.self.auto5Angles.length === 5) {
+for (let i = 0; i < 5; i++) {
+player.auto5Angles[i] = lerpAngleShortest(player.auto5Angles[i], data.self.auto5Angles[i], 0.45);
 }
 }
 score = data.self.score;
@@ -4846,6 +4872,94 @@ ctx.strokeStyle = barrelStroke;
 ctx.stroke();
 ctx.restore();
 }
+function drawHeavy3Turrets(ctx, baseAngle, heavy3Angles, heavy3Recoils, r, strokeWidth = 4.2) {
+const barrelColor = '#999999';
+const barrelStroke = darkenColor(barrelColor, 30);
+const angles = Array.isArray(heavy3Angles) && heavy3Angles.length === 3 ? heavy3Angles : [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
+const recoils = Array.isArray(heavy3Recoils) && heavy3Recoils.length === 3 ? heavy3Recoils : [0, 0, 0];
+
+for (let idx = 0; idx < 3; idx++) {
+const mountAngle = baseAngle + (idx * 2 * Math.PI) / 3;
+const turretAngle = typeof angles[idx] === 'number' ? angles[idx] : mountAngle;
+const kick = Math.max(0, Number(recoils[idx]) || 0) * 0.72;
+
+const mx = Math.cos(mountAngle) * r * 0.86;
+const my = Math.sin(mountAngle) * r * 0.86;
+
+const barrelLen = r * 0.90;
+const barrelW = r * 0.64;
+const hingeR = r * 0.54;
+
+ctx.save();
+ctx.translate(mx, my);
+ctx.rotate(turretAngle);
+
+// 1. Нижний слой: широкий серый прямоугольный ствол
+ctx.beginPath();
+ctx.roundRect(-kick * 0.35, -barrelW * 0.5, barrelLen, barrelW, 2.8);
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = barrelStroke;
+ctx.lineJoin = 'round';
+ctx.stroke();
+
+// 2. Средний слой: массивный серый круглый шарнир
+ctx.beginPath();
+ctx.arc(0, 0, hingeR, 0, Math.PI * 2);
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = barrelStroke;
+ctx.stroke();
+
+ctx.restore();
+}
+}
+function drawAuto5Turrets(ctx, baseAngle, auto5Angles, auto5Recoils, r, strokeWidth = 4.2) {
+const barrelColor = '#999999';
+const barrelStroke = darkenColor(barrelColor, 30);
+const angles = Array.isArray(auto5Angles) && auto5Angles.length === 5 ? auto5Angles : [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5);
+const recoils = Array.isArray(auto5Recoils) && auto5Recoils.length === 5 ? auto5Recoils : [0, 0, 0, 0, 0];
+
+for (let idx = 0; idx < 5; idx++) {
+const mountAngle = baseAngle + (idx * 2 * Math.PI) / 5;
+const turretAngle = typeof angles[idx] === 'number' ? angles[idx] : mountAngle;
+const kick = Math.max(0, Number(recoils[idx]) || 0) * 0.72;
+
+const mx = Math.cos(mountAngle) * r * 0.88;
+const my = Math.sin(mountAngle) * r * 0.88;
+
+const barrelLen = r * 0.88;
+const barrelW = r * 0.44;
+const hingeR = r * 0.44;
+
+ctx.save();
+ctx.translate(mx, my);
+ctx.rotate(turretAngle);
+
+// 1. Нижний слой: серый прямоугольный ствол
+ctx.beginPath();
+ctx.roundRect(-kick * 0.35, -barrelW * 0.5, barrelLen, barrelW, 2.2);
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = barrelStroke;
+ctx.lineJoin = 'round';
+ctx.stroke();
+
+// 2. Средний слой: серый круглый шарнир
+ctx.beginPath();
+ctx.arc(0, 0, hingeR, 0, Math.PI * 2);
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = barrelStroke;
+ctx.stroke();
+
+ctx.restore();
+}
+}
 function drawAuto3Turrets(ctx, baseAngle, auto3Angles, auto3Recoils, r, strokeWidth = 4.2) {
 const barrelColor = '#999999';
 const barrelStroke = darkenColor(barrelColor, 30);
@@ -5079,7 +5193,7 @@ twinFlankRecoilBackTop = 0; twinFlankRecoilBackTopVel = 0; twinFlankRecoilBackBo
 big: {
 id: 'big', label: 'Big', tier: 30, zoom: 1.0, reloadMult: 1.24,
 card: { cardBg: '#f4898a', cardBorder: '#a84748', barBg: 'rgba(138, 52, 54, 0.72)' },
-evolutions: ['mega', 'rammer'],
+evolutions: ['mega', 'rammer', 'heavy_3'],
 drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -15.5, 46, 31, 3.5),
 drawPreview: (ctx, { drawBarrel }) => drawBarrel(0, -7.8, 22, 15.6, 2.0),
 drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
@@ -5872,7 +5986,7 @@ player.autoTurretReload = 0;
 auto_3: {
 id: 'auto_3', label: 'Auto-3', tier: 30, zoom: 1.0, reloadMult: 1.0,
 card: { cardBg: '#a9c8e8', cardBorder: '#4f7399', barBg: 'rgba(56, 80, 108, 0.78)' },
-evolutions: [],
+evolutions: ['heavy_3', 'auto_5'],
 drawBarrels: () => {},
 drawPreview: (ctx) => {
 const baseAngles = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
@@ -5888,6 +6002,48 @@ player.auto3Angles = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
 player.auto3Recoils = [0, 0, 0];
 player.auto3RecoilVels = [0, 0, 0];
 player.auto3Reloads = [0, 0, 0];
+}
+},
+heavy_3: {
+id: 'heavy_3', label: 'Heavy-3', tier: 45, zoom: 1.0, reloadMult: 1.0,
+card: { cardBg: '#f4898a', cardBorder: '#a84748', barBg: 'rgba(138, 52, 54, 0.78)' },
+evolutions: [],
+drawBarrels: () => {},
+drawPreview: (ctx) => {
+const baseAngles = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
+drawHeavy3Turrets(ctx, 0, baseAngles, [0, 0, 0], 10.5, 1.9);
+},
+drawMiniIcon: (ctx, radius) => {
+const baseAngles = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
+drawHeavy3Turrets(ctx, 0, baseAngles, [0, 0, 0], radius, 1.5);
+},
+shoot: () => {},
+resetState: () => {
+player.heavy3Angles = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
+player.heavy3Recoils = [0, 0, 0];
+player.heavy3RecoilVels = [0, 0, 0];
+player.heavy3Reloads = [0, 0, 0];
+}
+},
+auto_5: {
+id: 'auto_5', label: 'Auto-5', tier: 45, zoom: 1.0, reloadMult: 1.0,
+card: { cardBg: '#a9c8e8', cardBorder: '#4f7399', barBg: 'rgba(56, 80, 108, 0.78)' },
+evolutions: [],
+drawBarrels: () => {},
+drawPreview: (ctx) => {
+const baseAngles = [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5);
+drawAuto5Turrets(ctx, 0, baseAngles, [0, 0, 0, 0, 0], 10.5, 1.9);
+},
+drawMiniIcon: (ctx, radius) => {
+const baseAngles = [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5);
+drawAuto5Turrets(ctx, 0, baseAngles, [0, 0, 0, 0, 0], radius, 1.5);
+},
+shoot: () => {},
+resetState: () => {
+player.auto5Angles = [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5);
+player.auto5Recoils = [0, 0, 0, 0, 0];
+player.auto5RecoilVels = [0, 0, 0, 0, 0];
+player.auto5Reloads = [0, 0, 0, 0, 0];
 }
 }
 };
@@ -5984,7 +6140,7 @@ const { level } = getLevelState(score);
 const hasPendingEvolution = !inMenu && !isGameOver && (
 (level >= CLASS_UNLOCK_LEVEL && selectedTankClass === 'tank' && !classChoiceDismissed) ||
 (level >= TWIN_EVOLUTION_LEVEL && (selectedTankClass === 'twin' || selectedTankClass === 'flank_guard' || selectedTankClass === 'sniper' || selectedTankClass === 'heavy' || selectedTankClass === 'machine_gun' || selectedTankClass === 'auto_tank') && !tier30ChoiceDismissed) ||
-(level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater' || selectedTankClass === 'sprayer') && !tier45ChoiceDismissed)
+(level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater' || selectedTankClass === 'sprayer' || selectedTankClass === 'auto_3') && !tier45ChoiceDismissed)
 );
 let bodyRadius = 26;
 let baseGunScale = 1.0;
@@ -6145,7 +6301,7 @@ return buildEvolutionCardDefs(curDef.evolutions);
 if (level >= TWIN_EVOLUTION_LEVEL && (selectedTankClass === 'twin' || selectedTankClass === 'flank_guard' || selectedTankClass === 'sniper' || selectedTankClass === 'heavy' || selectedTankClass === 'machine_gun' || selectedTankClass === 'auto_tank') && !tier30ChoiceDismissed) {
 return buildEvolutionCardDefs(curDef.evolutions);
 }
-if (level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater' || selectedTankClass === 'sprayer') && !tier45ChoiceDismissed) {
+if (level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater' || selectedTankClass === 'sprayer' || selectedTankClass === 'auto_3') && !tier45ChoiceDismissed) {
 return buildEvolutionCardDefs(curDef.evolutions);
 }
 return null;
@@ -6567,6 +6723,10 @@ ctx.stroke();
 }
 if (classId === 'auto_3') {
 drawAuto3Turrets(ctx, angle, player.auto3Angles, player.auto3Recoils, player.radius, 4.5);
+} else if (classId === 'heavy_3') {
+drawHeavy3Turrets(ctx, angle, player.heavy3Angles, player.heavy3Recoils, player.radius, 4.5);
+} else if (classId === 'auto_5') {
+drawAuto5Turrets(ctx, angle, player.auto5Angles, player.auto5Recoils, player.radius, 4.5);
 } else {
 ctx.save();
 ctx.rotate(angle);
@@ -6613,6 +6773,14 @@ auto3Angles: [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3],
 auto3Recoils: [0, 0, 0],
 auto3RecoilVels: [0, 0, 0],
 auto3Reloads: [0, 0, 0],
+heavy3Angles: [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3],
+heavy3Recoils: [0, 0, 0],
+heavy3RecoilVels: [0, 0, 0],
+heavy3Reloads: [0, 0, 0],
+auto5Angles: [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5),
+auto5Recoils: [0, 0, 0, 0, 0],
+auto5RecoilVels: [0, 0, 0, 0, 0],
+auto5Reloads: [0, 0, 0, 0, 0],
 deathAlpha: 1
 };
 const bullets = [];
@@ -6808,6 +6976,14 @@ player.auto3Angles = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
 player.auto3Recoils = [0, 0, 0];
 player.auto3RecoilVels = [0, 0, 0];
 player.auto3Reloads = [0, 0, 0];
+player.heavy3Angles = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
+player.heavy3Recoils = [0, 0, 0];
+player.heavy3RecoilVels = [0, 0, 0];
+player.heavy3Reloads = [0, 0, 0];
+player.auto5Angles = [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5);
+player.auto5Recoils = [0, 0, 0, 0, 0];
+player.auto5RecoilVels = [0, 0, 0, 0, 0];
+player.auto5Reloads = [0, 0, 0, 0, 0];
 player.deathAlpha = 1;
 bullets.length = 0;
 score = 0;
@@ -7497,6 +7673,202 @@ player.auto3Angles[idx] = lerpAngleShortest(player.auto3Angles[idx], mountAngle,
 }
 }
 }
+// Spring recoil for Heavy-3 turrets
+if (!Array.isArray(player.heavy3Angles) || player.heavy3Angles.length !== 3) {
+player.heavy3Angles = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
+}
+if (!Array.isArray(player.heavy3Recoils) || player.heavy3Recoils.length !== 3) {
+player.heavy3Recoils = [0, 0, 0];
+}
+if (!Array.isArray(player.heavy3RecoilVels) || player.heavy3RecoilVels.length !== 3) {
+player.heavy3RecoilVels = [0, 0, 0];
+}
+if (!Array.isArray(player.heavy3Reloads) || player.heavy3Reloads.length !== 3) {
+player.heavy3Reloads = [0, 0, 0];
+}
+for (let idx = 0; idx < 3; idx++) {
+player.heavy3Recoils[idx] += player.heavy3RecoilVels[idx];
+if (player.heavy3Recoils[idx] > 12) { player.heavy3Recoils[idx] = 12; player.heavy3RecoilVels[idx] = 0; }
+player.heavy3RecoilVels[idx] += (-player.heavy3Recoils[idx] * 0.018);
+player.heavy3RecoilVels[idx] *= 0.89;
+player.heavy3Recoils[idx] *= 0.955;
+if (player.heavy3Recoils[idx] < 0.01 && Math.abs(player.heavy3RecoilVels[idx]) < 0.01) {
+player.heavy3Recoils[idx] = 0;
+player.heavy3RecoilVels[idx] = 0;
+}
+if (player.heavy3Reloads[idx] > 0) player.heavy3Reloads[idx]--;
+}
+// Independent 3 heavy-turrets logic in local Sandbox
+if (isLocalSandboxActive() && selectedTankClass === 'heavy_3') {
+const range = 470;
+const sectorHalf = 1.35;
+const r = player.radius > 0 ? player.radius : 26;
+for (let idx = 0; idx < 3; idx++) {
+const mountAngle = player.angle + (idx * 2 * Math.PI) / 3;
+const mx = player.x + Math.cos(mountAngle) * r * 0.86;
+const my = player.y + Math.sin(mountAngle) * r * 0.86;
+let nearestTarget = null;
+let nearestDist = range;
+const considerTarget = (tx, ty) => {
+const dx = tx - player.x;
+const dy = ty - player.y;
+const d = Math.hypot(dx, dy);
+if (d >= nearestDist) return;
+let angDiff = Math.atan2(dy, dx) - mountAngle;
+while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+if (Math.abs(angDiff) <= sectorHalf) {
+nearestDist = d;
+nearestTarget = { x: tx, y: ty };
+}
+};
+for (let bi = 0; bi < worldBots.length; bi++) {
+const b = worldBots[bi];
+if (!b || b.respawnTimer > 0 || b.hp <= 0) continue;
+considerTarget(b.x, b.y);
+}
+for (let si = 0; si < shapes.length; si++) {
+const s = shapes[si];
+if (!s || s.dying) continue;
+considerTarget(s.x, s.y);
+}
+if (nearestTarget) {
+const targetAngle = Math.atan2(nearestTarget.y - my, nearestTarget.x - mx);
+player.heavy3Angles[idx] = lerpAngleShortest(player.heavy3Angles[idx], targetAngle, 0.14);
+if (player.heavy3Reloads[idx] <= 0) {
+const shotAngle = player.heavy3Angles[idx];
+const cosS = Math.cos(shotAngle);
+const sinS = Math.sin(shotAngle);
+const gs = smoothGunScale;
+const muzzleFromMount = r * 0.90;
+const bx = mx + cosS * muzzleFromMount;
+const by = my + sinS * muzzleFromMount;
+const rangeLife = 40;
+const bSpeed = getEffectiveBulletSpeed() * 0.98;
+const bDamage = getEffectiveBulletDamage() * 1.32;
+const bPen = getEffectiveBulletPenetration() * 1.28;
+bullets.push({
+x: bx,
+y: by,
+vx: cosS * bSpeed + player.vx * 0.12,
+vy: sinS * bSpeed + player.vy * 0.12,
+radius: 12.6 * gs,
+color: player.color,
+life: rangeLife,
+maxLife: rangeLife,
+damage: bDamage,
+initialDamage: bDamage,
+penetration: bPen,
+hitCooldowns: new Map(),
+piercePower: Math.max(1.4, bPen * 1.45)
+});
+player.heavy3RecoilVels[idx] = Math.max(player.heavy3RecoilVels[idx], 1.65);
+player.heavy3Recoils[idx] = Math.min(12, Math.max(player.heavy3Recoils[idx], 4.2));
+player.heavy3Reloads[idx] = Math.max(24, Math.round(76 * (player.reloadTime / 58)));
+}
+} else {
+player.heavy3Angles[idx] = lerpAngleShortest(player.heavy3Angles[idx], mountAngle, 0.08);
+}
+}
+}
+// Spring recoil for Auto-5 turrets
+if (!Array.isArray(player.auto5Angles) || player.auto5Angles.length !== 5) {
+player.auto5Angles = [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5);
+}
+if (!Array.isArray(player.auto5Recoils) || player.auto5Recoils.length !== 5) {
+player.auto5Recoils = [0, 0, 0, 0, 0];
+}
+if (!Array.isArray(player.auto5RecoilVels) || player.auto5RecoilVels.length !== 5) {
+player.auto5RecoilVels = [0, 0, 0, 0, 0];
+}
+if (!Array.isArray(player.auto5Reloads) || player.auto5Reloads.length !== 5) {
+player.auto5Reloads = [0, 0, 0, 0, 0];
+}
+for (let idx = 0; idx < 5; idx++) {
+player.auto5Recoils[idx] += player.auto5RecoilVels[idx];
+if (player.auto5Recoils[idx] > 10) { player.auto5Recoils[idx] = 10; player.auto5RecoilVels[idx] = 0; }
+player.auto5RecoilVels[idx] += (-player.auto5Recoils[idx] * 0.018);
+player.auto5RecoilVels[idx] *= 0.89;
+player.auto5Recoils[idx] *= 0.955;
+if (player.auto5Recoils[idx] < 0.01 && Math.abs(player.auto5RecoilVels[idx]) < 0.01) {
+player.auto5Recoils[idx] = 0;
+player.auto5RecoilVels[idx] = 0;
+}
+if (player.auto5Reloads[idx] > 0) player.auto5Reloads[idx]--;
+}
+// Independent 5 auto-turrets logic in local Sandbox
+if (isLocalSandboxActive() && selectedTankClass === 'auto_5') {
+const range = 450;
+const sectorHalf = 1.25;
+const r = player.radius > 0 ? player.radius : 26;
+for (let idx = 0; idx < 5; idx++) {
+const mountAngle = player.angle + (idx * 2 * Math.PI) / 5;
+const mx = player.x + Math.cos(mountAngle) * r * 0.88;
+const my = player.y + Math.sin(mountAngle) * r * 0.88;
+let nearestTarget = null;
+let nearestDist = range;
+const considerTarget = (tx, ty) => {
+const dx = tx - player.x;
+const dy = ty - player.y;
+const d = Math.hypot(dx, dy);
+if (d >= nearestDist) return;
+let angDiff = Math.atan2(dy, dx) - mountAngle;
+while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+if (Math.abs(angDiff) <= sectorHalf) {
+nearestDist = d;
+nearestTarget = { x: tx, y: ty };
+}
+};
+for (let bi = 0; bi < worldBots.length; bi++) {
+const b = worldBots[bi];
+if (!b || b.respawnTimer > 0 || b.hp <= 0) continue;
+considerTarget(b.x, b.y);
+}
+for (let si = 0; si < shapes.length; si++) {
+const s = shapes[si];
+if (!s || s.dying) continue;
+considerTarget(s.x, s.y);
+}
+if (nearestTarget) {
+const targetAngle = Math.atan2(nearestTarget.y - my, nearestTarget.x - mx);
+player.auto5Angles[idx] = lerpAngleShortest(player.auto5Angles[idx], targetAngle, 0.16);
+if (player.auto5Reloads[idx] <= 0) {
+const shotAngle = player.auto5Angles[idx];
+const cosS = Math.cos(shotAngle);
+const sinS = Math.sin(shotAngle);
+const gs = smoothGunScale;
+const muzzleFromMount = r * 0.88;
+const bx = mx + cosS * muzzleFromMount;
+const by = my + sinS * muzzleFromMount;
+const rangeLife = 36;
+const bSpeed = getEffectiveBulletSpeed() * 1.12;
+const bDamage = getEffectiveBulletDamage() * 0.48;
+const bPen = getEffectiveBulletPenetration() * 0.72;
+bullets.push({
+x: bx,
+y: by,
+vx: cosS * bSpeed + player.vx * 0.12,
+vy: sinS * bSpeed + player.vy * 0.12,
+radius: 6.8 * gs,
+color: player.color,
+life: rangeLife,
+maxLife: rangeLife,
+damage: bDamage,
+initialDamage: bDamage,
+penetration: bPen,
+hitCooldowns: new Map(),
+piercePower: Math.max(1.4, bPen * 1.45)
+});
+player.auto5RecoilVels[idx] = Math.max(player.auto5RecoilVels[idx], 1.35);
+player.auto5Recoils[idx] = Math.min(10, Math.max(player.auto5Recoils[idx], 3.2));
+player.auto5Reloads[idx] = Math.max(16, Math.round(42 * (player.reloadTime / 58)));
+}
+} else {
+player.auto5Angles[idx] = lerpAngleShortest(player.auto5Angles[idx], mountAngle, 0.08);
+}
+}
+}
 if (isShooting && player.reloadTimer <= 0) {
 shoot();
 const activeCls = getTankClassDef(selectedTankClass);
@@ -8004,14 +8376,18 @@ drawBotGun(0 - (bBs ? bBs.wingRearRecoil[w] : bRecoil), -10.5, 42, 21, 3);
 ctx.restore();
 }
 drawBotGun(0 - bRecoil, -10.5, 43, 21, 3);
-} else if (botClass === 'auto_3') {
-// Auto-3 has no front gun; turrets drawn under the body below
+} else if (botClass === 'auto_3' || botClass === 'heavy_3' || botClass === 'auto_5') {
+// Multi-turret class has no front gun; turrets drawn under the body below
 } else {
 drawBotGun(0 - bRecoil, -11, 44, 22, 3);
 }
 ctx.restore();
 if (botClass === 'auto_3') {
 drawAuto3Turrets(ctx, bAngle, bot.auto3Angles, (bBs && bBs.auto3Recoils) || bot.auto3Recoils, bRadius, 4.5);
+} else if (botClass === 'heavy_3') {
+drawHeavy3Turrets(ctx, bAngle, bot.heavy3Angles, (bBs && bBs.heavy3Recoils) || bot.heavy3Recoils, bRadius, 4.5);
+} else if (botClass === 'auto_5') {
+drawAuto5Turrets(ctx, bAngle, bot.auto5Angles, (bBs && bBs.auto5Recoils) || bot.auto5Recoils, bRadius, 4.5);
 }
 ctx.beginPath();
 ctx.arc(0, 0, bRadius, 0, Math.PI * 2);
@@ -8220,14 +8596,18 @@ drawNetGun(0 - (opBs ? opBs.wingRearRecoil[w] : opRecoil), -10.5, 42, 21, 3);
 ctx.restore();
 }
 drawNetGun(0 - opRecoil, -10.5, 43, 21, 3);
-} else if (opClass === 'auto_3') {
-// Auto-3 has no front gun; turrets drawn under the body below
+} else if (opClass === 'auto_3' || opClass === 'heavy_3' || opClass === 'auto_5') {
+// Multi-turret class has no front gun; turrets drawn under the body below
 } else {
 drawNetGun(0 - opRecoil, -11, 44, 22, 3);
 }
 ctx.restore();
 if (opClass === 'auto_3') {
 drawAuto3Turrets(ctx, opAngle, op.auto3Angles, (opBs && opBs.auto3Recoils) || op.auto3Recoils, opRadius, 4.5);
+} else if (opClass === 'heavy_3') {
+drawHeavy3Turrets(ctx, opAngle, op.heavy3Angles, (opBs && opBs.heavy3Recoils) || op.heavy3Recoils, opRadius, 4.5);
+} else if (opClass === 'auto_5') {
+drawAuto5Turrets(ctx, opAngle, op.auto5Angles, (opBs && opBs.auto5Recoils) || op.auto5Recoils, opRadius, 4.5);
 }
 ctx.beginPath();
 ctx.arc(0, 0, opRadius, 0, Math.PI * 2);
