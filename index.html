@@ -2882,6 +2882,16 @@ player.auto5RecoilVels[i] = snapOrBlend(player.auto5RecoilVels[i], bs.auto5Recoi
 }
 }
 }
+if (Array.isArray(bs.rearAutoRecoils) && bs.rearAutoRecoils.length === 2) {
+if (!Array.isArray(player.rearAutoRecoils) || player.rearAutoRecoils.length !== 2) player.rearAutoRecoils = [0, 0];
+if (!Array.isArray(player.rearAutoRecoilVels) || player.rearAutoRecoilVels.length !== 2) player.rearAutoRecoilVels = [0, 0];
+for (let i = 0; i < 2; i++) {
+player.rearAutoRecoils[i] = snapOrBlend(player.rearAutoRecoils[i], bs.rearAutoRecoils[i], 0.55);
+if (bs.rearAutoRecoilVels && bs.rearAutoRecoilVels.length === 2) {
+player.rearAutoRecoilVels[i] = snapOrBlend(player.rearAutoRecoilVels[i], bs.rearAutoRecoilVels[i], 0.55);
+}
+}
+}
 } else if (typeof data.self.recoil === 'number') {
 player.recoilOffset += (Math.min(13, data.self.recoil) - player.recoilOffset) * 0.55;
 }
@@ -2898,6 +2908,12 @@ player.heavy3Angles[i] = lerpAngleShortest(player.heavy3Angles[i], data.self.hea
 if (Array.isArray(data.self.auto5Angles) && data.self.auto5Angles.length === 5) {
 for (let i = 0; i < 5; i++) {
 player.auto5Angles[i] = lerpAngleShortest(player.auto5Angles[i], data.self.auto5Angles[i], 0.45);
+}
+}
+if (Array.isArray(data.self.rearAutoAngles) && data.self.rearAutoAngles.length === 2) {
+if (!Array.isArray(player.rearAutoAngles) || player.rearAutoAngles.length !== 2) player.rearAutoAngles = [2.45, -2.45];
+for (let i = 0; i < 2; i++) {
+player.rearAutoAngles[i] = lerpAngleShortest(player.rearAutoAngles[i], data.self.rearAutoAngles[i], 0.45);
 }
 }
 score = data.self.score;
@@ -5184,6 +5200,48 @@ ctx.stroke();
 ctx.restore();
 }
 }
+function drawRearAutoTurrets(ctx, baseAngle, rearAngles, rearRecoils, r, strokeWidth = 4.2) {
+const barrelColor = '#999999';
+const barrelStroke = darkenColor(barrelColor, 30);
+const mountAngles = [baseAngle + 2.45, baseAngle - 2.45];
+const recoils = Array.isArray(rearRecoils) && rearRecoils.length === 2 ? rearRecoils : [0, 0];
+
+for (let idx = 0; idx < 2; idx++) {
+const mountAngle = mountAngles[idx];
+const turretAngle = (Array.isArray(rearAngles) && typeof rearAngles[idx] === 'number') ? rearAngles[idx] : mountAngle;
+const kick = Math.max(0, Number(recoils[idx]) || 0) * 0.72;
+
+const mx = Math.cos(mountAngle) * r * 0.88;
+const my = Math.sin(mountAngle) * r * 0.88;
+
+const barrelLen = r * 0.88;
+const barrelW = r * 0.44;
+const hingeR = r * 0.44;
+
+ctx.save();
+ctx.translate(mx, my);
+ctx.rotate(turretAngle);
+
+ctx.beginPath();
+ctx.roundRect(-kick * 0.35, -barrelW * 0.5, barrelLen, barrelW, 2.2);
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = barrelStroke;
+ctx.lineJoin = 'round';
+ctx.stroke();
+
+ctx.beginPath();
+ctx.arc(0, 0, hingeR, 0, Math.PI * 2);
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = barrelStroke;
+ctx.stroke();
+
+ctx.restore();
+}
+}
 const CLASS_UNLOCK_LEVEL = 15;
 const TWIN_EVOLUTION_LEVEL = 30;
 const TIER45_EVOLUTION_LEVEL = 45;
@@ -5273,7 +5331,7 @@ resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
 flank_guard: {
 id: 'flank_guard', label: 'Flank Guard', tier: 15, zoom: 1.0, reloadMult: 0.60,
 card: { cardBg: '#f7de86', cardBorder: '#a88f38', barBg: 'rgba(136, 112, 36, 0.72)' },
-evolutions: ['twin_flank', 'crossfire', 'jet'],
+evolutions: ['twin_flank', 'crossfire', 'jet', 'warden'],
 drawBarrels: (ctx, { drawGun }) => {
 drawGun(0 - player.recoilOffset, -10.5, 43, 21, 3);
 drawGun(-39 + flankRecoilBack, -9.5, 39, 19, 3);
@@ -5373,7 +5431,7 @@ twinFlankRecoilBackTop = 0; twinFlankRecoilBackTopVel = 0; twinFlankRecoilBackBo
 big: {
 id: 'big', label: 'Big', tier: 30, zoom: 1.0, reloadMult: 1.24,
 card: { cardBg: '#f4898a', cardBorder: '#a84748', barBg: 'rgba(138, 52, 54, 0.72)' },
-evolutions: ['mega', 'rammer', 'heavy_3'],
+evolutions: ['mega', 'rammer', 'heavy_3', 'goliath'],
 drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -15.5, 46, 31, 3.5),
 drawPreview: (ctx, { drawBarrel }) => drawBarrel(0, -7.8, 22, 15.6, 2.0),
 drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
@@ -6144,7 +6202,7 @@ resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
 auto_tank: {
 id: 'auto_tank', label: 'Auto-Tank', tier: 15, zoom: 1.0, reloadMult: 1.0,
 card: { cardBg: '#c5d6e8', cardBorder: '#5f7b99', barBg: 'rgba(66, 86, 108, 0.76)' },
-evolutions: ['auto_3'],
+evolutions: ['auto_3', 'warden'],
 drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -11, 44, 22, 3),
 drawPreview: (ctx, { drawBarrel }) => drawBarrel(0, -4.5, 22, 9, 1.5),
 drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => drawMiniBarrel(0, -radius * 0.5, radius * 1.65, radius * 1.0, 1.5),
@@ -6224,6 +6282,65 @@ player.auto5Angles = [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5);
 player.auto5Recoils = [0, 0, 0, 0, 0];
 player.auto5RecoilVels = [0, 0, 0, 0, 0];
 player.auto5Reloads = [0, 0, 0, 0, 0];
+}
+},
+warden: {
+id: 'warden', label: 'Warden', tier: 30, zoom: 1.0, reloadMult: 1.0,
+card: { cardBg: '#c5d6e8', cardBorder: '#5f7b99', barBg: 'rgba(66, 86, 108, 0.78)' },
+evolutions: ['goliath'],
+drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -11, 44, 22, 3),
+drawPreview: (ctx, { drawBarrel }) => {
+drawBarrel(0, -4.5, 22, 9, 1.5);
+drawRearAutoTurrets(ctx, 0, [2.45, -2.45], [0, 0], 10.5, 1.9);
+},
+drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+drawMiniBarrel(0, -radius * 0.5, radius * 1.65, radius * 1.0, 1.5);
+drawRearAutoTurrets(ctx, 0, [2.45, -2.45], [0, 0], radius, 1.5);
+},
+shoot: ({ cosA, sinA }) => {
+spawnClassBullet(player.angle, 1.0, 10, 36, 0.96, 0.96, 42, 0);
+player.recoilVx -= cosA * 0.95;
+player.recoilVy -= sinA * 0.95;
+player.recoilVel = Math.max(player.recoilVel, 1.45);
+player.recoilOffset = Math.min(13, Math.max(player.recoilOffset, 3.5));
+},
+resetState: () => {
+player.recoilOffset = 0;
+player.recoilVel = 0;
+player.rearAutoAngles = [2.45, -2.45];
+player.rearAutoRecoils = [0, 0];
+player.rearAutoRecoilVels = [0, 0];
+player.rearAutoReloads = [0, 0];
+}
+},
+goliath: {
+id: 'goliath', label: 'Goliath', tier: 45, zoom: 1.0, reloadMult: 1.48,
+card: { cardBg: '#f4898a', cardBorder: '#a84748', barBg: 'rgba(138, 52, 54, 0.78)' },
+evolutions: [],
+drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -15.5, 46, 31, 3.5),
+drawPreview: (ctx, { drawBarrel }) => {
+drawBarrel(0, -7.8, 22, 15.6, 2.0);
+drawRearAutoTurrets(ctx, 0, [2.45, -2.45], [0, 0], 10.5, 1.9);
+},
+drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+const thick = radius * 1.52;
+drawMiniBarrel(0, -thick * 0.5, radius * 1.7, thick, 1.5);
+drawRearAutoTurrets(ctx, 0, [2.45, -2.45], [0, 0], radius, 1.5);
+},
+shoot: ({ cosA, sinA }) => {
+spawnClassBullet(player.angle, 0.95, 14.5, 42, 1.42, 1.36, 44, 0);
+player.recoilVx -= cosA * 1.48;
+player.recoilVy -= sinA * 1.48;
+player.recoilVel = Math.max(player.recoilVel, 1.85);
+player.recoilOffset = Math.min(15, Math.max(player.recoilOffset, 5.2));
+},
+resetState: () => {
+player.recoilOffset = 0;
+player.recoilVel = 0;
+player.rearAutoAngles = [2.45, -2.45];
+player.rearAutoRecoils = [0, 0];
+player.rearAutoRecoilVels = [0, 0];
+player.rearAutoReloads = [0, 0];
 }
 }
 };
@@ -6483,7 +6600,7 @@ return buildEvolutionCardDefs(curDef.evolutions);
 if (level >= TWIN_EVOLUTION_LEVEL && (selectedTankClass === 'twin' || selectedTankClass === 'flank_guard' || selectedTankClass === 'sniper' || selectedTankClass === 'heavy' || selectedTankClass === 'machine_gun' || selectedTankClass === 'auto_tank') && !tier30ChoiceDismissed) {
 return buildEvolutionCardDefs(curDef.evolutions);
 }
-if (level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater' || selectedTankClass === 'sprayer' || selectedTankClass === 'auto_3') && !tier45ChoiceDismissed) {
+if (level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater' || selectedTankClass === 'sprayer' || selectedTankClass === 'auto_3' || selectedTankClass === 'warden') && !tier45ChoiceDismissed) {
 return buildEvolutionCardDefs(curDef.evolutions);
 }
 return null;
@@ -6909,6 +7026,18 @@ drawAuto3Turrets(ctx, angle, player.auto3Angles, player.auto3Recoils, player.rad
 drawHeavy3Turrets(ctx, angle, player.heavy3Angles, player.heavy3Recoils, player.radius, 4.5);
 } else if (classId === 'auto_5') {
 drawAuto5Turrets(ctx, angle, player.auto5Angles, player.auto5Recoils, player.radius, 4.5);
+} else if (classId === 'warden') {
+ctx.save();
+ctx.rotate(angle);
+drawGun(0 - recoilOff, -11, 44, 22, 3);
+ctx.restore();
+drawRearAutoTurrets(ctx, angle, player.rearAutoAngles, player.rearAutoRecoils, player.radius, 4.5);
+} else if (classId === 'goliath') {
+ctx.save();
+ctx.rotate(angle);
+drawGun(0 - recoilOff, -15.5, 46, 31, 3.5);
+ctx.restore();
+drawRearAutoTurrets(ctx, angle, player.rearAutoAngles, player.rearAutoRecoils, player.radius, 4.5);
 } else {
 ctx.save();
 ctx.rotate(angle);
@@ -6963,6 +7092,10 @@ auto5Angles: [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5),
 auto5Recoils: [0, 0, 0, 0, 0],
 auto5RecoilVels: [0, 0, 0, 0, 0],
 auto5Reloads: [0, 0, 0, 0, 0],
+rearAutoAngles: [2.45, -2.45],
+rearAutoRecoils: [0, 0],
+rearAutoRecoilVels: [0, 0],
+rearAutoReloads: [0, 0],
 deathAlpha: 1
 };
 const bullets = [];
@@ -7166,6 +7299,10 @@ player.auto5Angles = [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5);
 player.auto5Recoils = [0, 0, 0, 0, 0];
 player.auto5RecoilVels = [0, 0, 0, 0, 0];
 player.auto5Reloads = [0, 0, 0, 0, 0];
+player.rearAutoAngles = [2.45, -2.45];
+player.rearAutoRecoils = [0, 0];
+player.rearAutoRecoilVels = [0, 0];
+player.rearAutoReloads = [0, 0];
 player.deathAlpha = 1;
 bullets.length = 0;
 score = 0;
@@ -7591,6 +7728,11 @@ player.heavy3Angles[idx] = lerpAngleShortest(player.heavy3Angles[idx], mountAngl
 for (let idx = 0; idx < 5; idx++) {
 const mountAngle = player.angle + (idx * 2 * Math.PI) / 5;
 player.auto5Angles[idx] = lerpAngleShortest(player.auto5Angles[idx], mountAngle, 0.14);
+}
+} else if ((selectedTankClass === 'warden' || selectedTankClass === 'goliath') && Array.isArray(player.rearAutoAngles)) {
+const mountAngles = [player.angle + 2.45, player.angle - 2.45];
+for (let idx = 0; idx < 2; idx++) {
+player.rearAutoAngles[idx] = lerpAngleShortest(player.rearAutoAngles[idx], mountAngles[idx], 0.14);
 }
 }
 }
@@ -8095,6 +8237,111 @@ player.auto5Reloads[idx] = Math.max(16, Math.round(42 * (player.reloadTime / 58)
 }
 } else {
 player.auto5Angles[idx] = lerpAngleShortest(player.auto5Angles[idx], mountAngle, 0.08);
+}
+}
+}
+}
+// Spring recoil for Warden / Goliath rear auto-turrets
+if (!Array.isArray(player.rearAutoAngles) || player.rearAutoAngles.length !== 2) {
+player.rearAutoAngles = [player.angle + 2.45, player.angle - 2.45];
+}
+if (!Array.isArray(player.rearAutoRecoils) || player.rearAutoRecoils.length !== 2) {
+player.rearAutoRecoils = [0, 0];
+}
+if (!Array.isArray(player.rearAutoRecoilVels) || player.rearAutoRecoilVels.length !== 2) {
+player.rearAutoRecoilVels = [0, 0];
+}
+if (!Array.isArray(player.rearAutoReloads) || player.rearAutoReloads.length !== 2) {
+player.rearAutoReloads = [0, 0];
+}
+for (let idx = 0; idx < 2; idx++) {
+player.rearAutoRecoils[idx] += player.rearAutoRecoilVels[idx];
+if (player.rearAutoRecoils[idx] > 10) { player.rearAutoRecoils[idx] = 10; player.rearAutoRecoilVels[idx] = 0; }
+player.rearAutoRecoilVels[idx] += (-player.rearAutoRecoils[idx] * 0.018);
+player.rearAutoRecoilVels[idx] *= 0.89;
+player.rearAutoRecoils[idx] *= 0.955;
+if (player.rearAutoRecoils[idx] < 0.01 && Math.abs(player.rearAutoRecoilVels[idx]) < 0.01) {
+player.rearAutoRecoils[idx] = 0;
+player.rearAutoRecoilVels[idx] = 0;
+}
+if (player.rearAutoReloads[idx] > 0) player.rearAutoReloads[idx]--;
+}
+// Independent 2 rear auto-turrets logic in local Sandbox for Warden / Goliath
+if (isLocalSandboxActive() && (selectedTankClass === 'warden' || selectedTankClass === 'goliath')) {
+const mountAngles = [player.angle + 2.45, player.angle - 2.45];
+if (autoPassiveMode) {
+for (let idx = 0; idx < 2; idx++) {
+player.rearAutoAngles[idx] = lerpAngleShortest(player.rearAutoAngles[idx], mountAngles[idx], 0.14);
+}
+} else {
+const range = 450;
+const sectorHalf = 1.35;
+const r = player.radius > 0 ? player.radius : 26;
+for (let idx = 0; idx < 2; idx++) {
+const mountAngle = mountAngles[idx];
+const mx = player.x + Math.cos(mountAngle) * r * 0.88;
+const my = player.y + Math.sin(mountAngle) * r * 0.88;
+let nearestTarget = null;
+let nearestDist = range;
+const considerTarget = (tx, ty) => {
+const dx = tx - player.x;
+const dy = ty - player.y;
+const d = Math.hypot(dx, dy);
+if (d >= nearestDist) return;
+let angDiff = Math.atan2(dy, dx) - mountAngle;
+while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+if (Math.abs(angDiff) <= sectorHalf) {
+nearestDist = d;
+nearestTarget = { x: tx, y: ty };
+}
+};
+for (let bi = 0; bi < worldBots.length; bi++) {
+const b = worldBots[bi];
+if (!b || b.respawnTimer > 0 || b.hp <= 0) continue;
+considerTarget(b.x, b.y);
+}
+for (let si = 0; si < shapes.length; si++) {
+const s = shapes[si];
+if (!s || s.dying) continue;
+considerTarget(s.x, s.y);
+}
+if (nearestTarget) {
+const targetAngle = Math.atan2(nearestTarget.y - my, nearestTarget.x - mx);
+player.rearAutoAngles[idx] = lerpAngleShortest(player.rearAutoAngles[idx], targetAngle, 0.16);
+if (player.rearAutoReloads[idx] <= 0) {
+const shotAngle = player.rearAutoAngles[idx];
+const cosS = Math.cos(shotAngle);
+const sinS = Math.sin(shotAngle);
+const gs = smoothGunScale;
+const muzzleFromMount = r * 0.88;
+const bx = mx + cosS * muzzleFromMount;
+const by = my + sinS * muzzleFromMount;
+const rangeLife = 36;
+const bSpeed = getEffectiveBulletSpeed() * 1.12;
+const bDamage = getEffectiveBulletDamage() * 0.46;
+const bPen = getEffectiveBulletPenetration() * 0.70;
+bullets.push({
+x: bx,
+y: by,
+vx: cosS * bSpeed + player.vx * 0.12,
+vy: sinS * bSpeed + player.vy * 0.12,
+radius: 6.8 * gs,
+color: player.color,
+life: rangeLife,
+maxLife: rangeLife,
+damage: bDamage,
+initialDamage: bDamage,
+penetration: bPen,
+hitCooldowns: new Map(),
+piercePower: Math.max(1.4, bPen * 1.45)
+});
+player.rearAutoRecoilVels[idx] = Math.max(player.rearAutoRecoilVels[idx], 1.35);
+player.rearAutoRecoils[idx] = Math.min(10, Math.max(player.rearAutoRecoils[idx], 3.2));
+player.rearAutoReloads[idx] = Math.max(18, Math.round(player.reloadTime * 0.62));
+}
+} else {
+player.rearAutoAngles[idx] = lerpAngleShortest(player.rearAutoAngles[idx], mountAngle, 0.08);
 }
 }
 }
@@ -8615,6 +8862,8 @@ drawAuto3Turrets(ctx, bAngle, bot.auto3Angles, (bBs && bBs.auto3Recoils) || bot.
 drawHeavy3Turrets(ctx, bAngle, bot.heavy3Angles, (bBs && bBs.heavy3Recoils) || bot.heavy3Recoils, bRadius, 4.5);
 } else if (botClass === 'auto_5') {
 drawAuto5Turrets(ctx, bAngle, bot.auto5Angles, (bBs && bBs.auto5Recoils) || bot.auto5Recoils, bRadius, 4.5);
+} else if (botClass === 'warden' || botClass === 'goliath') {
+drawRearAutoTurrets(ctx, bAngle, bot.rearAutoAngles, (bBs && bBs.rearAutoRecoils) || bot.rearAutoRecoils, bRadius, 4.5);
 }
 ctx.beginPath();
 ctx.arc(0, 0, bRadius, 0, Math.PI * 2);
@@ -8832,6 +9081,8 @@ drawAuto3Turrets(ctx, opAngle, op.auto3Angles, (opBs && opBs.auto3Recoils) || op
 drawHeavy3Turrets(ctx, opAngle, op.heavy3Angles, (opBs && opBs.heavy3Recoils) || op.heavy3Recoils, opRadius, 4.5);
 } else if (opClass === 'auto_5') {
 drawAuto5Turrets(ctx, opAngle, op.auto5Angles, (opBs && opBs.auto5Recoils) || op.auto5Recoils, opRadius, 4.5);
+} else if (opClass === 'warden' || opClass === 'goliath') {
+drawRearAutoTurrets(ctx, opAngle, op.rearAutoAngles, (opBs && opBs.rearAutoRecoils) || op.rearAutoRecoils, opRadius, 4.5);
 }
 ctx.beginPath();
 ctx.arc(0, 0, opRadius, 0, Math.PI * 2);
