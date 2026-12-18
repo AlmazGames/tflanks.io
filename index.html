@@ -6059,7 +6059,11 @@ return TANK_CLASSES[classId] || TANK_CLASSES.tank;
 }
 function getCameraZoom() {
 const classDef = getTankClassDef(selectedTankClass);
-const targetMult = typeof classDef.zoom === 'number' ? classDef.zoom : 1.0;
+const classZoomMult = typeof classDef.zoom === 'number' ? classDef.zoom : 1.0;
+const rawLevel = (typeof getLevelState === 'function') ? getLevelState(score).level : 1;
+const lvl = Math.min(45, Math.max(1, rawLevel));
+const levelZoomMult = 1 / (1 + (lvl - 1) * 0.0032);
+const targetMult = classZoomMult * levelZoomMult;
 sniperZoomMult += (targetMult - sniperZoomMult) * 0.08;
 if (Math.abs(targetMult - sniperZoomMult) < 0.0008) sniperZoomMult = targetMult;
 if (width < 900 || height < 560) {
