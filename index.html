@@ -2699,7 +2699,12 @@ if (typeof data.self.alive === 'boolean') player.alive = data.self.alive;
 player.chatMessages = Array.isArray(data.self.chatMessages) ? data.self.chatMessages : [];
 player.hp = data.self.hp;
 player.maxHp = data.self.maxHp;
-if (typeof data.self.radius === 'number' && data.self.radius > 0) player.radius = data.self.radius;
+if (typeof data.self.radius === 'number' && data.self.radius > 0) {
+selfTargetPos.radius = data.self.radius;
+player.radius = data.self.radius;
+smoothBodyRadius = data.self.radius;
+smoothGunScale = data.self.radius / 26;
+}
 if (typeof data.self.autoTurretAngle === 'number') {
 player.autoTurretAngle = lerpAngleShortest(player.autoTurretAngle || 0, data.self.autoTurretAngle, 0.45);
 }
@@ -3323,6 +3328,8 @@ return getLevelState(Math.max(0, botScore || 0)).level;
 }
 function syncBotStatsAndClass(bot) {
 const lvl = getBotLevel(bot.score);
+const effectiveBotLvl = Math.min(45, Math.max(1, lvl));
+bot.radius = Math.round(26 * (1 + (effectiveBotLvl - 1) * 0.01) * 100) / 100;
 const tierBonus = Math.min(28, (lvl - 1) * 1.4);
 bot.maxHp = 100 + tierBonus * 2.2;
 if (bot.hp > bot.maxHp) bot.hp = bot.maxHp;
@@ -6136,26 +6143,24 @@ const delayedTankShots = [];
 let smoothBodyRadius = 26;
 let smoothGunScale = 1.0;
 function getTargetBodyAndGunScale() {
-const { level } = getLevelState(score);
-const hasPendingEvolution = !inMenu && !isGameOver && (
-(level >= CLASS_UNLOCK_LEVEL && selectedTankClass === 'tank' && !classChoiceDismissed) ||
-(level >= TWIN_EVOLUTION_LEVEL && (selectedTankClass === 'twin' || selectedTankClass === 'flank_guard' || selectedTankClass === 'sniper' || selectedTankClass === 'heavy' || selectedTankClass === 'machine_gun' || selectedTankClass === 'auto_tank') && !tier30ChoiceDismissed) ||
-(level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater' || selectedTankClass === 'sprayer' || selectedTankClass === 'auto_3') && !tier45ChoiceDismissed)
-);
-let bodyRadius = 26;
-let baseGunScale = 1.0;
-if (level >= TIER45_EVOLUTION_LEVEL) {
-bodyRadius = 30.2;
-baseGunScale = 1.135;
-} else if (level >= TWIN_EVOLUTION_LEVEL) {
-bodyRadius = 28.8;
-baseGunScale = 1.09;
+if ((isOnlineFfaActive() || isCustomRoomMode()) && onlineConnected && typeof selfTargetPos.radius === 'number' && selfTargetPos.radius > 0) {
+const srvRadius = selfTargetPos.radius;
+return { bodyRadius: srvRadius, gunScale: srvRadius / 26 };
 }
-const pendingBoost = hasPendingEvolution ? 1.065 : 1.0;
-return { bodyRadius, gunScale: baseGunScale * pendingBoost };
+const { level } = getLevelState(score);
+const effectiveLvl = Math.min(45, Math.max(1, level));
+const sizeScale = 1 + (effectiveLvl - 1) * 0.01;
+const bodyRadius = Math.round(26 * sizeScale * 100) / 100;
+return { bodyRadius, gunScale: bodyRadius / 26 };
 }
 function updateTankScale() {
 const { bodyRadius, gunScale } = getTargetBodyAndGunScale();
+if ((isOnlineFfaActive() || isCustomRoomMode()) && onlineConnected && typeof selfTargetPos.radius === 'number' && selfTargetPos.radius > 0) {
+smoothBodyRadius = bodyRadius;
+player.radius = bodyRadius;
+smoothGunScale = gunScale;
+return;
+}
 smoothBodyRadius += (bodyRadius - smoothBodyRadius) * 0.1;
 if (Math.abs(bodyRadius - smoothBodyRadius) < 0.02) smoothBodyRadius = bodyRadius;
 player.radius = smoothBodyRadius;
