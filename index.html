@@ -1584,6 +1584,7 @@ passwordPromptModal.classList.add('open');
 setTimeout(() => joinRoomPasswordInput && joinRoomPasswordInput.focus(), 0);
 }
 } else {
+exitLocalSandboxState();
 sendWsMessage({
 type: 'join_custom_room',
 roomId: room.id,
@@ -1684,6 +1685,7 @@ else topLeftBar.classList.remove('hidden-in-battle');
 updateMobileChatButtonVisibility();
 }
 function enterCustomRoomSession() {
+exitLocalSandboxState();
 setRespawnHintLevel(null);
 closeCustomGamesModal();
 closePasswordPromptModal();
@@ -1704,6 +1706,7 @@ function leaveCustomRoomToMenu(sendLeave = true) {
 if (sendLeave && onlineSocket && onlineSocket.readyState === WebSocket.OPEN && isCustomRoomMode()) {
 onlineSocket.send(JSON.stringify({ type: 'leave_room' }));
 }
+exitLocalSandboxState();
 customRoomState.active = false;
 customRoomState.roomId = null;
 customRoomState.isRoomOwner = false;
@@ -1758,6 +1761,7 @@ const nick = ((nickInput && nickInput.value.trim()) || playerNickname || 'Tank')
 playerNickname = nick;
 localStorage.setItem('tflanks_nick', playerNickname);
 if (createRoomError) createRoomError.textContent = '';
+exitLocalSandboxState();
 sendWsMessage({
 type: 'create_custom_room',
 name: rName.slice(0, 24),
@@ -1787,6 +1791,7 @@ const nick = ((nickInput && nickInput.value.trim()) || playerNickname || 'Tank')
 playerNickname = nick;
 localStorage.setItem('tflanks_nick', playerNickname);
 if (passwordPromptError) passwordPromptError.textContent = '';
+exitLocalSandboxState();
 sendWsMessage({
 type: 'join_custom_room',
 roomId: customRoomState.pendingJoinRoomId,
@@ -2913,7 +2918,7 @@ if (roomSettingsError) roomSettingsError.textContent = errMsg;
 roomsListError.textContent = errMsg;
 }
 } else if (data.type === 'state') {
-if (!inMenu && !isCustomRoomMode() && GAME_MODES[currentModeIndex]?.id === 'sandbox') {
+if (localSandboxActive && !inMenu && !isCustomRoomMode()) {
 return;
 }
 onlineConnected = true;
@@ -2926,6 +2931,11 @@ const rawNextRoomId = (typeof srcMeta.roomId === 'string' && srcMeta.roomId)
 : (typeof data.roomId === 'string' && data.roomId ? data.roomId : null);
 const nextRoomId = isSelfDead ? null : rawNextRoomId;
 if (nextRoomId && nextRoomId !== 'ffa' && isSelfAlive) {
+localSandboxActive = false;
+if (typeof data.worldSize === 'number' && Number.isFinite(data.worldSize) && data.worldSize > 0) {
+onlineWorldSize = data.worldSize;
+targetOnlineWorldSize = data.worldSize;
+}
 customRoomState.roomId = nextRoomId;
 customRoomState.isRoomOwner = Boolean(srcMeta.isRoomOwner ?? data.isRoomOwner);
 if (typeof (srcMeta.roomMaxPlayers ?? data.roomMaxPlayers) === 'number') {
@@ -3010,6 +3020,7 @@ smoothProgress = getLevelState(score).targetProgress;
 }
 function connectOnlineFfa(nick) {
 if (!ONLINE_SERVER_URL) return;
+exitLocalSandboxState();
 selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
 const modeId = GAME_MODES[currentModeIndex]?.id || 'ffa';
 const joinNick = nick || 'Tank';
@@ -3077,6 +3088,7 @@ toasts.length = 0;
 selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
 const isLocalSandboxStart = !isOnlineFfaActive() && !isCustomRoomMode() && GAME_MODES[currentModeIndex]?.id === 'sandbox';
 if (isLocalSandboxStart) {
+localSandboxActive = true;
 customRoomState.active = false;
 customRoomState.roomId = null;
 customRoomState.isRoomOwner = false;
@@ -3100,11 +3112,13 @@ player.recoilVy = 0;
 spectatorCam.x = player.x;
 spectatorCam.y = player.y;
 } else if (!isOnlineFfaActive()) {
+localSandboxActive = false;
 clearInterpolationBuffers();
 rebuildWorldShapes();
 resetLeaderboardBots();
 resetPlayer();
 } else {
+exitLocalSandboxState();
 resetPlayer();
 }
 // Плавный переход камеры из режима наблюдателя на танк игрока
@@ -3135,6 +3149,7 @@ pushTopNotification('Press N to level up.');
 }
 function openMainMenu() {
 if (inMenu) return;
+exitLocalSandboxState();
 inMenu = true;
 onlineWaitingState = false;
 setConnectingOverlay(false);
@@ -4535,8 +4550,25 @@ let levelUpHoldTimer = null;
 function isFfaModeSelected() {
 return GAME_MODES[currentModeIndex]?.id === 'ffa';
 }
+let localSandboxActive = false;
+function exitLocalSandboxState() {
+localSandboxActive = false;
+sandboxPickerOpen = false;
+if (typeof stopLevelUpHoldTimer === 'function') stopLevelUpHoldTimer();
+if (typeof stopStatHotkeyHold === 'function') stopStatHotkeyHold();
+if (GAME_MODES[currentModeIndex]?.id === 'sandbox') {
+currentModeIndex = 0;
+if (typeof updateModeUI === 'function') updateModeUI();
+}
+if (Array.isArray(shapes)) shapes.length = 0;
+if (Array.isArray(bullets)) bullets.length = 0;
+if (Array.isArray(botBullets)) botBullets.length = 0;
+if (Array.isArray(delayedTankShots)) delayedTankShots.length = 0;
+selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
+onlineWaitingState = false;
+}
 function isLocalSandboxActive() {
-return !inMenu && !isGameOver && player.alive === true && !isCustomRoomMode() && GAME_MODES[currentModeIndex]?.id === 'sandbox';
+return localSandboxActive && !inMenu && !isGameOver && player.alive === true && !isCustomRoomMode();
 }
 function canUseLevelUpKeyN() {
 if (inMenu || isGameOver || player.alive !== true) return false;
@@ -7162,13 +7194,10 @@ autospinEnabled = !autospinEnabled;
 if (!autospinEnabled && !joysticks.aim.active) aimAtLastCursor();
 pushToast(autospinEnabled ? 'Autospin enabled.' : 'Autospin disabled.');
 } else if (e.code === 'Escape') {
-if (customRoomState.settingsOpen) {
-closeRoomSettingsPopover();
-} else if (sandboxPickerOpen) {
-sandboxPickerOpen = false;
-} else if (isCustomRoomMode()) {
+if (isCustomRoomMode()) {
 leaveCustomRoomToMenu(true);
 } else {
+exitLocalSandboxState();
 openMainMenu();
 }
 }
