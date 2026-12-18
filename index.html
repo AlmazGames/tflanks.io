@@ -2809,12 +2809,14 @@ function upsertInterpolatedEntities(map, incomingList, options = {}) {
                 renderX: raw.x,
                 renderY: raw.y,
                 renderAngle: typeof raw.angle === 'number' ? raw.angle : 0,
+                renderAutoTurretAngle: typeof raw.autoTurretAngle === 'number' ? raw.autoTurretAngle : (typeof raw.angle === 'number' ? raw.angle : 0),
                 renderRadius: typeof raw.radius === 'number' ? raw.radius : 20,
                 renderHp: initHp,
                 renderAlphaRatio: typeof raw.alphaRatio === 'number' ? raw.alphaRatio : 1,
                 targetX: raw.x,
                 targetY: raw.y,
                 targetAngle: typeof raw.angle === 'number' ? raw.angle : 0,
+                targetAutoTurretAngle: typeof raw.autoTurretAngle === 'number' ? raw.autoTurretAngle : (typeof raw.angle === 'number' ? raw.angle : 0),
                 targetRadius: typeof raw.radius === 'number' ? raw.radius : 20,
                 targetHp: initHp,
                 targetAlphaRatio: typeof raw.alphaRatio === 'number' ? raw.alphaRatio : 1
@@ -2828,6 +2830,7 @@ function upsertInterpolatedEntities(map, incomingList, options = {}) {
             entry.targetX = raw.x;
             entry.targetY = raw.y;
             if (typeof raw.angle === 'number') entry.targetAngle = raw.angle;
+            if (typeof raw.autoTurretAngle === 'number') entry.targetAutoTurretAngle = raw.autoTurretAngle;
             if (typeof raw.radius === 'number') entry.targetRadius = raw.radius;
             entry.targetHp = resolvedHp;
             if (typeof raw.alphaRatio === 'number') entry.targetAlphaRatio = raw.alphaRatio;
@@ -2856,6 +2859,7 @@ function stepInterpolatedEntities(map, dtSec, posRate = 18, angleRate = 20, hpRa
         entry.renderX = lerpScalar(entry.renderX, entry.targetX, posAlpha, 0.03);
         entry.renderY = lerpScalar(entry.renderY, entry.targetY, posAlpha, 0.03);
         entry.renderAngle = lerpAngleShortest(entry.renderAngle, entry.targetAngle, angAlpha);
+        entry.renderAutoTurretAngle = lerpAngleShortest(entry.renderAutoTurretAngle, entry.targetAutoTurretAngle, angAlpha);
         entry.renderRadius = lerpScalar(entry.renderRadius, entry.targetRadius, posAlpha, 0.03);
         entry.renderHp = lerpScalar(entry.renderHp, entry.targetHp, hpAlpha, 0.05);
         entry.renderAlphaRatio = lerpScalar(entry.renderAlphaRatio, entry.targetAlphaRatio, hpAlpha, 0.005);
@@ -2866,6 +2870,7 @@ function stepInterpolatedEntities(map, dtSec, posRate = 18, angleRate = 20, hpRa
             x: entry.renderX,
             y: entry.renderY,
             angle: entry.renderAngle,
+            autoTurretAngle: entry.renderAutoTurretAngle,
             radius: entry.renderRadius,
             hp: resolvedOutHp,
             alphaRatio: entry.renderAlphaRatio
@@ -2905,6 +2910,9 @@ function syncClientFromServerState(data) {
         player.maxHp = data.self.maxHp;
 
         if (typeof data.self.radius === 'number' && data.self.radius > 0) player.radius = data.self.radius;
+        if (typeof data.self.autoTurretAngle === 'number') {
+            player.autoTurretAngle = lerpAngleShortest(player.autoTurretAngle || 0, data.self.autoTurretAngle, 0.45);
+        }
         if (data.self.barrelState && typeof data.self.barrelState === 'object') {
             const bs = data.self.barrelState;
             const snapOrBlend = (cur, target, k = 0.55) => {
@@ -2914,6 +2922,9 @@ function syncClientFromServerState(data) {
             };
             player.recoilOffset = snapOrBlend(player.recoilOffset, bs.recoilOffset, 0.55);
             player.recoilVel = snapOrBlend(player.recoilVel, bs.recoilVel, 0.55);
+            if (typeof bs.autoTurretRecoil === 'number') {
+                player.autoTurretRecoil = snapOrBlend(player.autoTurretRecoil, bs.autoTurretRecoil, 0.55);
+            }
             twinRecoilTop = snapOrBlend(twinRecoilTop, bs.twinRecoilTop, 0.55);
             twinRecoilTopVel = snapOrBlend(twinRecoilTopVel, bs.twinRecoilTopVel, 0.55);
             twinRecoilBot = snapOrBlend(twinRecoilBot, bs.twinRecoilBot, 0.55);
@@ -5272,6 +5283,38 @@ function drawStreamlinerBarrels(ctx, recoilOffset, scaleMult = 1.0, strokeWidth 
     }
 }
 
+function drawAutoTurret(ctx, turretAngle, recoilOffset = 0, fillColor = '#00b2e1', scaleMult = 1.0, strokeWidth = 4.2, domeStrokeWidth = 4.2) {
+    const barrelColor = '#999999';
+    const barrelStroke = darkenColor(barrelColor, 30);
+    const kick = Math.max(0, Number(recoilOffset) || 0) * 0.72;
+    const barrelLen = 25 * scaleMult;
+    const barrelW = 11.5 * scaleMult;
+    const domeR = 11.5 * scaleMult;
+
+    ctx.save();
+    ctx.rotate(turretAngle);
+
+    // Небольшой прямоугольный ствол авто-турели с учётом отката
+    ctx.beginPath();
+    ctx.roundRect((-kick * 0.35) * scaleMult, -barrelW * 0.5, barrelLen, barrelW, 2.2 * scaleMult);
+    ctx.fillStyle = barrelColor;
+    ctx.fill();
+    ctx.lineWidth = strokeWidth;
+    ctx.strokeStyle = barrelStroke;
+    ctx.stroke();
+
+    // Маленький круглый купол башенки поверх основания ствола
+    ctx.beginPath();
+    ctx.arc(0, 0, domeR, 0, Math.PI * 2);
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    ctx.lineWidth = domeStrokeWidth;
+    ctx.strokeStyle = darkenColor(fillColor, 28);
+    ctx.stroke();
+
+    ctx.restore();
+}
+
 const CLASS_UNLOCK_LEVEL = 15;
 const TWIN_EVOLUTION_LEVEL = 30;
 const TIER45_EVOLUTION_LEVEL = 45;
@@ -5280,7 +5323,7 @@ const TANK_CLASSES = {
     tank: {
         id: 'tank', label: 'Tank', tier: 1, zoom: 1.0, reloadMult: 1.0,
         card: { cardBg: '#d8d8d8', cardBorder: '#666666', barBg: 'rgba(64, 64, 64, 0.78)' },
-        evolutions: ['twin', 'sniper', 'heavy', 'flank_guard', 'machine_gun'],
+        evolutions: ['twin', 'sniper', 'heavy', 'flank_guard', 'machine_gun', 'auto_tank'],
         drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -11, 44, 22, 3),
         drawPreview: (ctx, { drawBarrel }) => drawBarrel(0, -4.5, 22, 9, 1.5),
         drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => drawMiniBarrel(0, -radius * 0.5, radius * 1.65, radius * 1.0, 1.5),
@@ -6238,6 +6281,28 @@ const TANK_CLASSES = {
             player.recoilOffset = Math.min(17, Math.max(player.recoilOffset, 5.6));
         },
         resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
+    },
+    auto_tank: {
+        id: 'auto_tank', label: 'Auto-Tank', tier: 15, zoom: 1.0, reloadMult: 1.0,
+        card: { cardBg: '#c5d6e8', cardBorder: '#5f7b99', barBg: 'rgba(66, 86, 108, 0.76)' },
+        evolutions: [],
+        drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -11, 44, 22, 3),
+        drawPreview: (ctx, { drawBarrel }) => drawBarrel(0, -4.5, 22, 9, 1.5),
+        drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => drawMiniBarrel(0, -radius * 0.5, radius * 1.65, radius * 1.0, 1.5),
+        shoot: ({ cosA, sinA }) => {
+            spawnClassBullet(player.angle, 1.0, 10, 36, 0.92, 0.95, 42, 0);
+            player.recoilVx -= cosA * 0.92;
+            player.recoilVy -= sinA * 0.92;
+            player.recoilVel = Math.max(player.recoilVel, 1.42);
+            player.recoilOffset = Math.min(13, Math.max(player.recoilOffset, 3.5));
+        },
+        resetState: () => {
+            player.recoilOffset = 0;
+            player.recoilVel = 0;
+            player.autoTurretRecoil = 0;
+            player.autoTurretRecoilVel = 0;
+            player.autoTurretReload = 0;
+        }
     }
 };
 
@@ -6474,6 +6539,10 @@ function drawMiniClassPreview(ctx, cx, cy, classId, fillColor, spinAngle = -0.42
     ctx.strokeStyle = darkenColor(fillColor, 28);
     ctx.stroke();
 
+    if (classId === 'auto_tank') {
+        drawAutoTurret(ctx, -0.5, 0, fillColor, 0.44, 1.9, 1.9);
+    }
+
     ctx.restore();
 }
 
@@ -6505,6 +6574,10 @@ function drawMiniTankIcon(ctx, cx, cy, _angle, fillColor, radius = 8.5, classId 
     ctx.lineWidth = 2.1;
     ctx.strokeStyle = darkenColor(fillColor, 28);
     ctx.stroke();
+
+    if (classId === 'auto_tank') {
+        drawAutoTurret(ctx, -0.5, 0, fillColor, (radius / 26) * 0.95, 1.5, 1.5);
+    }
 
     ctx.restore();
 }
@@ -7023,6 +7096,10 @@ function drawActiveTankBodyAndBarrels(ctx, cx, cy, angle, classId, fillColor, re
     ctx.strokeStyle = darkenColor(fillColor, 28);
     ctx.stroke();
 
+    if (classId === 'auto_tank') {
+        drawAutoTurret(ctx, player.autoTurretAngle || 0, player.autoTurretRecoil || 0, fillColor, gs, 4.2, 4.2);
+    }
+
     ctx.restore();
 }
 
@@ -7044,6 +7121,10 @@ const player = {
     reloadTime: 58,
     recoilOffset: 0,
     recoilVel: 0,
+    autoTurretAngle: -0.5,
+    autoTurretRecoil: 0,
+    autoTurretRecoilVel: 0,
+    autoTurretReload: 0,
     deathAlpha: 1
 };
 
@@ -7255,6 +7336,10 @@ function resetPlayer() {
     player.reloadTimer = 0;
     player.recoilOffset = 0;
     player.recoilVel = 0;
+    player.autoTurretAngle = -0.5;
+    player.autoTurretRecoil = 0;
+    player.autoTurretRecoilVel = 0;
+    player.autoTurretReload = 0;
     player.deathAlpha = 1;
     bullets.length = 0;
     score = 0;
@@ -7849,6 +7934,58 @@ function update(dtSec = 1 / 60) {
         player.recoilVel = 0;
     }
 
+    // Spring recoil for auto-turret
+    player.autoTurretRecoil += player.autoTurretRecoilVel;
+    if (player.autoTurretRecoil > 10) { player.autoTurretRecoil = 10; player.autoTurretRecoilVel = 0; }
+    player.autoTurretRecoilVel += (-player.autoTurretRecoil * 0.018);
+    player.autoTurretRecoilVel *= 0.89;
+    player.autoTurretRecoil *= 0.955;
+    if (player.autoTurretRecoil < 0.01 && Math.abs(player.autoTurretRecoilVel) < 0.01) {
+        player.autoTurretRecoil = 0;
+        player.autoTurretRecoilVel = 0;
+    }
+    if (player.autoTurretReload > 0) player.autoTurretReload--;
+
+    // Independent auto-turret logic in local Sandbox
+    if (isLocalSandboxActive() && selectedTankClass === 'auto_tank') {
+        const range = 430;
+        let nearestTarget = null;
+        let nearestDist = range;
+
+        for (let bi = 0; bi < worldBots.length; bi++) {
+            const b = worldBots[bi];
+            if (!b || b.respawnTimer > 0 || b.hp <= 0) continue;
+            const d = Math.hypot(b.x - player.x, b.y - player.y);
+            if (d < nearestDist) {
+                nearestDist = d;
+                nearestTarget = { x: b.x, y: b.y };
+            }
+        }
+        for (let si = 0; si < shapes.length; si++) {
+            const s = shapes[si];
+            if (!s || s.dying) continue;
+            const d = Math.hypot(s.x - player.x, s.y - player.y);
+            if (d < nearestDist) {
+                nearestDist = d;
+                nearestTarget = { x: s.x, y: s.y };
+            }
+        }
+
+        if (nearestTarget) {
+            const targetAngle = Math.atan2(nearestTarget.y - player.y, nearestTarget.x - player.x);
+            player.autoTurretAngle = lerpAngleShortest(player.autoTurretAngle, targetAngle, 0.16);
+            if (player.autoTurretReload <= 0) {
+                spawnClassBullet(player.autoTurretAngle, 1.08, 6.4, 32, 0.42, 0.65, 26, 0);
+                player.autoTurretRecoilVel = Math.max(player.autoTurretRecoilVel, 1.35);
+                player.autoTurretRecoil = Math.min(10, Math.max(player.autoTurretRecoil, 3.2));
+                player.autoTurretReload = Math.max(18, Math.round(player.reloadTime * 0.62));
+            }
+        } else {
+            player.autoTurretAngle += 0.018;
+            if (player.autoTurretAngle > Math.PI * 2) player.autoTurretAngle -= Math.PI * 2;
+        }
+    }
+
     if (isShooting && player.reloadTimer <= 0) {
         shoot();
         const activeCls = getTankClassDef(selectedTankClass);
@@ -8417,6 +8554,12 @@ function draw(dtSec = 1 / 60) {
             ctx.strokeStyle = darkenColor(bColor, 28);
             ctx.stroke();
 
+            if (botClass === 'auto_tank') {
+                const bAutoAng = typeof bot.autoTurretAngle === 'number' ? bot.autoTurretAngle : bAngle;
+                const bAutoRec = (bBs && typeof bBs.autoTurretRecoil === 'number') ? bBs.autoTurretRecoil : 0;
+                drawAutoTurret(ctx, bAutoAng, bAutoRec, bColor, botScale, 4.2, 4.2);
+            }
+
             ctx.font = DIEP_CANVAS_FONT;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'bottom';
@@ -8630,6 +8773,12 @@ function draw(dtSec = 1 / 60) {
                 ctx.lineWidth = 5.5;
                 ctx.strokeStyle = darkenColor(opColor, 28);
                 ctx.stroke();
+
+                if (opClass === 'auto_tank') {
+                    const opAutoAng = typeof op.autoTurretAngle === 'number' ? op.autoTurretAngle : opAngle;
+                    const opAutoRec = (opBs && typeof opBs.autoTurretRecoil === 'number') ? opBs.autoTurretRecoil : 0;
+                    drawAutoTurret(ctx, opAutoAng, opAutoRec, opColor, opScale, 4.2, 4.2);
+                }
 
                 ctx.font = DIEP_CANVAS_FONT;
                 ctx.textAlign = 'center';
