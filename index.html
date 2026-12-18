@@ -5287,9 +5287,10 @@ function drawAutoTurret(ctx, turretAngle, recoilOffset = 0, fillColor = '#00b2e1
     const barrelColor = '#999999';
     const barrelStroke = darkenColor(barrelColor, 30);
     const kick = Math.max(0, Number(recoilOffset) || 0) * 0.72;
-    const barrelLen = 25 * scaleMult;
-    const barrelW = 11.5 * scaleMult;
-    const domeR = 11.5 * scaleMult;
+    const r = 26 * scaleMult;
+    const barrelLen = r * 0.92;
+    const barrelW = r * 0.44;
+    const domeR = r * 0.48;
 
     ctx.save();
     ctx.rotate(turretAngle);
@@ -5303,13 +5304,13 @@ function drawAutoTurret(ctx, turretAngle, recoilOffset = 0, fillColor = '#00b2e1
     ctx.strokeStyle = barrelStroke;
     ctx.stroke();
 
-    // Маленький круглый купол башенки поверх основания ствола
+    // Серый круглый купол-шайба поверх основания ствола турели
     ctx.beginPath();
     ctx.arc(0, 0, domeR, 0, Math.PI * 2);
-    ctx.fillStyle = fillColor;
+    ctx.fillStyle = barrelColor;
     ctx.fill();
     ctx.lineWidth = domeStrokeWidth;
-    ctx.strokeStyle = darkenColor(fillColor, 28);
+    ctx.strokeStyle = barrelStroke;
     ctx.stroke();
 
     ctx.restore();
