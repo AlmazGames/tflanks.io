@@ -2266,7 +2266,7 @@ onlineSocket.send(JSON.stringify({ type: 'get_rooms' }));
 }
 async function fetchServerInfo(srv) {
 const controller = new AbortController();
-const timer = setTimeout(() => controller.abort(), 2500);
+const timer = setTimeout(() => controller.abort(), 1200);
 const startMs = performance.now();
 try {
 const res = await fetch(`${srv.httpUrl}/info`, {
@@ -2300,9 +2300,20 @@ pingMs: null
 });
 }
 }
+let isFetchingOnline = false;
+let totalOnlinePlayers = 0;
+function recalculateTotalOnlinePlayers() {
+totalOnlinePlayers = getTotalServersOnlineCount();
+renderServerSelectors();
+return totalOnlinePlayers;
+}
 async function pollAllServers(autoPickOnFirst = false) {
+if (isFetchingOnline) return;
+isFetchingOnline = true;
+try {
 await Promise.all(SERVERS.map(srv => fetchServerInfo(srv)));
 const sorted = getSortedServers();
+totalOnlinePlayers = getTotalServersOnlineCount();
 if (autoPickOnFirst && !hasAutoPickedSortedServer) {
 hasAutoPickedSortedServer = true;
 const firstAvailable = sorted.find(st => st.online === true && st.players < st.maxPlayers) || sorted[0];
@@ -2312,6 +2323,9 @@ return;
 }
 }
 renderServerSelectors();
+} finally {
+isFetchingOnline = false;
+}
 }
 if (menuRegionToggle) {
 menuRegionToggle.addEventListener('click', (e) => {
@@ -2342,13 +2356,27 @@ newRoomServerSelect.addEventListener('change', () => {
 switchSelectedServer(newRoomServerSelect.value, true);
 });
 }
+let lastMatchInfoPollMs = 0;
+function getTotalServersOnlineCount() {
+let total = 0;
+for (const srv of SERVERS) {
+const st = serverStatuses.get(srv.id);
+if (st && st.online === true) {
+total += Math.max(0, Number(st.players) || 0);
+}
+}
+const isPlayingOnline = !inMenu && !isGameOver && player.alive !== false && (isOnlineFfaActive() || isCustomRoomMode()) && onlineConnected;
+if (isPlayingOnline && total < 1) {
+total = 1;
+}
+return total;
+}
 function startServerPolling() {
 if (serverPollTimer) clearInterval(serverPollTimer);
 serverPollTimer = setInterval(() => {
-if (inMenu || (customGamesModal && customGamesModal.classList.contains('open'))) {
+lastMatchInfoPollMs = performance.now();
 pollAllServers(false);
-}
-}, 10000);
+}, 500);
 }
 renderServerSelectors();
 let onlineSocket = null;
@@ -4256,6 +4284,26 @@ ctx.roundRect(x, y, size, size, cornerRadius);
 ctx.lineWidth = 2;
 ctx.strokeStyle = '#222222';
 ctx.stroke();
+const totalPlayers = typeof totalOnlinePlayers === 'number' ? totalOnlinePlayers : getTotalServersOnlineCount();
+const playersText = `${totalPlayers} ${totalPlayers === 1 ? 'player' : 'players'}`;
+const rightEdge = x + size;
+const playersBaselineY = y - 6;
+const brandBaselineY = playersBaselineY - 19;
+ctx.textAlign = 'right';
+ctx.textBaseline = 'alphabetic';
+ctx.lineJoin = 'round';
+ctx.font = '700 18px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+ctx.lineWidth = 3.5;
+ctx.strokeStyle = '#2a2a2a';
+ctx.strokeText('tflanks.io', rightEdge, brandBaselineY);
+ctx.fillStyle = '#ffffff';
+ctx.fillText('tflanks.io', rightEdge, brandBaselineY);
+ctx.font = '700 12.5px "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+ctx.lineWidth = 3;
+ctx.strokeStyle = '#2a2a2a';
+ctx.strokeText(playersText, rightEdge, playersBaselineY);
+ctx.fillStyle = '#ffffff';
+ctx.fillText(playersText, rightEdge, playersBaselineY);
 ctx.restore();
 }
 function updateAndDrawToasts(ctx, dtSec = 1 / 60) {
