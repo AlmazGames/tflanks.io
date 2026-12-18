@@ -4196,39 +4196,60 @@ ctx.fillStyle = 'rgba(232, 232, 232, 0.56)';
 ctx.fill();
 const innerPad = 8;
 const innerSize = size - innerPad * 2;
-const greyDotFill = '#868b86';
-const greyDotStroke = '#222222';
-const selfDotFill = '#7a9a65';
 const radarWorldSize = Math.max(1, getRadarWorldSize());
-function drawRadarDot(wx, wy, dotSize, fillCol = greyDotFill) {
+function toRadarCoords(wx, wy) {
 const normX = Math.max(0, Math.min(1, wx / radarWorldSize));
 const normY = Math.max(0, Math.min(1, wy / radarWorldSize));
-const dx = x + innerPad + normX * innerSize - dotSize / 2;
-const dy = y + innerPad + normY * innerSize - dotSize / 2;
-ctx.beginPath();
-ctx.arc(dx + dotSize / 2, dy + dotSize / 2, dotSize / 2, 0, Math.PI * 2);
-ctx.fillStyle = fillCol;
-ctx.fill();
-ctx.lineWidth = 1.5;
-ctx.strokeStyle = greyDotStroke;
-ctx.stroke();
+return {
+rx: x + innerPad + normX * innerSize,
+ry: y + innerPad + normY * innerSize
+};
 }
-if (GAME_MODES[currentModeIndex]?.id === 'ffa') {
-const radarBots = (isOnlineFfaActive() && onlineConnected) ? onlineBots : worldBots;
-for (const bot of radarBots) {
-if (bot.respawnTimer > 0) continue;
-drawRadarDot(bot.x, bot.y, 6.5, greyDotFill);
+function drawEnemyRadarDot(wx, wy) {
+const { rx, ry } = toRadarCoords(wx, wy);
+ctx.beginPath();
+ctx.arc(rx, ry, 2.25, 0, Math.PI * 2);
+ctx.fillStyle = '#111111';
+ctx.fill();
+}
+function drawSelfRadarArrow(wx, wy, angle) {
+const { rx, ry } = toRadarCoords(wx, wy);
+const len = 7.5;
+const halfWidth = 4.2;
+ctx.save();
+ctx.translate(rx, ry);
+ctx.rotate(angle);
+ctx.beginPath();
+ctx.moveTo(len, 0);
+ctx.lineTo(-len * 0.65, -halfWidth);
+ctx.lineTo(-len * 0.35, 0);
+ctx.lineTo(-len * 0.65, halfWidth);
+ctx.closePath();
+ctx.fillStyle = '#222222';
+ctx.fill();
+ctx.restore();
 }
 const useOnlineRender = (inMenu || isOnlineFfaActive() || isCustomRoomMode()) && onlineConnected;
+if (GAME_MODES[currentModeIndex]?.id === 'ffa' || isCustomRoomMode()) {
+const radarBots = (isOnlineFfaActive() && onlineConnected) ? onlineBots : worldBots;
+for (const bot of radarBots) {
+if (!bot || bot.respawnTimer > 0 || (typeof bot.hp === 'number' && bot.hp <= 0)) continue;
+drawEnemyRadarDot(bot.x, bot.y);
+}
 if (useOnlineRender) {
 for (const op of onlinePlayers) {
-if (op.id === onlineSelfId || op.hp <= 0 || op.alive === false) continue;
-drawRadarDot(op.x, op.y, 7.2, '#b86363');
+if (!op || op.id === onlineSelfId || op.hp <= 0 || op.alive === false) continue;
+drawEnemyRadarDot(op.x, op.y);
 }
 }
+} else if (isLocalSandboxActive()) {
+for (const bot of worldBots) {
+if (!bot || bot.respawnTimer > 0 || (typeof bot.hp === 'number' && bot.hp <= 0)) continue;
+drawEnemyRadarDot(bot.x, bot.y);
 }
-if (!isGameOver) {
-drawRadarDot(player.x, player.y, 8, selfDotFill);
+}
+if (!isGameOver && !inMenu && player.alive !== false) {
+drawSelfRadarArrow(player.x, player.y, player.angle || 0);
 }
 ctx.beginPath();
 ctx.roundRect(x, y, size, size, cornerRadius);
@@ -7203,7 +7224,7 @@ if (!autospinEnabled && !joysticks.aim.active) aimAtLastCursor();
 pushToast(autospinEnabled ? 'Autospin enabled.' : 'Autospin disabled.');
 } else if (e.code === 'KeyV' && !e.repeat) {
 autoPassiveMode = !autoPassiveMode;
-pushToast(autoPassiveMode ? 'Passive Turrets (ON)' : 'Passive Turrets (OFF)');
+pushToast(autoPassiveMode ? 'Passive mode enabled.' : 'Passive mode disabled.');
 } else if (e.code === 'Escape') {
 if (isCustomRoomMode()) {
 leaveCustomRoomToMenu(true);
