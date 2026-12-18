@@ -2052,7 +2052,7 @@ function spawnHeavy3Bullet(room, ent, tx, ty, angle, ownerType) {
     y: by,
     vx: cosA * bSpeed + (ent.vx || 0) * 0.12,
     vy: sinA * bSpeed + (ent.vy || 0) * 0.12,
-    radius: 12.6 * gs,
+    radius: 9.0 * gs,
     damage: bDamage,
     initialDamage: bDamage,
     penetration: bPen,
