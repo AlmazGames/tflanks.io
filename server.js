@@ -392,7 +392,7 @@ const CLASS_RELOAD_MULTS = {
   warden: 1.0,
   goliath: 1.48,
   penta_shot: 1.15,
-  spread_shot: 1.05,
+  spread_shot: 1.32,
   rearplet: 0.48,
   trio_auto: 0.48,
   overwatch: 0.68
@@ -1175,6 +1175,30 @@ function processPlayerDelayedShots(room, p, ownerType = 'player') {
         kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.5, 1.15);
         p.recoilVx -= tCos * 0.42;
         p.recoilVy -= tSin * 0.42;
+      } else if (item.kind === 'pentaPair') {
+        const pCos = Math.cos(baseA);
+        const pSin = Math.sin(baseA);
+        const off = item.offset;
+        const spd = item.speedMult;
+        const rad = item.radius;
+        const life = item.life;
+        const dmg = item.damageMult;
+        const pen = item.penMult;
+        const dist = item.muzzleDist;
+        spawnPlayerClassBullet(room, p, baseA - off, spd, rad, life, dmg, pen, dist, 0, 0.12, ot);
+        spawnPlayerClassBullet(room, p, baseA + off, spd, rad, life, dmg, pen, dist, 0, 0.12, ot);
+        kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.4, 1.1);
+        p.recoilVx -= pCos * 0.35;
+        p.recoilVy -= pSin * 0.35;
+      } else if (item.kind === 'spreadPair') {
+        const sCos = Math.cos(baseA);
+        const sSin = Math.sin(baseA);
+        const off = item.offset;
+        spawnPlayerClassBullet(room, p, baseA - off, 1.15, 5.8, 44, 0.28, 0.60, 40, 0, 0.12, ot);
+        spawnPlayerClassBullet(room, p, baseA + off, 1.15, 5.8, 44, 0.28, 0.60, 40, 0, 0.12, ot);
+        kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 1.8, 0.9);
+        p.recoilVx -= sCos * 0.2;
+        p.recoilVy -= sSin * 0.2;
       }
       p.pendingShots.splice(i, 1);
     }
@@ -1540,16 +1564,53 @@ function firePlayerClass(room, p, ownerType = 'player') {
     p.recoilVx -= cosA * 0.48;
     p.recoilVy -= sinA * 0.48;
   } else if (cls === 'penta_shot') {
-    for (const off of [0, -0.38, 0.38, -0.76, 0.76]) {
-      spawnPlayerClassBullet(room, p, a + off, 0.98, 8.2, 36, 0.56, 0.78, 44, 0, 0.12, ownerType);
-    }
-    p.recoilVx -= cosA * 1.45;
-    p.recoilVy -= sinA * 1.45;
+    spawnPlayerClassBullet(room, p, a, 1.0, 8.5, 38, 0.60, 0.80, 46, 0, 0.12, ownerType);
+    p.pendingShots.push({
+      delay: 2,
+      kind: 'pentaPair',
+      offset: 0.38,
+      speedMult: 0.98,
+      radius: 8.2,
+      life: 36,
+      damageMult: 0.56,
+      penMult: 0.78,
+      muzzleDist: 42,
+      baseAngle: a,
+      ownerType
+    });
+    p.pendingShots.push({
+      delay: 4,
+      kind: 'pentaPair',
+      offset: 0.76,
+      speedMult: 0.96,
+      radius: 8.0,
+      life: 35,
+      damageMult: 0.54,
+      penMult: 0.76,
+      muzzleDist: 38,
+      baseAngle: a,
+      ownerType
+    });
+    p.recoilVx -= cosA * 0.95;
+    p.recoilVy -= sinA * 0.95;
     kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 3.1, 1.35);
   } else if (cls === 'spread_shot') {
-    spawnPlayerClassBullet(room, p, a, 1.0, 10.2, 38, 0.95, 0.95, 46, 0, 0.12, ownerType);
-    for (const off of [-0.26, 0.26, -0.52, 0.52, -0.78, 0.78, -1.04, 1.04, -1.30, 1.30]) {
-      spawnPlayerClassBullet(room, p, a + off, 1.08, 5.8, 34, 0.26, 0.58, 38, 0, 0.12, ownerType);
+    spawnPlayerClassBullet(room, p, a, 1.02, 10.2, 42, 0.95, 0.95, 46, 0, 0.12, ownerType);
+    const spreadOffsets = [
+      [2, 0.26],
+      [4, 0.52],
+      [6, 0.78],
+      [8, 1.04],
+      [10, 1.30]
+    ];
+    for (const [delayTicks, off] of spreadOffsets) {
+      p.pendingShots.push({
+        delay: delayTicks,
+        kind: 'spreadPair',
+        offset: off,
+        baseAngle: a,
+        ownerType
+      });
     }
     p.recoilVx -= cosA * 1.05;
     p.recoilVy -= sinA * 1.05;
