@@ -360,6 +360,9 @@ const TRIAD_BRANCH_ANGLES = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
 const CLASS_RELOAD_MULTS = {
   tank: 1.0,
   twin: 0.62,
+  triple_shot: 0.92,
+  twin_auto: 0.72,
+  trio: 0.82,
   sniper: 1.32,
   heavy: 1.12,
   flank_guard: 0.60,
@@ -874,7 +877,7 @@ function buildBarrelStateSnapshot(p) {
     rocketRearRecoilVel: p.rocketRearRecoilVel.map(v => Math.round(v * 100) / 100),
     wingRearRecoil: p.wingRearRecoil.map(v => Math.round(v * 100) / 100),
     wingRearRecoilVel: p.wingRearRecoilVel.map(v => Math.round(v * 100) / 100),
-    ...(p.tankClass === 'auto_tank' ? {
+    ...((p.tankClass === 'auto_tank' || p.tankClass === 'twin_auto') ? {
       autoTurretRecoil: Math.round((p.autoTurretRecoil || 0) * 100) / 100,
       autoTurretRecoilVel: Math.round((p.autoTurretRecoilVel || 0) * 100) / 100
     } : {}),
@@ -1141,6 +1144,20 @@ function processPlayerDelayedShots(room, p, ownerType = 'player') {
         kickBarrel(p, 'recoilOffset', 'recoilVel', 5.0, 1.8, 1.0);
         p.recoilVx -= stCos * 0.16;
         p.recoilVy -= stSin * 0.16;
+      } else if (item.kind === 'trioRight') {
+        const tCos = Math.cos(baseA);
+        const tSin = Math.sin(baseA);
+        spawnPlayerClassBullet(room, p, baseA, 1.02, 7.8, 37, 0.56, 0.78, 46, 7.5, 0.12, ot);
+        kickBarrel(p, 'twinRecoilBot', 'twinRecoilBotVel', 5.2, 2.5, 1.15);
+        p.recoilVx -= tCos * 0.38;
+        p.recoilVy -= tSin * 0.38;
+      } else if (item.kind === 'trioCenter') {
+        const tCos = Math.cos(baseA);
+        const tSin = Math.sin(baseA);
+        spawnPlayerClassBullet(room, p, baseA, 1.02, 7.8, 37, 0.56, 0.78, 49, 0, 0.12, ot);
+        kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.5, 1.15);
+        p.recoilVx -= tCos * 0.42;
+        p.recoilVy -= tSin * 0.42;
       }
       p.pendingShots.splice(i, 1);
     }
@@ -1149,7 +1166,7 @@ function processPlayerDelayedShots(room, p, ownerType = 'player') {
 
 const CLASS_EVOLUTIONS = {
   tank: ['twin', 'sniper', 'heavy', 'flank_guard', 'machine_gun', 'auto_tank'],
-  twin: ['crossfire', 'twin_flank', 'big'],
+  twin: ['crossfire', 'twin_flank', 'big', 'triple_shot', 'twin_auto', 'trio'],
   sniper: ['big', 'longshot', 'repeater'],
   heavy: ['big'],
   flank_guard: ['twin_flank', 'crossfire', 'jet', 'warden'],
@@ -1172,12 +1189,15 @@ const CLASS_EVOLUTIONS = {
   dart: [],
   viper: [],
   hornet: [],
-  auto_tank: ['auto_3', 'warden'],
+  auto_tank: ['auto_3', 'warden', 'twin_auto'],
   auto_3: ['heavy_3', 'auto_5'],
   heavy_3: [],
   auto_5: [],
   warden: ['goliath'],
-  goliath: []
+  goliath: [],
+  triple_shot: [],
+  twin_auto: [],
+  trio: []
 };
 
 const CLASS_MIN_LEVEL = {
@@ -1210,7 +1230,10 @@ const CLASS_MIN_LEVEL = {
   heavy_3: 45,
   auto_5: 45,
   warden: 30,
-  goliath: 45
+  goliath: 45,
+  triple_shot: 30,
+  twin_auto: 30,
+  trio: 30
 };
 
 function isFreeSandboxRoom(room) {
@@ -1470,6 +1493,32 @@ function firePlayerClass(room, p, ownerType = 'player') {
     for (const d of [6, 12, 18, 24]) {
       p.pendingShots.push({ delay: d, kind: 'streamlinerSub', ownerType });
     }
+  } else if (cls === 'triple_shot') {
+    for (const off of [0, -0.65, 0.65]) {
+      spawnPlayerClassBullet(room, p, a + off, 0.98, 8.6, 36, 0.68, 0.84, 43, 0, 0.12, ownerType);
+    }
+    p.recoilVx -= cosA * 0.95;
+    p.recoilVy -= sinA * 0.95;
+    kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.8, 1.25);
+  } else if (cls === 'twin_auto') {
+    const isTop = p.twinSideToggle === 0;
+    p.twinSideToggle = 1 - p.twinSideToggle;
+    const sideOffset = isTop ? -6.25 : 6.25;
+    spawnPlayerClassBullet(room, p, a, 0.98, 7.6, 35, 0.68, 0.84, 42, sideOffset, 0.12, ownerType);
+    if (isTop) {
+      kickBarrel(p, 'twinRecoilTop', 'twinRecoilTopVel', 5.2, 2.5, 1.15);
+    } else {
+      kickBarrel(p, 'twinRecoilBot', 'twinRecoilBotVel', 5.2, 2.5, 1.15);
+    }
+    p.recoilVx -= cosA * 0.48;
+    p.recoilVy -= sinA * 0.48;
+  } else if (cls === 'trio') {
+    spawnPlayerClassBullet(room, p, a, 1.02, 7.8, 37, 0.56, 0.78, 46, -7.5, 0.12, ownerType);
+    kickBarrel(p, 'twinRecoilTop', 'twinRecoilTopVel', 5.2, 2.5, 1.15);
+    p.recoilVx -= cosA * 0.38;
+    p.recoilVy -= sinA * 0.38;
+    p.pendingShots.push({ delay: 3, kind: 'trioRight', baseAngle: a, ownerType });
+    p.pendingShots.push({ delay: 6, kind: 'trioCenter', baseAngle: a, ownerType });
   } else if (cls === 'auto_tank') {
     spawnPlayerClassBullet(room, p, a, 1.0, 10, 36, 0.92, 0.95, 42, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 0.95;
@@ -1883,7 +1932,7 @@ function updateRoomWorldSizeAndShapes(room) {
 }
 
 function updateAutoTurret(room, ent, ownerType) {
-  if (!ent || ent.tankClass !== 'auto_tank') return;
+  if (!ent || (ent.tankClass !== 'auto_tank' && ent.tankClass !== 'twin_auto')) return;
   if (ent.autoTurretReload > 0) {
     ent.autoTurretReload = Math.max(0, ent.autoTurretReload - STEP_SCALE);
   }
@@ -3494,7 +3543,7 @@ function serializeRoomWorld(room) {
     score: Math.floor(p.score),
     tankClass: p.tankClass,
     recoil: Math.round(p.recoil * 10) / 10,
-    ...(p.tankClass === 'auto_tank' ? { autoTurretAngle: Math.round((p.autoTurretAngle || 0) * 1000) / 1000 } : {}),
+    ...((p.tankClass === 'auto_tank' || p.tankClass === 'twin_auto') ? { autoTurretAngle: Math.round((p.autoTurretAngle || 0) * 1000) / 1000 } : {}),
     ...(p.tankClass === 'auto_3' ? { auto3Angles: (p.auto3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(p.tankClass === 'heavy_3' ? { heavy3Angles: (p.heavy3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(p.tankClass === 'auto_5' ? { auto5Angles: (p.auto5Angles || [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5)).map(a => Math.round(a * 1000) / 1000) } : {}),
@@ -3519,7 +3568,7 @@ function serializeRoomWorld(room) {
     score: Math.floor(b.score),
     tankClass: b.tankClass,
     recoil: Math.round((b.recoil || 0) * 10) / 10,
-    ...(b.tankClass === 'auto_tank' ? { autoTurretAngle: Math.round((b.autoTurretAngle || 0) * 1000) / 1000 } : {}),
+    ...((b.tankClass === 'auto_tank' || b.tankClass === 'twin_auto') ? { autoTurretAngle: Math.round((b.autoTurretAngle || 0) * 1000) / 1000 } : {}),
     ...(b.tankClass === 'auto_3' ? { auto3Angles: (b.auto3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(b.tankClass === 'heavy_3' ? { heavy3Angles: (b.heavy3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(b.tankClass === 'auto_5' ? { auto5Angles: (b.auto5Angles || [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5)).map(a => Math.round(a * 1000) / 1000) } : {}),
@@ -3621,7 +3670,7 @@ setInterval(() => {
         score: Math.floor(p.score),
         tankClass: p.tankClass,
         recoil: Math.round(p.recoil * 10) / 10,
-        ...(p.tankClass === 'auto_tank' ? { autoTurretAngle: Math.round((p.autoTurretAngle || 0) * 1000) / 1000 } : {}),
+        ...((p.tankClass === 'auto_tank' || p.tankClass === 'twin_auto') ? { autoTurretAngle: Math.round((p.autoTurretAngle || 0) * 1000) / 1000 } : {}),
     ...(p.tankClass === 'auto_3' ? { auto3Angles: (p.auto3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(p.tankClass === 'heavy_3' ? { heavy3Angles: (p.heavy3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
     ...(p.tankClass === 'auto_5' ? { auto5Angles: (p.auto5Angles || [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5)).map(a => Math.round(a * 1000) / 1000) } : {}),
