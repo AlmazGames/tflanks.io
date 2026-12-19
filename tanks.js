@@ -364,7 +364,8 @@ twinRecoilBot = Math.min(12, Math.max(twinRecoilBot, 3.8));
 player.recoilVx -= cosA * 0.52;
 player.recoilVy -= sinA * 0.52;
 },
-resetState: () => { twinSideToggle = 0; twinRecoilTop = 0; twinRecoilTopVel = 0; twinRecoilBot = 0; twinRecoilBotVel = 0; }
+resetState: () => { twinSideToggle = 0; twinRecoilTop = 0; twinRecoilTopVel = 0; twinRecoilBot = 0; twinRecoilBotVel = 0;
+trioBarrelIndex = 0; trioRecoils = [0, 0, 0]; trioRecoilVels = [0, 0, 0]; }
 },
 sniper: {
 id: 'sniper', label: 'Sniper', tier: 15, zoom: 0.85, reloadMult: 1.32,
@@ -1414,7 +1415,7 @@ player.rearAutoReloads = [0, 0];
 }
 },
 triple_shot: {
-id: 'triple_shot', label: 'Triple Shot', tier: 30, zoom: 1.0, reloadMult: 0.92,
+id: 'triple_shot', label: 'Triple Shot', tier: 30, zoom: 1.0, reloadMult: 1.18,
 card: { cardBg: '#7be3f2', cardBorder: '#439aa8', barBg: 'rgba(54, 134, 148, 0.72)' },
 evolutions: [],
 drawBarrels: (ctx, { drawGun }) => {
@@ -1461,7 +1462,7 @@ player.recoilOffset = Math.min(13, Math.max(player.recoilOffset, 3.8));
 resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
 },
 twin_auto: {
-id: 'twin_auto', label: 'Twin-Auto', tier: 30, zoom: 1.0, reloadMult: 0.72,
+id: 'twin_auto', label: 'Twin-Auto', tier: 30, zoom: 1.0, reloadMult: 0.92,
 card: { cardBg: '#c5d6e8', cardBorder: '#5f7b99', barBg: 'rgba(66, 86, 108, 0.76)' },
 evolutions: [],
 drawBarrels: (ctx, { drawGun }) => {
@@ -1500,13 +1501,13 @@ player.autoTurretReload = 0;
 }
 },
 trio: {
-id: 'trio', label: 'Trio', tier: 30, zoom: 1.0, reloadMult: 0.82,
+id: 'trio', label: 'Trio', tier: 30, zoom: 1.0, reloadMult: 0.46,
 card: { cardBg: '#7be3f2', cardBorder: '#439aa8', barBg: 'rgba(54, 134, 148, 0.72)' },
 evolutions: [],
 drawBarrels: (ctx, { drawGun }) => {
-drawGun(0 - twinRecoilTop, -18.5, 42, 16, 2.5);
-drawGun(0 - twinRecoilBot, 2.5, 42, 16, 2.5);
-drawGun(0 - player.recoilOffset, -8.5, 49, 17, 2.5);
+drawGun(0 - trioRecoils[0], -18.5, 42, 16, 2.5);
+drawGun(0 - trioRecoils[1], 2.5, 42, 16, 2.5);
+drawGun(0 - trioRecoils[2], -8.5, 49, 17, 2.5);
 },
 drawPreview: (ctx, { drawBarrel }) => {
 drawBarrel(0, -8.8, 19.5, 7.4, 1.4);
@@ -1521,20 +1522,20 @@ drawMiniBarrel(0, radius * 0.12, radius * 1.5, sideThick, 1.1);
 drawMiniBarrel(0, -midThick * 0.5, radius * 1.82, midThick, 1.2);
 },
 shoot: ({ cosA, sinA }) => {
-spawnClassBullet(player.angle, 1.02, 7.8, 37, 0.56, 0.78, 42, -7.5);
-spawnClassBullet(player.angle, 1.02, 7.8, 37, 0.56, 0.78, 42, 7.5);
-spawnClassBullet(player.angle, 1.02, 7.8, 37, 0.56, 0.78, 49, 0);
-twinRecoilTopVel = Math.max(twinRecoilTopVel, 1.45);
-twinRecoilTop = Math.min(12, Math.max(twinRecoilTop, 3.6));
-twinRecoilBotVel = Math.max(twinRecoilBotVel, 1.45);
-twinRecoilBot = Math.min(12, Math.max(twinRecoilBot, 3.6));
-player.recoilVel = Math.max(player.recoilVel, 1.55);
-player.recoilOffset = Math.min(13, Math.max(player.recoilOffset, 4.0));
-player.recoilVx -= cosA * 0.62;
-player.recoilVy -= sinA * 0.62;
+const idx = trioBarrelIndex;
+const sideOffset = idx === 0 ? -7.5 : (idx === 1 ? 7.5 : 0);
+const muzzleDist = idx === 2 ? 49 : 42;
+spawnClassBullet(player.angle, 1.02, 7.8, 37, 0.56, 0.78, muzzleDist, sideOffset);
+trioRecoilVels[idx] = Math.max(trioRecoilVels[idx], 1.55);
+trioRecoils[idx] = Math.min(13, Math.max(trioRecoils[idx], 4.0));
+player.recoilVx -= cosA * 0.28;
+player.recoilVy -= sinA * 0.28;
+trioBarrelIndex = (trioBarrelIndex + 1) % 3;
 },
 resetState: () => {
-twinRecoilTop = 0; twinRecoilTopVel = 0; twinRecoilBot = 0; twinRecoilBotVel = 0;
+trioBarrelIndex = 0;
+trioRecoils = [0, 0, 0];
+trioRecoilVels = [0, 0, 0];
 player.recoilOffset = 0; player.recoilVel = 0;
 }
 }
@@ -1601,6 +1602,9 @@ let twinRecoilTop = 0;
 let twinRecoilTopVel = 0;
 let twinRecoilBot = 0;
 let twinRecoilBotVel = 0;
+let trioBarrelIndex = 0;
+let trioRecoils = [0, 0, 0];
+let trioRecoilVels = [0, 0, 0];
 let flankRecoilBack = 0;
 let flankRecoilBackVel = 0;
 let flankSideToggle = 0;
