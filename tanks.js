@@ -1624,10 +1624,17 @@ drawMiniIcon: (ctx, radius) => {
 drawPentaShotBarrels(ctx, 0, (radius / 26) * 0.85, 1.85, 30);
 },
 shoot: ({ cosA, sinA }) => {
-const angles = [-0.76, -0.38, 0, 0.38, 0.76];
-const dists = [36, 41, 46, 41, 36];
+const baseAngle = player.angle;
+spawnClassBullet(baseAngle, 1.02, 8.2, 38, 0.56, 0.78, 46, 0);
+if (isLocalSandboxActive()) {
+delayedTankShots.push({ delay: 2, barrel: 'pentaCascade', baseAngle, angles: [-0.38, 0.38], dists: [41, 41], speedMult: 1.02, radius: 8.2, life: 38, damageMult: 0.56, penMult: 0.78 });
+delayedTankShots.push({ delay: 4, barrel: 'pentaCascade', baseAngle, angles: [-0.76, 0.76], dists: [36, 36], speedMult: 1.02, radius: 8.2, life: 38, damageMult: 0.56, penMult: 0.78 });
+} else {
+const angles = [-0.76, -0.38, 0.38, 0.76];
+const dists = [36, 41, 41, 36];
 for (let i = 0; i < angles.length; i++) {
-spawnClassBullet(player.angle + angles[i], 1.02, 8.2, 38, 0.56, 0.78, dists[i], 0);
+spawnClassBullet(baseAngle + angles[i], 1.02, 8.2, 38, 0.56, 0.78, dists[i], 0);
+}
 }
 player.recoilVx -= cosA * 1.45;
 player.recoilVy -= sinA * 1.45;
@@ -1637,7 +1644,7 @@ player.recoilOffset = Math.min(15, Math.max(player.recoilOffset, 4.8));
 resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
 },
 spread_shot: {
-id: 'spread_shot', label: 'Spread Shot', tier: 45, zoom: 1.0, reloadMult: 1.05,
+id: 'spread_shot', label: 'Spread Shot', tier: 45, zoom: 1.0, reloadMult: 1.32,
 card: { cardBg: '#7be3f2', cardBorder: '#439aa8', barBg: 'rgba(54, 134, 148, 0.72)' },
 evolutions: [],
 drawBarrels: (ctx) => {
@@ -1651,12 +1658,34 @@ drawMiniIcon: (ctx, radius) => {
 drawSpreadShotBarrels(ctx, 0, (radius / 26) * 0.85, 1.85, 30);
 },
 shoot: ({ cosA, sinA }) => {
-spawnClassBullet(player.angle, 1.08, 10.6, 42, 0.92, 0.96, 46, 0);
-const angles = [1.30, 1.04, 0.78, 0.52, 0.26];
-const lens = [30, 32, 34, 36, 38];
+const baseAngle = player.angle;
+const isSandbox = isLocalSandboxActive();
+spawnClassBullet(baseAngle, isSandbox ? 1.02 : 1.08, isSandbox ? 10.2 : 10.6, 42, 0.92, 0.96, 46, 0);
+const angles = [0.26, 0.52, 0.78, 1.04, 1.30];
+const lens = [38, 36, 34, 32, 30];
+if (isSandbox) {
+for (let i = 0; i < angles.length; i++) {
+const delay = (i + 1) * 2;
+const ang = angles[i];
+const dist = lens[i];
+delayedTankShots.push({
+delay,
+barrel: 'spreadCascade',
+baseAngle,
+angles: [-ang, ang],
+dists: [dist, dist],
+speedMult: 1.15,
+radius: 5.8,
+life: 44,
+damageMult: 0.28,
+penMult: 0.60
+});
+}
+} else {
 for (const sign of [-1, 1]) {
 for (let i = 0; i < angles.length; i++) {
-spawnClassBullet(player.angle + sign * angles[i], 0.96, 5.8, 34, 0.36, 0.68, lens[i], 0);
+spawnClassBullet(baseAngle + sign * angles[i], 0.96, 5.8, 34, 0.36, 0.68, lens[i], 0);
+}
 }
 }
 player.recoilVx -= cosA * 1.15;
@@ -2510,6 +2539,13 @@ drawRearAutoTurrets(ctx, angle, player.rearAutoAngles, player.rearAutoRecoils, p
 ctx.save();
 ctx.rotate(angle);
 drawGun(0 - recoilOff, -15.5, 46, 31, 3.5);
+ctx.restore();
+drawRearAutoTurrets(ctx, angle, player.rearAutoAngles, player.rearAutoRecoils, player.radius, turretLw);
+} else if (classId === 'overwatch') {
+ctx.save();
+ctx.rotate(angle);
+drawGun(0 - twinRecoilTop, -18.5, 44, 18.5, 2.5);
+drawGun(0 - twinRecoilBot, 0, 44, 18.5, 2.5);
 ctx.restore();
 drawRearAutoTurrets(ctx, angle, player.rearAutoAngles, player.rearAutoRecoils, player.radius, turretLw);
 } else {
