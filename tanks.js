@@ -2678,8 +2678,8 @@ targetCamX: 0,
 targetCamY: 0,
 zoom: 1.0,
 targetZoom: 1.0,
-minZoom: 0.55,
-maxZoom: 1.75,
+minZoom: 0.22,
+maxZoom: 2.40,
 dragging: false,
 dragMoved: false,
 dragStartX: 0,
@@ -3000,8 +3000,16 @@ drawTwoToneSharpCard(ctx, x, y, n.w, n.h, n.color, borderColor, isCurrent ? 4 : 
 ctx.shadowBlur = 0;
 ctx.filter = 'none';
 
-drawTankCombatPreview(ctx, n.x, n.y - 8, n.id, '#00b2e1', -0.61, 15);
+const labelAlpha = Math.max(0, Math.min(1, (CLASS_TREE_STATE.zoom - 0.42) / (0.78 - 0.42)));
+const expandT = 1 - labelAlpha;
+const modelRadius = 15 + expandT * 7.5;
+const modelCenterY = (n.y - 8) + expandT * 8;
 
+drawTankCombatPreview(ctx, n.x, modelCenterY, n.id, '#00b2e1', -0.61, modelRadius);
+
+if (labelAlpha > 0.02) {
+ctx.save();
+ctx.globalAlpha = (isMatched ? 1.0 : 0.28) * labelAlpha;
 ctx.font = '700 13px "Ubuntu", sans-serif';
 ctx.textAlign = 'center';
 ctx.textBaseline = 'middle';
@@ -3011,6 +3019,8 @@ ctx.lineJoin = 'round';
 ctx.strokeText(n.label, n.x, y + n.h - 15);
 ctx.fillStyle = '#ffffff';
 ctx.fillText(n.label, n.x, y + n.h - 15);
+ctx.restore();
+}
 
 ctx.restore();
 }
