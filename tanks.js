@@ -2351,6 +2351,10 @@ CLASS_TREE_STATE.closeBtn = document.getElementById('classTreeCloseBtn');
 CLASS_TREE_STATE.zoomInBtn = document.getElementById('classTreeZoomInBtn');
 CLASS_TREE_STATE.zoomOutBtn = document.getElementById('classTreeZoomOutBtn');
 CLASS_TREE_STATE.searchInput = document.getElementById('classTreeSearchInput');
+overlay.classList.remove('open');
+overlay.style.display = 'none';
+overlay.style.opacity = '0';
+overlay.style.pointerEvents = 'none';
 }
 
 function centerTreeCameraOn(classId, instant = false) {
@@ -2485,7 +2489,9 @@ CLASS_TREE_STATE.open = true;
 const ov = CLASS_TREE_STATE.overlayEl;
 if (ov) {
 ov.style.display = 'block';
+ov.style.pointerEvents = 'auto';
 void ov.offsetWidth;
+ov.classList.add('open');
 ov.style.opacity = '1';
 }
 centerTreeCameraOn(selectedTankClass, false);
@@ -2499,10 +2505,12 @@ if (!CLASS_TREE_STATE.open) return;
 CLASS_TREE_STATE.open = false;
 const ov = CLASS_TREE_STATE.overlayEl;
 if (ov) {
+ov.classList.remove('open');
 ov.style.opacity = '0';
+ov.style.pointerEvents = 'none';
 setTimeout(() => {
 if (!CLASS_TREE_STATE.open && ov) ov.style.display = 'none';
-}, 230);
+}, 200);
 }
 if (CLASS_TREE_STATE.rafId) {
 cancelAnimationFrame(CLASS_TREE_STATE.rafId);
@@ -2520,6 +2528,13 @@ if (CLASS_TREE_STATE.initialized) return;
 CLASS_TREE_STATE.initialized = true;
 buildClassTreeLayout();
 ensureClassTreeDom();
+if (CLASS_TREE_STATE.overlayEl) {
+const ov = CLASS_TREE_STATE.overlayEl;
+ov.classList.remove('open');
+ov.style.display = 'none';
+ov.style.opacity = '0';
+ov.style.pointerEvents = 'none';
+}
 centerTreeCameraOn(selectedTankClass, true);
 
 if (CLASS_TREE_STATE.closeBtn) {
