@@ -1450,27 +1450,23 @@ if (tier === 30) return '#6ee38a';
 if (tier === 45) return '#f14e54';
 return '#00b2e1';
 }
-const SANDBOX_TANK_OPTIONS = Object.values(TANK_CLASSES).map(cls => {
-const tierBg = getTierCardColor(cls.tier);
-return {
+const SANDBOX_TANK_OPTIONS = Object.values(TANK_CLASSES).map(cls => ({
 id: cls.id,
 name: cls.label,
 tier: cls.tier,
-cardBg: tierBg,
-cardBorder: darkenColor(tierBg, 28),
+cardBg: cls.card.cardBg,
+cardBorder: cls.card.cardBorder,
 barBg: cls.card.barBg
-};
-});
+}));
 function buildEvolutionCardDefs(evoIds) {
 return (evoIds || []).map(evoId => {
 const cls = getTankClassDef(evoId);
-const tierBg = getTierCardColor(cls.tier);
 return {
 id: cls.id,
 name: cls.label,
 tier: cls.tier,
-cardBg: tierBg,
-cardBorder: darkenColor(tierBg, 28),
+cardBg: cls.card.cardBg,
+cardBorder: cls.card.cardBorder,
 barBg: cls.card.barBg
 };
 });
@@ -2278,7 +2274,7 @@ function buildClassTreeLayout() {
 const cardW = CLASS_TREE_STATE.cardW;
 const cardH = CLASS_TREE_STATE.cardH;
 const colGap = 132;
-const branchGap = 62;
+const branchGap = 44;
 const rowGap = 186;
 const topPad = 90;
 
@@ -2289,160 +2285,94 @@ const tierY = {
 45: topPad + rowGap * 3
 };
 
-// Primary hierarchical branch groups (Arras.io style)
-const branches = [
-{
-id: 'twin',
-tier30: [
-{ id: 'crossfire', children: ['star'] },
-{ id: 'twin_flank', children: ['triad'] }
-]
-},
-{
-id: 'flank_guard',
-tier30: [
-{ id: 'jet', children: ['rocket', 'wing', 'hornet'] }
-]
-},
-{
-id: 'sniper',
-tier30: [
-{ id: 'longshot', children: ['deadeye'] },
-{ id: 'repeater', children: ['dart', 'viper'] }
-]
-},
-{
-id: 'heavy',
-tier30: [
-{ id: 'big', children: ['mega', 'rammer'] }
-]
-},
-{
-id: 'machine_gun',
-tier30: [
-{ id: 'sprayer', children: ['streamliner'] }
-]
-},
-{
-id: 'auto_tank',
-tier30: [
-{ id: 'auto_3', children: ['auto_5'] },
-{ id: 'warden', children: ['heavy_3', 'goliath'] }
-]
-}
-];
-
 const nodes = [];
 const nodeMap = {};
-const primaryEdgeSet = new Set();
+const edges = [];
+let uidCounter = 0;
 
-const addNode = (id, x, y) => {
-const cls = TANK_CLASSES[id];
-if (!cls || nodeMap[id]) return nodeMap[id];
+function createSubtree(classId, depth, parentUid) {
+const cls = TANK_CLASSES[classId];
+if (!cls) return null;
+const uid = `${classId}_${uidCounter++}`;
+const evos = Array.isArray(cls.evolutions) ? cls.evolutions.filter(eid => !!TANK_CLASSES[eid]) : [];
+const children = [];
+for (const evoId of evos) {
+const child = createSubtree(evoId, depth + 1, uid);
+if (child) children.push(child);
+}
 const cardBg = (cls.card && cls.card.cardBg) ? cls.card.cardBg : getTierCardColor(cls.tier);
 const node = {
-id,
+uid,
+id: classId,
+classId,
+parentUid,
 label: cls.label,
 tier: cls.tier,
-x,
-y,
+depth,
+x: 0,
+y: tierY[cls.tier] || (topPad + depth * rowGap),
 w: cardW,
 h: cardH,
-color: cardBg
+color: cardBg,
+children
 };
-nodes.push(node);
-nodeMap[id] = node;
 return node;
-};
+}
 
 let cursorX = 0;
 let minX = Infinity;
 let maxX = -Infinity;
 
-for (const branch of branches) {
-const branchStartX = cursorX;
-const tier30Xs = [];
-
-for (let gIdx = 0; gIdx < branch.tier30.length; gIdx++) {
-const grp = branch.tier30[gIdx];
-const childIds = grp.children.filter(cid => !!TANK_CLASSES[cid]);
-const groupCount = Math.max(1, childIds.length);
-const groupStartX = cursorX;
-const groupEndX = cursorX + (groupCount - 1) * colGap;
-const groupCenterX = (groupStartX + groupEndX) * 0.5;
-
-if (TANK_CLASSES[grp.id]) {
-addNode(grp.id, groupCenterX, tierY[30]);
-primaryEdgeSet.add(branch.id + '->' + grp.id);
-tier30Xs.push(groupCenterX);
+function layoutSubtree(node) {
+if (!node.children || node.children.length === 0) {
+node.x = cursorX;
+cursorX += colGap;
+} else {
+for (let i = 0; i < node.children.length; i++) {
+layoutSubtree(node.children[i]);
+if (node.depth === 1 && i < node.children.length - 1) {
+cursorX += 20;
+}
+}
+const firstChild = node.children[0];
+const lastChild = node.children[node.children.length - 1];
+node.x = (firstChild.x + lastChild.x) * 0.5;
+}
+minX = Math.min(minX, node.x);
+maxX = Math.max(maxX, node.x);
+nodes.push(node);
+if (!nodeMap[node.classId]) nodeMap[node.classId] = node;
+for (const child of node.children) {
+edges.push({ from: node, to: child });
+}
 }
 
-childIds.forEach((cid, ci) => {
-const cx = groupStartX + ci * colGap;
-addNode(cid, cx, tierY[45]);
-primaryEdgeSet.add(grp.id + '->' + cid);
-minX = Math.min(minX, cx);
-maxX = Math.max(maxX, cx);
-});
-
-minX = Math.min(minX, groupCenterX);
-maxX = Math.max(maxX, groupCenterX);
-cursorX = groupEndX + colGap;
+const root = createSubtree('tank', 0, null);
+if (root) {
+for (let i = 0; i < root.children.length; i++) {
+layoutSubtree(root.children[i]);
+if (i < root.children.length - 1) cursorX += branchGap;
+}
+if (root.children.length > 0) {
+const first = root.children[0];
+const last = root.children[root.children.length - 1];
+root.x = (first.x + last.x) * 0.5;
+} else {
+root.x = 0;
+}
+minX = Math.min(minX, root.x);
+maxX = Math.max(maxX, root.x);
+nodes.push(root);
+if (!nodeMap[root.classId]) nodeMap[root.classId] = root;
+for (const child of root.children) {
+edges.push({ from: root, to: child });
+}
 }
 
-const branchCenterX = tier30Xs.length > 0
-? (tier30Xs[0] + tier30Xs[tier30Xs.length - 1]) * 0.5
-: (branchStartX + cursorX - colGap) * 0.5;
-
-if (TANK_CLASSES[branch.id]) {
-addNode(branch.id, branchCenterX, tierY[15]);
-primaryEdgeSet.add('tank->' + branch.id);
-minX = Math.min(minX, branchCenterX);
-maxX = Math.max(maxX, branchCenterX);
-}
-
-cursorX += branchGap;
-}
-
-// Center the whole tree horizontally around x = 0
 const centerShiftX = (Number.isFinite(minX) && Number.isFinite(maxX)) ? (minX + maxX) * 0.5 : 0;
 for (const n of nodes) {
 n.x -= centerShiftX;
 }
-
-// Place Tank strictly centered above the entire tier 15 row
-if (TANK_CLASSES.tank) {
-const t15Nodes = nodes.filter(n => n.tier === 15);
-const tankX = t15Nodes.length > 0
-? (Math.min(...t15Nodes.map(n => n.x)) + Math.max(...t15Nodes.map(n => n.x))) * 0.5
-: 0;
-addNode('tank', tankX, tierY[1]);
-}
-
-// Build edges and tag primary vs hybrid (cross-branch) edges
-const edges = [];
-const parentBusIndex = {};
-Object.values(TANK_CLASSES).forEach(cls => {
-const parentNode = nodeMap[cls.id];
-if (!parentNode || !Array.isArray(cls.evolutions)) return;
-cls.evolutions.forEach(evoId => {
-const childNode = nodeMap[evoId];
-if (!childNode) return;
-const key = cls.id + '->' + evoId;
-const isPrimary = primaryEdgeSet.has(key);
-const busKey = cls.tier + ':' + cls.id;
-if (!(busKey in parentBusIndex)) {
-const sameTierCount = Object.keys(parentBusIndex).filter(k => k.startsWith(cls.tier + ':')).length;
-parentBusIndex[busKey] = sameTierCount;
-}
-edges.push({
-from: parentNode,
-to: childNode,
-isPrimary,
-busIdx: parentBusIndex[busKey]
-});
-});
-});
 
 CLASS_TREE_STATE.nodes = nodes;
 CLASS_TREE_STATE.nodeMap = nodeMap;
@@ -2496,7 +2426,7 @@ overlay.style.pointerEvents = 'none';
 }
 
 function centerTreeCameraOn(classId, instant = false) {
-const node = CLASS_TREE_STATE.nodeMap[classId] || CLASS_TREE_STATE.nodeMap.tank;
+const node = CLASS_TREE_STATE.nodes.find(n => n.classId === classId) || CLASS_TREE_STATE.nodeMap[classId] || CLASS_TREE_STATE.nodeMap.tank;
 if (!node) return;
 CLASS_TREE_STATE.targetCamX = node.x;
 CLASS_TREE_STATE.targetCamY = node.y;
@@ -2590,55 +2520,31 @@ ctx.fillText(tm.sub, labelX, rowY + 12);
 ctx.restore();
 }
 
-// 2. Draw parent -> child edges with separate per-parent busY levels
+// 2. Draw strict orthogonal parent -> child lines (Arras.io style, no dashed/crossing lines)
 ctx.lineCap = 'square';
 ctx.lineJoin = 'miter';
-const getBusY = (edge) => {
-const y1 = edge.from.y + edge.from.h * 0.5;
-const y2 = edge.to.y - edge.to.h * 0.5;
-const midY = (y1 + y2) * 0.5;
-const offset = ((edge.busIdx % 5) - 2) * 6;
-return Math.max(y1 + 12, Math.min(y2 - 12, midY + offset));
-};
 const traceOrthogonal = (edge) => {
 const { from, to } = edge;
 const x1 = from.x;
 const y1 = from.y + from.h * 0.5;
 const x2 = to.x;
 const y2 = to.y - to.h * 0.5;
-const busY = getBusY(edge);
+const midY = (y1 + y2) * 0.5;
 ctx.beginPath();
 ctx.moveTo(x1, y1);
-ctx.lineTo(x1, busY);
-ctx.lineTo(x2, busY);
+ctx.lineTo(x1, midY);
+ctx.lineTo(x2, midY);
 ctx.lineTo(x2, y2);
 };
 
-const hybridEdges = CLASS_TREE_STATE.edges.filter(e => !e.isPrimary);
-const primaryEdges = CLASS_TREE_STATE.edges.filter(e => e.isPrimary);
-
-// 2a. Secondary / hybrid cross-branch links (subtle dashed grey)
-ctx.save();
-ctx.setLineDash([7, 6]);
-for (const edge of hybridEdges) {
-traceOrthogonal(edge);
-ctx.lineWidth = 2.0;
-ctx.strokeStyle = (edge.from.id === selectedTankClass || edge.to.id === selectedTankClass)
-? 'rgba(255, 255, 255, 0.85)'
-: 'rgba(200, 210, 220, 0.52)';
-ctx.stroke();
-}
-ctx.restore();
-
-// 2b. Primary branch skeleton (crisp white with dark outline)
-for (const edge of primaryEdges) {
+for (const edge of CLASS_TREE_STATE.edges) {
 traceOrthogonal(edge);
 ctx.lineWidth = 6.0;
 ctx.strokeStyle = '#333333';
 ctx.stroke();
 }
-for (const edge of primaryEdges) {
-const isActiveEdge = edge.from.id === selectedTankClass || edge.to.id === selectedTankClass;
+for (const edge of CLASS_TREE_STATE.edges) {
+const isActiveEdge = edge.from.classId === selectedTankClass || edge.to.classId === selectedTankClass;
 traceOrthogonal(edge);
 ctx.lineWidth = 2.8;
 ctx.strokeStyle = isActiveEdge ? '#ffe869' : '#ffffff';
@@ -2648,9 +2554,9 @@ ctx.stroke();
 // 3. Draw cards with individual cls.card.cardBg colors
 const hasSearch = CLASS_TREE_STATE.searchQuery.length > 0;
 for (const n of CLASS_TREE_STATE.nodes) {
-const isCurrent = n.id === selectedTankClass;
-const isHovered = CLASS_TREE_STATE.hoveredId === n.id;
-const isMatched = !hasSearch || CLASS_TREE_STATE.matchedIds.has(n.id);
+const isCurrent = n.classId === selectedTankClass;
+const isHovered = CLASS_TREE_STATE.hoveredId === n.uid || CLASS_TREE_STATE.hoveredId === n.classId;
+const isMatched = !hasSearch || CLASS_TREE_STATE.matchedIds.has(n.classId);
 const x = n.x - n.w * 0.5;
 const y = n.y - n.h * 0.5;
 
@@ -2773,12 +2679,12 @@ CLASS_TREE_STATE.matchedIds.clear();
 if (!q) return;
 let firstMatch = null;
 for (const n of CLASS_TREE_STATE.nodes) {
-if (n.label.toLowerCase().includes(q) || n.id.toLowerCase().includes(q)) {
-CLASS_TREE_STATE.matchedIds.add(n.id);
+if (n.label.toLowerCase().includes(q) || n.classId.toLowerCase().includes(q)) {
+CLASS_TREE_STATE.matchedIds.add(n.classId);
 if (!firstMatch) firstMatch = n;
 }
 }
-if (firstMatch) centerTreeCameraOn(firstMatch.id, false);
+if (firstMatch) centerTreeCameraOn(firstMatch.classId, false);
 });
 }
 
@@ -2803,7 +2709,7 @@ CLASS_TREE_STATE.targetCamX = CLASS_TREE_STATE.camStartX - dx / CLASS_TREE_STATE
 CLASS_TREE_STATE.targetCamY = CLASS_TREE_STATE.camStartY - dy / CLASS_TREE_STATE.zoom;
 } else {
 const hit = findTreeNodeAt(e.clientX, e.clientY);
-CLASS_TREE_STATE.hoveredId = hit ? hit.id : null;
+CLASS_TREE_STATE.hoveredId = hit ? hit.uid : null;
 c.style.cursor = hit ? 'pointer' : 'grab';
 }
 });
