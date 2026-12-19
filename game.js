@@ -4314,7 +4314,7 @@ sendOnlineInput(netMoveX, netMoveY, player.angle, netShooting);
 bullets.length = 0;
 stepOnlineInterpolation(dtSec);
 if (autoPassiveMode) {
-if (selectedTankClass === 'auto_tank' || selectedTankClass === 'twin_auto') {
+if (selectedTankClass === 'auto_tank' || selectedTankClass === 'twin_auto' || selectedTankClass === 'trio_auto') {
 player.autoTurretAngle = lerpAngleShortest(player.autoTurretAngle || 0, player.angle, 0.16);
 } else if (selectedTankClass === 'auto_3' && Array.isArray(player.auto3Angles)) {
 for (let idx = 0; idx < 3; idx++) {
@@ -4331,7 +4331,7 @@ for (let idx = 0; idx < 5; idx++) {
 const mountAngle = player.angle + (idx * 2 * Math.PI) / 5;
 player.auto5Angles[idx] = lerpAngleShortest(player.auto5Angles[idx], mountAngle, 0.14);
 }
-} else if ((selectedTankClass === 'warden' || selectedTankClass === 'goliath') && Array.isArray(player.rearAutoAngles)) {
+} else if ((selectedTankClass === 'warden' || selectedTankClass === 'goliath' || selectedTankClass === 'overwatch') && Array.isArray(player.rearAutoAngles)) {
 const mountAngles = [player.angle + 2.45, player.angle - 2.45];
 for (let idx = 0; idx < 2; idx++) {
 player.rearAutoAngles[idx] = lerpAngleShortest(player.rearAutoAngles[idx], mountAngles[idx], 0.14);
@@ -4493,7 +4493,7 @@ player.autoTurretRecoilVel = 0;
 }
 if (player.autoTurretReload > 0) player.autoTurretReload--;
 // Independent auto-turret logic in local Sandbox
-if (isLocalSandboxActive() && (selectedTankClass === 'auto_tank' || selectedTankClass === 'twin_auto')) {
+if (isLocalSandboxActive() && (selectedTankClass === 'auto_tank' || selectedTankClass === 'twin_auto' || selectedTankClass === 'trio_auto')) {
 if (autoPassiveMode) {
 player.autoTurretAngle = lerpAngleShortest(player.autoTurretAngle || 0, player.angle, 0.16);
 } else {
@@ -4877,7 +4877,7 @@ player.rearAutoRecoilVels[idx] = 0;
 if (player.rearAutoReloads[idx] > 0) player.rearAutoReloads[idx]--;
 }
 // Independent 2 rear auto-turrets logic in local Sandbox for Warden / Goliath
-if (isLocalSandboxActive() && (selectedTankClass === 'warden' || selectedTankClass === 'goliath')) {
+if (isLocalSandboxActive() && (selectedTankClass === 'warden' || selectedTankClass === 'goliath' || selectedTankClass === 'overwatch')) {
 const mountAngles = [player.angle + 2.45, player.angle - 2.45];
 if (autoPassiveMode) {
 for (let idx = 0; idx < 2; idx++) {
@@ -5470,7 +5470,7 @@ drawAuto3Turrets(ctx, bAngle, bot.auto3Angles, (bBs && bBs.auto3Recoils) || bot.
 drawHeavy3Turrets(ctx, bAngle, bot.heavy3Angles, (bBs && bBs.heavy3Recoils) || bot.heavy3Recoils, bRadius, 4.5);
 } else if (botClass === 'auto_5') {
 drawAuto5Turrets(ctx, bAngle, bot.auto5Angles, (bBs && bBs.auto5Recoils) || bot.auto5Recoils, bRadius, 4.5);
-} else if (botClass === 'warden' || botClass === 'goliath') {
+} else if (botClass === 'warden' || botClass === 'goliath' || botClass === 'overwatch') {
 drawRearAutoTurrets(ctx, bAngle, bot.rearAutoAngles, (bBs && bBs.rearAutoRecoils) || bot.rearAutoRecoils, bRadius, 4.5);
 }
 ctx.beginPath();
@@ -5480,7 +5480,7 @@ ctx.fill();
 ctx.lineWidth = 5.5;
 ctx.strokeStyle = darkenColor(bColor, 28);
 ctx.stroke();
-if (botClass === 'auto_tank' || botClass === 'twin_auto') {
+if (botClass === 'auto_tank' || botClass === 'twin_auto' || botClass === 'trio_auto') {
 const bAutoAng = typeof bot.autoTurretAngle === 'number' ? bot.autoTurretAngle : bAngle;
 const bAutoRec = (bBs && typeof bBs.autoTurretRecoil === 'number') ? bBs.autoTurretRecoil : 0;
 drawAutoTurret(ctx, bAutoAng, bAutoRec, bColor, botScale, 4.2, 4.2);
@@ -5689,7 +5689,7 @@ drawAuto3Turrets(ctx, opAngle, op.auto3Angles, (opBs && opBs.auto3Recoils) || op
 drawHeavy3Turrets(ctx, opAngle, op.heavy3Angles, (opBs && opBs.heavy3Recoils) || op.heavy3Recoils, opRadius, 4.5);
 } else if (opClass === 'auto_5') {
 drawAuto5Turrets(ctx, opAngle, op.auto5Angles, (opBs && opBs.auto5Recoils) || op.auto5Recoils, opRadius, 4.5);
-} else if (opClass === 'warden' || opClass === 'goliath') {
+} else if (opClass === 'warden' || opClass === 'goliath' || opClass === 'overwatch') {
 drawRearAutoTurrets(ctx, opAngle, op.rearAutoAngles, (opBs && opBs.rearAutoRecoils) || op.rearAutoRecoils, opRadius, 4.5);
 }
 ctx.beginPath();
@@ -5699,7 +5699,7 @@ ctx.fill();
 ctx.lineWidth = 5.5;
 ctx.strokeStyle = darkenColor(opColor, 28);
 ctx.stroke();
-if (opClass === 'auto_tank' || opClass === 'twin_auto') {
+if (opClass === 'auto_tank' || opClass === 'twin_auto' || opClass === 'trio_auto') {
 const opAutoAng = typeof op.autoTurretAngle === 'number' ? op.autoTurretAngle : opAngle;
 const opAutoRec = (opBs && typeof opBs.autoTurretRecoil === 'number') ? opBs.autoTurretRecoil : 0;
 drawAutoTurret(ctx, opAutoAng, opAutoRec, opColor, opScale, 4.2, 4.2);
