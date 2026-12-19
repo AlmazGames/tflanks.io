@@ -4129,6 +4129,38 @@ spawnClassBullet(shotAngle, speedMult, 7.2, life, 0.34, 0.86, 59, 0);
 player.recoilVel = Math.max(player.recoilVel, 1.2);
 player.recoilOffset = Math.min(11.5, Math.max(player.recoilOffset, 2.8));
 }
+else if (item.barrel === 'pentaCascade' && Array.isArray(item.angles)) {
+const baseA = typeof item.baseAngle === 'number' ? item.baseAngle : player.angle;
+const dists = Array.isArray(item.dists) ? item.dists : [];
+for (let k = 0; k < item.angles.length; k++) {
+spawnClassBullet(
+baseA + item.angles[k],
+item.speedMult ?? 1.02,
+item.radius ?? 8.2,
+item.life ?? 38,
+item.damageMult ?? 0.56,
+item.penMult ?? 0.78,
+dists[k] ?? 40,
+0
+);
+}
+}
+else if (item.barrel === 'spreadCascade' && Array.isArray(item.angles)) {
+const baseA = typeof item.baseAngle === 'number' ? item.baseAngle : player.angle;
+const dists = Array.isArray(item.dists) ? item.dists : [];
+for (let k = 0; k < item.angles.length; k++) {
+spawnClassBullet(
+baseA + item.angles[k],
+item.speedMult ?? 1.15,
+item.radius ?? 5.8,
+item.life ?? 44,
+item.damageMult ?? 0.28,
+item.penMult ?? 0.60,
+dists[k] ?? 34,
+0
+);
+}
+}
 else if (selectedTankClass === 'jet' && item.barrel === 'jetThrusters') fireJetThrusters();
 else if (selectedTankClass === 'rocket' && typeof item.rocketBarrelIdx === 'number') fireRocketRearBarrel(item.rocketBarrelIdx);
 else if ((selectedTankClass === 'wing' || selectedTankClass === 'falcon') && item.barrel === 'wingRearB') fireWingRearPair(1, item.baseAngle ?? player.angle);
