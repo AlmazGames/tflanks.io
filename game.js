@@ -43,9 +43,10 @@ const BASE_LOGICAL_WIDTH = 1600;
 const BASE_LOGICAL_HEIGHT = 900;
 const BASE_FOV_MULT = 0.90;
 function getAntiCheatCamZoom(classFovMult = null, levelZoomMult = null) {
-const winW = Math.max(320, width || window.innerWidth || BASE_LOGICAL_WIDTH);
-const winH = Math.max(320, height || window.innerHeight || BASE_LOGICAL_HEIGHT);
-const fitScale = Math.max(winW / BASE_LOGICAL_WIDTH, winH / BASE_LOGICAL_HEIGHT);
+const physDpr = window.devicePixelRatio || 1;
+const physW = Math.max(320, window.innerWidth * physDpr);
+const physH = Math.max(320, window.innerHeight * physDpr);
+const baseScale = Math.max(physW / 1920, physH / 1080) * 0.90;
 const clsMult = (typeof classFovMult === 'number' && Number.isFinite(classFovMult) && classFovMult > 0)
 ? classFovMult
 : (typeof sniperZoomMult === 'number' && Number.isFinite(sniperZoomMult) && sniperZoomMult > 0 ? sniperZoomMult : 1.0);
@@ -55,7 +56,7 @@ const lvl = (typeof getLevelState === 'function' && typeof score === 'number')
 const lvlMult = (typeof levelZoomMult === 'number' && Number.isFinite(levelZoomMult) && levelZoomMult > 0)
 ? levelZoomMult
 : Math.max(0.78, 1.0 - (Math.min(45, Math.max(1, lvl)) - 1) * 0.003);
-return fitScale * BASE_FOV_MULT * clsMult * lvlMult;
+return baseScale * clsMult * lvlMult;
 }
 function resize() {
 const rect = canvas.getBoundingClientRect();
@@ -5165,7 +5166,10 @@ return getWorldSize();
 ctx.save();
 const arenaWorldSize = getActiveArenaWorldSize();
 const baseCamZoom = getAntiCheatCamZoom();
-const fixedBaseScale = Math.max(width / BASE_LOGICAL_WIDTH, height / BASE_LOGICAL_HEIGHT) * BASE_FOV_MULT;
+const physDpr = window.devicePixelRatio || 1;
+const physW = Math.max(320, window.innerWidth * physDpr);
+const physH = Math.max(320, window.innerHeight * physDpr);
+const fixedBaseScale = Math.max(physW / 1920, physH / 1080) * 0.90;
 let camX = player.x;
 let camY = player.y;
 let camZoom = baseCamZoom;
