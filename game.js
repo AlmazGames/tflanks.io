@@ -39,6 +39,24 @@ let width = window.innerWidth;
 let height = window.innerHeight;
 let dpr = Math.min(window.devicePixelRatio || 1, 2);
 let sniperZoomMult = 1.0;
+const BASE_LOGICAL_WIDTH = 1600;
+const BASE_LOGICAL_HEIGHT = 900;
+const BASE_FOV_MULT = 0.90;
+function getAntiCheatCamZoom(classFovMult = null, levelZoomMult = null) {
+const winW = Math.max(320, width || window.innerWidth || BASE_LOGICAL_WIDTH);
+const winH = Math.max(320, height || window.innerHeight || BASE_LOGICAL_HEIGHT);
+const fitScale = Math.max(winW / BASE_LOGICAL_WIDTH, winH / BASE_LOGICAL_HEIGHT);
+const clsMult = (typeof classFovMult === 'number' && Number.isFinite(classFovMult) && classFovMult > 0)
+? classFovMult
+: (typeof sniperZoomMult === 'number' && Number.isFinite(sniperZoomMult) && sniperZoomMult > 0 ? sniperZoomMult : 1.0);
+const lvl = (typeof getLevelState === 'function' && typeof score === 'number')
+? getLevelState(score).level
+: 1;
+const lvlMult = (typeof levelZoomMult === 'number' && Number.isFinite(levelZoomMult) && levelZoomMult > 0)
+? levelZoomMult
+: Math.max(0.78, 1.0 - (Math.min(45, Math.max(1, lvl)) - 1) * 0.003);
+return fitScale * BASE_FOV_MULT * clsMult * lvlMult;
+}
 function resize() {
 const rect = canvas.getBoundingClientRect();
 width = Math.max(320, Math.round(rect.width || window.innerWidth));
@@ -670,7 +688,7 @@ const tankBaseOffsetY = hasNickAbove ? (radius + 26 + 26) : (radius + 26);
 let minAllowedOffsetY = tankBaseOffsetY;
 if (isSelf && isChatInputFocused() && chatInputWrapper && chatInput) {
 const inputRect = chatInput.getBoundingClientRect();
-const zoomVal = (typeof getCameraZoom === 'function' && getCameraZoom() > 0) ? getCameraZoom() : 1;
+const zoomVal = getAntiCheatCamZoom();
 const screenX = width / 2 + (wx - spectatorCam.x) * zoomVal;
 const screenY = height / 2 + (wy - spectatorCam.y) * zoomVal;
 const padX = 12;
@@ -5146,25 +5164,20 @@ return getWorldSize();
 }
 ctx.save();
 const arenaWorldSize = getActiveArenaWorldSize();
-const baseCamZoom = getCameraZoom();
+const baseCamZoom = getAntiCheatCamZoom();
+const fixedBaseScale = Math.max(width / BASE_LOGICAL_WIDTH, height / BASE_LOGICAL_HEIGHT) * BASE_FOV_MULT;
 let camX = player.x;
 let camY = player.y;
 let camZoom = baseCamZoom;
 if (inMenu) {
 camX = spectatorCam.x;
 camY = spectatorCam.y;
-const responsiveBase = (width < 900 || height < 560)
-? Math.max(0.58, Math.min(0.88, Math.min(width / 820, height / 540)))
-: 1.0;
-camZoom = responsiveBase * spectatorCam.zoom;
+camZoom = fixedBaseScale * spectatorCam.zoom;
 } else if (spectatorCam.handoverBlend > 0) {
 const b = spectatorCam.handoverBlend;
 camX = player.x + (spectatorCam.x - player.x) * b;
 camY = player.y + (spectatorCam.y - player.y) * b;
-const responsiveBase = (width < 900 || height < 560)
-? Math.max(0.58, Math.min(0.88, Math.min(width / 820, height / 540)))
-: 1.0;
-const specZoom = responsiveBase * spectatorCam.zoom;
+const specZoom = fixedBaseScale * spectatorCam.zoom;
 camZoom = baseCamZoom + (specZoom - baseCamZoom) * b;
 }
 ctx.translate(width / 2, height / 2);
