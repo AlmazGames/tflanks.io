@@ -2275,57 +2275,179 @@ cardH: 112
 };
 
 function buildClassTreeLayout() {
-const tiers = [1, 15, 30, 45];
-const tierOrder = {
-1: ['tank'],
-15: ['twin', 'flank_guard', 'sniper', 'heavy', 'machine_gun', 'auto_tank'],
-30: ['crossfire', 'twin_flank', 'jet', 'big', 'longshot', 'repeater', 'sprayer', 'auto_3', 'warden'],
-45: ['star', 'triad', 'rocket', 'wing', 'hornet', 'rammer', 'dart', 'viper', 'mega', 'deadeye', 'streamliner', 'auto_5', 'heavy_3', 'goliath']
-};
-const nodes = [];
-const nodeMap = {};
-const edges = [];
-const colGap = 134;
-const rowGap = 166;
+const cardW = CLASS_TREE_STATE.cardW;
+const cardH = CLASS_TREE_STATE.cardH;
+const colGap = 132;
+const branchGap = 62;
+const rowGap = 186;
 const topPad = 90;
 
-for (let tIdx = 0; tIdx < tiers.length; tIdx++) {
-const tier = tiers[tIdx];
-const ids = tierOrder[tier].filter(id => !!TANK_CLASSES[id]);
-const rowW = (ids.length - 1) * colGap;
-const y = topPad + tIdx * rowGap;
-ids.forEach((id, i) => {
+const tierY = {
+1: topPad,
+15: topPad + rowGap,
+30: topPad + rowGap * 2,
+45: topPad + rowGap * 3
+};
+
+// Primary hierarchical branch groups (Arras.io style)
+const branches = [
+{
+id: 'twin',
+tier30: [
+{ id: 'crossfire', children: ['star'] },
+{ id: 'twin_flank', children: ['triad'] }
+]
+},
+{
+id: 'flank_guard',
+tier30: [
+{ id: 'jet', children: ['rocket', 'wing', 'hornet'] }
+]
+},
+{
+id: 'sniper',
+tier30: [
+{ id: 'longshot', children: ['deadeye'] },
+{ id: 'repeater', children: ['dart', 'viper'] }
+]
+},
+{
+id: 'heavy',
+tier30: [
+{ id: 'big', children: ['mega', 'rammer'] }
+]
+},
+{
+id: 'machine_gun',
+tier30: [
+{ id: 'sprayer', children: ['streamliner'] }
+]
+},
+{
+id: 'auto_tank',
+tier30: [
+{ id: 'auto_3', children: ['auto_5'] },
+{ id: 'warden', children: ['heavy_3', 'goliath'] }
+]
+}
+];
+
+const nodes = [];
+const nodeMap = {};
+const primaryEdgeSet = new Set();
+
+const addNode = (id, x, y) => {
 const cls = TANK_CLASSES[id];
+if (!cls || nodeMap[id]) return nodeMap[id];
+const cardBg = (cls.card && cls.card.cardBg) ? cls.card.cardBg : getTierCardColor(cls.tier);
 const node = {
 id,
 label: cls.label,
 tier: cls.tier,
-x: -rowW * 0.5 + i * colGap,
+x,
 y,
-w: CLASS_TREE_STATE.cardW,
-h: CLASS_TREE_STATE.cardH,
-color: getTierCardColor(cls.tier)
+w: cardW,
+h: cardH,
+color: cardBg
 };
 nodes.push(node);
 nodeMap[id] = node;
-});
+return node;
+};
+
+let cursorX = 0;
+let minX = Infinity;
+let maxX = -Infinity;
+
+for (const branch of branches) {
+const branchStartX = cursorX;
+const tier30Xs = [];
+
+for (let gIdx = 0; gIdx < branch.tier30.length; gIdx++) {
+const grp = branch.tier30[gIdx];
+const childIds = grp.children.filter(cid => !!TANK_CLASSES[cid]);
+const groupCount = Math.max(1, childIds.length);
+const groupStartX = cursorX;
+const groupEndX = cursorX + (groupCount - 1) * colGap;
+const groupCenterX = (groupStartX + groupEndX) * 0.5;
+
+if (TANK_CLASSES[grp.id]) {
+addNode(grp.id, groupCenterX, tierY[30]);
+primaryEdgeSet.add(branch.id + '->' + grp.id);
+tier30Xs.push(groupCenterX);
 }
 
-// Edges from every parent to every child (including dual-parent hybrids)
+childIds.forEach((cid, ci) => {
+const cx = groupStartX + ci * colGap;
+addNode(cid, cx, tierY[45]);
+primaryEdgeSet.add(grp.id + '->' + cid);
+minX = Math.min(minX, cx);
+maxX = Math.max(maxX, cx);
+});
+
+minX = Math.min(minX, groupCenterX);
+maxX = Math.max(maxX, groupCenterX);
+cursorX = groupEndX + colGap;
+}
+
+const branchCenterX = tier30Xs.length > 0
+? (tier30Xs[0] + tier30Xs[tier30Xs.length - 1]) * 0.5
+: (branchStartX + cursorX - colGap) * 0.5;
+
+if (TANK_CLASSES[branch.id]) {
+addNode(branch.id, branchCenterX, tierY[15]);
+primaryEdgeSet.add('tank->' + branch.id);
+minX = Math.min(minX, branchCenterX);
+maxX = Math.max(maxX, branchCenterX);
+}
+
+cursorX += branchGap;
+}
+
+// Center the whole tree horizontally around x = 0
+const centerShiftX = (Number.isFinite(minX) && Number.isFinite(maxX)) ? (minX + maxX) * 0.5 : 0;
+for (const n of nodes) {
+n.x -= centerShiftX;
+}
+
+// Place Tank strictly centered above the entire tier 15 row
+if (TANK_CLASSES.tank) {
+const t15Nodes = nodes.filter(n => n.tier === 15);
+const tankX = t15Nodes.length > 0
+? (Math.min(...t15Nodes.map(n => n.x)) + Math.max(...t15Nodes.map(n => n.x))) * 0.5
+: 0;
+addNode('tank', tankX, tierY[1]);
+}
+
+// Build edges and tag primary vs hybrid (cross-branch) edges
+const edges = [];
+const parentBusIndex = {};
 Object.values(TANK_CLASSES).forEach(cls => {
 const parentNode = nodeMap[cls.id];
 if (!parentNode || !Array.isArray(cls.evolutions)) return;
 cls.evolutions.forEach(evoId => {
 const childNode = nodeMap[evoId];
-if (childNode) {
-edges.push({ from: parentNode, to: childNode });
+if (!childNode) return;
+const key = cls.id + '->' + evoId;
+const isPrimary = primaryEdgeSet.has(key);
+const busKey = cls.tier + ':' + cls.id;
+if (!(busKey in parentBusIndex)) {
+const sameTierCount = Object.keys(parentBusIndex).filter(k => k.startsWith(cls.tier + ':')).length;
+parentBusIndex[busKey] = sameTierCount;
 }
+edges.push({
+from: parentNode,
+to: childNode,
+isPrimary,
+busIdx: parentBusIndex[busKey]
+});
 });
 });
 
 CLASS_TREE_STATE.nodes = nodes;
 CLASS_TREE_STATE.nodeMap = nodeMap;
 CLASS_TREE_STATE.edges = edges;
+CLASS_TREE_STATE.tierY = tierY;
 }
 
 function canSelectClassFromTree(classId) {
@@ -2438,34 +2560,92 @@ ctx.translate(w * 0.5, h * 0.5);
 ctx.scale(CLASS_TREE_STATE.zoom, CLASS_TREE_STATE.zoom);
 ctx.translate(-CLASS_TREE_STATE.camX, -CLASS_TREE_STATE.camY);
 
-// 1. Draw parent -> child edges (strict 90-degree orthogonal stepped lines like Arras.io)
+// 1. Draw Tier labels on the left side of each row (Arras.io style)
+const tierMeta = [
+{ tier: 15, title: 'Tier 1', sub: 'upgrades' },
+{ tier: 30, title: 'Tier 2', sub: 'upgrades' },
+{ tier: 45, title: 'Tier 3', sub: 'upgrades' }
+];
+for (const tm of tierMeta) {
+const rowNodes = CLASS_TREE_STATE.nodes.filter(n => n.tier === tm.tier);
+if (rowNodes.length === 0) continue;
+const leftmost = Math.min(...rowNodes.map(n => n.x - n.w * 0.5));
+const rowY = rowNodes[0].y;
+const labelX = leftmost - 64;
+ctx.save();
+ctx.textAlign = 'center';
+ctx.textBaseline = 'middle';
+ctx.lineJoin = 'round';
+ctx.font = '700 22px "Ubuntu", sans-serif';
+ctx.lineWidth = 4.5;
+ctx.strokeStyle = '#333333';
+ctx.strokeText(tm.title, labelX, rowY - 12);
+ctx.fillStyle = '#ffffff';
+ctx.fillText(tm.title, labelX, rowY - 12);
+ctx.font = '700 15px "Ubuntu", sans-serif';
+ctx.lineWidth = 3.5;
+ctx.strokeText(tm.sub, labelX, rowY + 12);
+ctx.fillStyle = '#ffffff';
+ctx.fillText(tm.sub, labelX, rowY + 12);
+ctx.restore();
+}
+
+// 2. Draw parent -> child edges with separate per-parent busY levels
 ctx.lineCap = 'square';
 ctx.lineJoin = 'miter';
-const strokeOrthogonal = (edge, width, color) => {
+const getBusY = (edge) => {
+const y1 = edge.from.y + edge.from.h * 0.5;
+const y2 = edge.to.y - edge.to.h * 0.5;
+const midY = (y1 + y2) * 0.5;
+const offset = ((edge.busIdx % 5) - 2) * 6;
+return Math.max(y1 + 12, Math.min(y2 - 12, midY + offset));
+};
+const traceOrthogonal = (edge) => {
 const { from, to } = edge;
 const x1 = from.x;
 const y1 = from.y + from.h * 0.5;
 const x2 = to.x;
 const y2 = to.y - to.h * 0.5;
-const busY = (y1 + y2) * 0.5;
+const busY = getBusY(edge);
 ctx.beginPath();
 ctx.moveTo(x1, y1);
 ctx.lineTo(x1, busY);
 ctx.lineTo(x2, busY);
 ctx.lineTo(x2, y2);
-ctx.lineWidth = width;
-ctx.strokeStyle = color;
-ctx.stroke();
 };
-for (const edge of CLASS_TREE_STATE.edges) {
-strokeOrthogonal(edge, 5.5, '#3a3a3a');
+
+const hybridEdges = CLASS_TREE_STATE.edges.filter(e => !e.isPrimary);
+const primaryEdges = CLASS_TREE_STATE.edges.filter(e => e.isPrimary);
+
+// 2a. Secondary / hybrid cross-branch links (subtle dashed grey)
+ctx.save();
+ctx.setLineDash([7, 6]);
+for (const edge of hybridEdges) {
+traceOrthogonal(edge);
+ctx.lineWidth = 2.0;
+ctx.strokeStyle = (edge.from.id === selectedTankClass || edge.to.id === selectedTankClass)
+? 'rgba(255, 255, 255, 0.85)'
+: 'rgba(200, 210, 220, 0.52)';
+ctx.stroke();
 }
-for (const edge of CLASS_TREE_STATE.edges) {
+ctx.restore();
+
+// 2b. Primary branch skeleton (crisp white with dark outline)
+for (const edge of primaryEdges) {
+traceOrthogonal(edge);
+ctx.lineWidth = 6.0;
+ctx.strokeStyle = '#333333';
+ctx.stroke();
+}
+for (const edge of primaryEdges) {
 const isActiveEdge = edge.from.id === selectedTankClass || edge.to.id === selectedTankClass;
-strokeOrthogonal(edge, 2.5, isActiveEdge ? '#ffffff' : '#d8dee6');
+traceOrthogonal(edge);
+ctx.lineWidth = 2.8;
+ctx.strokeStyle = isActiveEdge ? '#ffe869' : '#ffffff';
+ctx.stroke();
 }
 
-// 2. Draw cards
+// 3. Draw cards with individual cls.card.cardBg colors
 const hasSearch = CLASS_TREE_STATE.searchQuery.length > 0;
 for (const n of CLASS_TREE_STATE.nodes) {
 const isCurrent = n.id === selectedTankClass;
@@ -2477,7 +2657,6 @@ const y = n.y - n.h * 0.5;
 ctx.save();
 ctx.globalAlpha = isMatched ? 1.0 : 0.28;
 
-// Two-tone tier card with 3px solid darkened border (or bright white for current class)
 const borderColor = isCurrent ? '#ffffff' : darkenColor(n.color, 28);
 if (isCurrent) {
 ctx.shadowColor = 'rgba(255,255,255,0.85)';
@@ -2489,10 +2668,8 @@ drawTwoToneSharpCard(ctx, x, y, n.w, n.h, n.color, borderColor, isCurrent ? 4 : 
 ctx.shadowBlur = 0;
 ctx.filter = 'none';
 
-// Static tank model at -35 deg (-0.61 rad) using combat drawTank render (r = 15)
 drawTankCombatPreview(ctx, n.x, n.y - 8, n.id, '#00b2e1', -0.61, 15);
 
-// Label in Ubuntu font
 ctx.font = '700 13px "Ubuntu", sans-serif';
 ctx.textAlign = 'center';
 ctx.textBaseline = 'middle';
