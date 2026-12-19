@@ -312,6 +312,76 @@ ctx.stroke();
 ctx.restore();
 }
 }
+
+function drawPentaShotBarrels(ctx, recoilOffset, scaleMult = 1.0, strokeWidth = 5, outlineDarken = 30) {
+const barrelColor = '#999999';
+const barrelStroke = darkenColor(barrelColor, outlineDarken);
+const kick = Math.max(0, Number(recoilOffset) || 0) * 0.72;
+const x0 = (-kick * 0.35) * scaleMult;
+const outerAngles = [-0.76, 0.76];
+const midAngles = [-0.38, 0.38];
+for (const a of outerAngles) {
+ctx.save();
+ctx.rotate(a);
+ctx.beginPath();
+ctx.roundRect(x0, (-17 * 0.5) * scaleMult, 36 * scaleMult, 17 * scaleMult, 2.4 * scaleMult);
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = barrelStroke;
+ctx.stroke();
+ctx.restore();
+}
+for (const a of midAngles) {
+ctx.save();
+ctx.rotate(a);
+ctx.beginPath();
+ctx.roundRect(x0, (-18 * 0.5) * scaleMult, 41 * scaleMult, 18 * scaleMult, 2.5 * scaleMult);
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = barrelStroke;
+ctx.stroke();
+ctx.restore();
+}
+ctx.beginPath();
+ctx.roundRect(x0, (-19 * 0.5) * scaleMult, 46 * scaleMult, 19 * scaleMult, 2.6 * scaleMult);
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = barrelStroke;
+ctx.stroke();
+}
+function drawSpreadShotBarrels(ctx, recoilOffset, scaleMult = 1.0, strokeWidth = 5, outlineDarken = 30) {
+const barrelColor = '#999999';
+const barrelStroke = darkenColor(barrelColor, outlineDarken);
+const kick = Math.max(0, Number(recoilOffset) || 0) * 0.72;
+const x0 = (-kick * 0.35) * scaleMult;
+const angles = [1.30, 1.04, 0.78, 0.52, 0.26];
+const lens = [30, 32, 34, 36, 38];
+for (const sign of [-1, 1]) {
+for (let i = 0; i < angles.length; i++) {
+ctx.save();
+ctx.rotate(sign * angles[i]);
+ctx.beginPath();
+ctx.roundRect(x0, (-11 * 0.5) * scaleMult, lens[i] * scaleMult, 11 * scaleMult, 2.0 * scaleMult);
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = barrelStroke;
+ctx.stroke();
+ctx.restore();
+}
+}
+ctx.beginPath();
+ctx.roundRect(x0, (-21 * 0.5) * scaleMult, 46 * scaleMult, 21 * scaleMult, 2.8 * scaleMult);
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = barrelStroke;
+ctx.stroke();
+}
+
 const CLASS_UNLOCK_LEVEL = 15;
 const TWIN_EVOLUTION_LEVEL = 30;
 const TIER45_EVOLUTION_LEVEL = 45;
@@ -1358,7 +1428,7 @@ player.auto5Reloads = [0, 0, 0, 0, 0];
 warden: {
 id: 'warden', label: 'Warden', tier: 30, zoom: 1.0, reloadMult: 1.0,
 card: { cardBg: '#c5d6e8', cardBorder: '#5f7b99', barBg: 'rgba(66, 86, 108, 0.78)' },
-evolutions: ['goliath'],
+evolutions: ['goliath', 'overwatch'],
 drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -11, 44, 22, 3),
 drawPreview: (ctx, { drawBarrel }) => {
 drawBarrel(0, -4.5, 22, 9, 1.5);
@@ -1417,7 +1487,7 @@ player.rearAutoReloads = [0, 0];
 triple_shot: {
 id: 'triple_shot', label: 'Triple Shot', tier: 30, zoom: 1.0, reloadMult: 1.18,
 card: { cardBg: '#7be3f2', cardBorder: '#439aa8', barBg: 'rgba(54, 134, 148, 0.72)' },
-evolutions: [],
+evolutions: ['penta_shot', 'spread_shot'],
 drawBarrels: (ctx, { drawGun }) => {
 const spread = 0.65;
 for (const a of [-spread, spread]) {
@@ -1464,7 +1534,7 @@ resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
 twin_auto: {
 id: 'twin_auto', label: 'Twin-Auto', tier: 30, zoom: 1.0, reloadMult: 0.92,
 card: { cardBg: '#c5d6e8', cardBorder: '#5f7b99', barBg: 'rgba(66, 86, 108, 0.76)' },
-evolutions: [],
+evolutions: ['trio_auto', 'overwatch'],
 drawBarrels: (ctx, { drawGun }) => {
 drawGun(0 - twinRecoilTop, -18.5, 44, 18.5, 2.5);
 drawGun(0 - twinRecoilBot, 0, 44, 18.5, 2.5);
@@ -1503,7 +1573,7 @@ player.autoTurretReload = 0;
 trio: {
 id: 'trio', label: 'Trio', tier: 30, zoom: 1.0, reloadMult: 0.46,
 card: { cardBg: '#7be3f2', cardBorder: '#439aa8', barBg: 'rgba(54, 134, 148, 0.72)' },
-evolutions: [],
+evolutions: ['rearplet', 'trio_auto'],
 drawBarrels: (ctx, { drawGun }) => {
 drawGun(0 - trioRecoils[0], -18.5, 42, 16, 2.5);
 drawGun(0 - trioRecoils[1], 2.5, 42, 16, 2.5);
@@ -1537,6 +1607,197 @@ trioBarrelIndex = 0;
 trioRecoils = [0, 0, 0];
 trioRecoilVels = [0, 0, 0];
 player.recoilOffset = 0; player.recoilVel = 0;
+}
+},
+penta_shot: {
+id: 'penta_shot', label: 'Penta Shot', tier: 45, zoom: 1.0, reloadMult: 1.15,
+card: { cardBg: '#7be3f2', cardBorder: '#439aa8', barBg: 'rgba(54, 134, 148, 0.72)' },
+evolutions: [],
+drawBarrels: (ctx) => {
+const gs = (player.radius > 0 ? player.radius : 26) / 26;
+drawPentaShotBarrels(ctx, player.recoilOffset, gs, 5, 30);
+},
+drawPreview: (ctx) => {
+drawPentaShotBarrels(ctx, 0, 0.52, 2.1, 30);
+},
+drawMiniIcon: (ctx, radius) => {
+drawPentaShotBarrels(ctx, 0, (radius / 26) * 0.85, 1.85, 30);
+},
+shoot: ({ cosA, sinA }) => {
+const angles = [-0.76, -0.38, 0, 0.38, 0.76];
+const dists = [36, 41, 46, 41, 36];
+for (let i = 0; i < angles.length; i++) {
+spawnClassBullet(player.angle + angles[i], 1.02, 8.2, 38, 0.56, 0.78, dists[i], 0);
+}
+player.recoilVx -= cosA * 1.45;
+player.recoilVy -= sinA * 1.45;
+player.recoilVel = Math.max(player.recoilVel, 1.85);
+player.recoilOffset = Math.min(15, Math.max(player.recoilOffset, 4.8));
+},
+resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
+},
+spread_shot: {
+id: 'spread_shot', label: 'Spread Shot', tier: 45, zoom: 1.0, reloadMult: 1.05,
+card: { cardBg: '#7be3f2', cardBorder: '#439aa8', barBg: 'rgba(54, 134, 148, 0.72)' },
+evolutions: [],
+drawBarrels: (ctx) => {
+const gs = (player.radius > 0 ? player.radius : 26) / 26;
+drawSpreadShotBarrels(ctx, player.recoilOffset, gs, 5, 30);
+},
+drawPreview: (ctx) => {
+drawSpreadShotBarrels(ctx, 0, 0.52, 2.1, 30);
+},
+drawMiniIcon: (ctx, radius) => {
+drawSpreadShotBarrels(ctx, 0, (radius / 26) * 0.85, 1.85, 30);
+},
+shoot: ({ cosA, sinA }) => {
+spawnClassBullet(player.angle, 1.08, 10.6, 42, 0.92, 0.96, 46, 0);
+const angles = [1.30, 1.04, 0.78, 0.52, 0.26];
+const lens = [30, 32, 34, 36, 38];
+for (const sign of [-1, 1]) {
+for (let i = 0; i < angles.length; i++) {
+spawnClassBullet(player.angle + sign * angles[i], 0.96, 5.8, 34, 0.36, 0.68, lens[i], 0);
+}
+}
+player.recoilVx -= cosA * 1.15;
+player.recoilVy -= sinA * 1.15;
+player.recoilVel = Math.max(player.recoilVel, 1.65);
+player.recoilOffset = Math.min(14, Math.max(player.recoilOffset, 4.2));
+},
+resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
+},
+rearplet: {
+id: 'rearplet', label: 'Rearplet', tier: 45, zoom: 1.0, reloadMult: 0.48,
+card: { cardBg: '#7be3f2', cardBorder: '#439aa8', barBg: 'rgba(54, 134, 148, 0.72)' },
+evolutions: [],
+drawBarrels: (ctx, { drawGun }) => {
+drawGun(0 - trioRecoils[0], -18.5, 42, 16, 2.5);
+drawGun(0 - trioRecoils[1], 2.5, 42, 16, 2.5);
+drawGun(0 - trioRecoils[2], -8.5, 49, 17, 2.5);
+ctx.save();
+ctx.rotate(Math.PI);
+drawGun(0 - flankRecoilBack, -9.5, 39, 19, 3);
+ctx.restore();
+},
+drawPreview: (ctx, { drawBarrel }) => {
+drawBarrel(0, -8.8, 19.5, 7.4, 1.4);
+drawBarrel(0, 1.4, 19.5, 7.4, 1.4);
+drawBarrel(0, -4.0, 23, 8.0, 1.4);
+drawBarrel(-19, -4.0, 19, 8.0, 1.4);
+},
+drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+const sideThick = radius * 0.72;
+const midThick = radius * 0.78;
+drawMiniBarrel(0, -radius * 0.84, radius * 1.5, sideThick, 1.1);
+drawMiniBarrel(0, radius * 0.12, radius * 1.5, sideThick, 1.1);
+drawMiniBarrel(0, -midThick * 0.5, radius * 1.82, midThick, 1.2);
+drawMiniBarrel(-radius * 1.45, -radius * 0.44, radius * 1.45, radius * 0.88, 1.4);
+},
+shoot: ({ cosA, sinA }) => {
+const idx = trioBarrelIndex;
+const sideOffset = idx === 0 ? -7.5 : (idx === 1 ? 7.5 : 0);
+const muzzleDist = idx === 2 ? 49 : 42;
+spawnClassBullet(player.angle, 1.02, 7.8, 37, 0.56, 0.78, muzzleDist, sideOffset);
+trioRecoilVels[idx] = Math.max(trioRecoilVels[idx], 1.55);
+trioRecoils[idx] = Math.min(13, Math.max(trioRecoils[idx], 4.0));
+const backAngle = player.angle + Math.PI;
+spawnClassBullet(backAngle, 0.98, 8.8, 35, 0.62, 0.80, 39, 0);
+flankRecoilBackVel = Math.max(flankRecoilBackVel, 1.55);
+flankRecoilBack = Math.min(13, Math.max(flankRecoilBack, 4.0));
+player.recoilVx -= cosA * 0.25;
+player.recoilVy -= sinA * 0.25;
+trioBarrelIndex = (trioBarrelIndex + 1) % 3;
+},
+resetState: () => {
+trioBarrelIndex = 0;
+trioRecoils = [0, 0, 0];
+trioRecoilVels = [0, 0, 0];
+flankRecoilBack = 0;
+flankRecoilBackVel = 0;
+player.recoilOffset = 0; player.recoilVel = 0;
+}
+},
+trio_auto: {
+id: 'trio_auto', label: 'Trio-Auto', tier: 45, zoom: 1.0, reloadMult: 0.48,
+card: { cardBg: '#c5d6e8', cardBorder: '#5f7b99', barBg: 'rgba(66, 86, 108, 0.76)' },
+evolutions: [],
+drawBarrels: (ctx, { drawGun }) => {
+drawGun(0 - trioRecoils[0], -18.5, 42, 16, 2.5);
+drawGun(0 - trioRecoils[1], 2.5, 42, 16, 2.5);
+drawGun(0 - trioRecoils[2], -8.5, 49, 17, 2.5);
+},
+drawPreview: (ctx, { drawBarrel }) => {
+drawBarrel(0, -8.8, 19.5, 7.4, 1.4);
+drawBarrel(0, 1.4, 19.5, 7.4, 1.4);
+drawBarrel(0, -4.0, 23, 8.0, 1.4);
+},
+drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+const sideThick = radius * 0.72;
+const midThick = radius * 0.78;
+drawMiniBarrel(0, -radius * 0.84, radius * 1.5, sideThick, 1.1);
+drawMiniBarrel(0, radius * 0.12, radius * 1.5, sideThick, 1.1);
+drawMiniBarrel(0, -midThick * 0.5, radius * 1.82, midThick, 1.2);
+},
+shoot: ({ cosA, sinA }) => {
+const idx = trioBarrelIndex;
+const sideOffset = idx === 0 ? -7.5 : (idx === 1 ? 7.5 : 0);
+const muzzleDist = idx === 2 ? 49 : 42;
+spawnClassBullet(player.angle, 1.02, 7.8, 37, 0.56, 0.78, muzzleDist, sideOffset);
+trioRecoilVels[idx] = Math.max(trioRecoilVels[idx], 1.55);
+trioRecoils[idx] = Math.min(13, Math.max(trioRecoils[idx], 4.0));
+player.recoilVx -= cosA * 0.28;
+player.recoilVy -= sinA * 0.28;
+trioBarrelIndex = (trioBarrelIndex + 1) % 3;
+},
+resetState: () => {
+trioBarrelIndex = 0;
+trioRecoils = [0, 0, 0];
+trioRecoilVels = [0, 0, 0];
+player.autoTurretRecoil = 0;
+player.autoTurretRecoilVel = 0;
+player.autoTurretReload = 0;
+}
+},
+overwatch: {
+id: 'overwatch', label: 'Overwatch', tier: 45, zoom: 1.0, reloadMult: 0.68,
+card: { cardBg: '#c5d6e8', cardBorder: '#5f7b99', barBg: 'rgba(66, 86, 108, 0.78)' },
+evolutions: [],
+drawBarrels: (ctx, { drawGun }) => {
+drawGun(0 - twinRecoilTop, -18.5, 44, 18.5, 2.5);
+drawGun(0 - twinRecoilBot, 0, 44, 18.5, 2.5);
+},
+drawPreview: (ctx, { drawBarrel }) => {
+drawBarrel(0, -9.2, 21, 9.2, 1.5);
+drawBarrel(0, 0, 21, 9.2, 1.5);
+drawRearAutoTurrets(ctx, 0, [2.45, -2.45], [0, 0], 10.5, 1.9);
+},
+drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+const thick = radius * 0.88;
+drawMiniBarrel(0, -thick, radius * 1.55, thick, 1.2);
+drawMiniBarrel(0, 0, radius * 1.55, thick, 1.2);
+drawRearAutoTurrets(ctx, 0, [2.45, -2.45], [0, 0], radius, 1.5);
+},
+shoot: ({ cosA, sinA }) => {
+const isTop = twinSideToggle === 0;
+twinSideToggle = 1 - twinSideToggle;
+const sideOffset = isTop ? -6.25 : 6.25;
+spawnClassBullet(player.angle, 0.98, 7.6, 35, 0.68, 0.84, 42, sideOffset);
+if (isTop) {
+twinRecoilTopVel = Math.max(twinRecoilTopVel, 1.45);
+twinRecoilTop = Math.min(12, Math.max(twinRecoilTop, 3.8));
+} else {
+twinRecoilBotVel = Math.max(twinRecoilBotVel, 1.45);
+twinRecoilBot = Math.min(12, Math.max(twinRecoilBot, 3.8));
+}
+player.recoilVx -= cosA * 0.48;
+player.recoilVy -= sinA * 0.48;
+},
+resetState: () => {
+twinSideToggle = 0; twinRecoilTop = 0; twinRecoilTopVel = 0; twinRecoilBot = 0; twinRecoilBotVel = 0;
+player.rearAutoAngles = [2.45, -2.45];
+player.rearAutoRecoils = [0, 0];
+player.rearAutoRecoilVels = [0, 0];
+player.rearAutoReloads = [0, 0];
 }
 }
 };
@@ -1762,7 +2023,7 @@ ctx.fill();
 ctx.lineWidth = 2.4;
 ctx.strokeStyle = darkenColor(fillColor, 28);
 ctx.stroke();
-if (classId === 'auto_tank' || classId === 'twin_auto') {
+if (classId === 'auto_tank' || classId === 'twin_auto' || classId === 'trio_auto') {
 drawAutoTurret(ctx, -0.5, 0, fillColor, 0.44, 1.9, 1.9);
 }
 ctx.restore();
@@ -1792,7 +2053,7 @@ ctx.fill();
 ctx.lineWidth = 2.1;
 ctx.strokeStyle = darkenColor(fillColor, 28);
 ctx.stroke();
-if (classId === 'auto_tank' || classId === 'twin_auto') {
+if (classId === 'auto_tank' || classId === 'twin_auto' || classId === 'trio_auto') {
 drawAutoTurret(ctx, -0.5, 0, fillColor, (radius / 26) * 0.95, 1.5, 1.5);
 }
 ctx.restore();
@@ -1808,7 +2069,7 @@ return buildEvolutionCardDefs(curDef.evolutions);
 if (level >= TWIN_EVOLUTION_LEVEL && (selectedTankClass === 'twin' || selectedTankClass === 'flank_guard' || selectedTankClass === 'sniper' || selectedTankClass === 'heavy' || selectedTankClass === 'machine_gun' || selectedTankClass === 'auto_tank') && !tier30ChoiceDismissed) {
 return buildEvolutionCardDefs(curDef.evolutions);
 }
-if (level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater' || selectedTankClass === 'sprayer' || selectedTankClass === 'auto_3' || selectedTankClass === 'warden') && !tier45ChoiceDismissed) {
+if (level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater' || selectedTankClass === 'sprayer' || selectedTankClass === 'auto_3' || selectedTankClass === 'warden' || selectedTankClass === 'trio' || selectedTankClass === 'twin_auto') && !tier45ChoiceDismissed) {
 return buildEvolutionCardDefs(curDef.evolutions);
 }
 return null;
@@ -2266,7 +2527,7 @@ ctx.fill();
 ctx.lineWidth = bodyLw;
 ctx.strokeStyle = darkenColor(fillColor, 28);
 ctx.stroke();
-if (classId === 'auto_tank' || classId === 'twin_auto') {
+if (classId === 'auto_tank' || classId === 'twin_auto' || classId === 'trio_auto') {
 drawAutoTurret(ctx, player.autoTurretAngle || 0, player.autoTurretRecoil || 0, fillColor, gs, autoLw, autoLw);
 }
 ctx.restore();
