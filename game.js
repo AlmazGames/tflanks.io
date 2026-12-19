@@ -1566,6 +1566,14 @@ wingRearRecoil[r] = snapOrBlend(wingRearRecoil[r], bs.wingRearRecoil[r], 0.55);
 wingRearRecoilVel[r] = snapOrBlend(wingRearRecoilVel[r], bs.wingRearRecoilVel[r], 0.55);
 }
 }
+if (Array.isArray(bs.trioRecoils) && bs.trioRecoils.length === 3) {
+for (let i = 0; i < 3; i++) {
+trioRecoils[i] = snapOrBlend(trioRecoils[i], bs.trioRecoils[i], 0.55);
+if (bs.trioRecoilVels && bs.trioRecoilVels.length === 3) {
+trioRecoilVels[i] = snapOrBlend(trioRecoilVels[i], bs.trioRecoilVels[i], 0.55);
+}
+}
+}
 if (Array.isArray(bs.auto3Recoils) && bs.auto3Recoils.length === 3) {
 for (let i = 0; i < 3; i++) {
 player.auto3Recoils[i] = snapOrBlend(player.auto3Recoils[i], bs.auto3Recoils[i], 0.55);
@@ -4385,6 +4393,14 @@ twinRecoilBotVel += (-twinRecoilBot * 0.014);
 twinRecoilBotVel *= 0.90;
 twinRecoilBot *= 0.962;
 if (twinRecoilBot < 0.01 && Math.abs(twinRecoilBotVel) < 0.01) { twinRecoilBot = 0; twinRecoilBotVel = 0; }
+for (let i = 0; i < 3; i++) {
+trioRecoils[i] += trioRecoilVels[i];
+if (trioRecoils[i] > 13) { trioRecoils[i] = 13; trioRecoilVels[i] = 0; }
+trioRecoilVels[i] += (-trioRecoils[i] * 0.014);
+trioRecoilVels[i] *= 0.90;
+trioRecoils[i] *= 0.962;
+if (trioRecoils[i] < 0.01 && Math.abs(trioRecoilVels[i]) < 0.01) { trioRecoils[i] = 0; trioRecoilVels[i] = 0; }
+}
 flankRecoilBack += flankRecoilBackVel;
 if (flankRecoilBack > 12) { flankRecoilBack = 12; flankRecoilBackVel = 0; }
 flankRecoilBackVel += (-flankRecoilBack * 0.012);
