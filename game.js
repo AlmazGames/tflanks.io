@@ -4306,7 +4306,7 @@ sendOnlineInput(netMoveX, netMoveY, player.angle, netShooting);
 bullets.length = 0;
 stepOnlineInterpolation(dtSec);
 if (autoPassiveMode) {
-if (selectedTankClass === 'auto_tank') {
+if (selectedTankClass === 'auto_tank' || selectedTankClass === 'twin_auto') {
 player.autoTurretAngle = lerpAngleShortest(player.autoTurretAngle || 0, player.angle, 0.16);
 } else if (selectedTankClass === 'auto_3' && Array.isArray(player.auto3Angles)) {
 for (let idx = 0; idx < 3; idx++) {
@@ -4477,7 +4477,7 @@ player.autoTurretRecoilVel = 0;
 }
 if (player.autoTurretReload > 0) player.autoTurretReload--;
 // Independent auto-turret logic in local Sandbox
-if (isLocalSandboxActive() && selectedTankClass === 'auto_tank') {
+if (isLocalSandboxActive() && (selectedTankClass === 'auto_tank' || selectedTankClass === 'twin_auto')) {
 if (autoPassiveMode) {
 player.autoTurretAngle = lerpAngleShortest(player.autoTurretAngle || 0, player.angle, 0.16);
 } else {
@@ -5464,7 +5464,7 @@ ctx.fill();
 ctx.lineWidth = 5.5;
 ctx.strokeStyle = darkenColor(bColor, 28);
 ctx.stroke();
-if (botClass === 'auto_tank') {
+if (botClass === 'auto_tank' || botClass === 'twin_auto') {
 const bAutoAng = typeof bot.autoTurretAngle === 'number' ? bot.autoTurretAngle : bAngle;
 const bAutoRec = (bBs && typeof bBs.autoTurretRecoil === 'number') ? bBs.autoTurretRecoil : 0;
 drawAutoTurret(ctx, bAutoAng, bAutoRec, bColor, botScale, 4.2, 4.2);
@@ -5683,7 +5683,7 @@ ctx.fill();
 ctx.lineWidth = 5.5;
 ctx.strokeStyle = darkenColor(opColor, 28);
 ctx.stroke();
-if (opClass === 'auto_tank') {
+if (opClass === 'auto_tank' || opClass === 'twin_auto') {
 const opAutoAng = typeof op.autoTurretAngle === 'number' ? op.autoTurretAngle : opAngle;
 const opAutoRec = (opBs && typeof opBs.autoTurretRecoil === 'number') ? opBs.autoTurretRecoil : 0;
 drawAutoTurret(ctx, opAutoAng, opAutoRec, opColor, opScale, 4.2, 4.2);
