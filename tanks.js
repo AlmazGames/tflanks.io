@@ -2341,7 +2341,7 @@ let overlay = document.getElementById('classTreeOverlay');
 if (!overlay) {
 overlay = document.createElement('div');
 overlay.id = 'classTreeOverlay';
-overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(20,24,30,0.82);backdrop-filter:blur(4px);display:none;opacity:0;transition:opacity 0.22s ease;touch-action:none;user-select:none;';
+overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(255,255,255,0.14);backdrop-filter:none;display:none;opacity:0;transition:opacity 0.22s ease;touch-action:none;user-select:none;';
 overlay.innerHTML =
 '<div style="position:absolute;top:14px;left:16px;right:16px;display:flex;align-items:center;justify-content:space-between;gap:10px;pointer-events:none;z-index:2;">' +
 '<input id="classTreeSearchInput" type="text" placeholder="Поиск класса..." style="pointer-events:auto;padding:8px 12px;border-radius:8px;border:2px solid #444;background:rgba(255,255,255,0.94);color:#111;font:700 14px Ubuntu,sans-serif;outline:none;min-width:170px;" />' +
@@ -2406,6 +2406,10 @@ return null;
 }
 
 function drawClassTreeFrame() {
+if (typeof inMenu !== 'undefined' && inMenu) {
+closeClassTree();
+return;
+}
 if (!CLASS_TREE_STATE.open || !CLASS_TREE_STATE.canvasEl) {
 CLASS_TREE_STATE.rafId = null;
 return;
@@ -2434,23 +2438,31 @@ ctx.translate(w * 0.5, h * 0.5);
 ctx.scale(CLASS_TREE_STATE.zoom, CLASS_TREE_STATE.zoom);
 ctx.translate(-CLASS_TREE_STATE.camX, -CLASS_TREE_STATE.camY);
 
-// 1. Draw parent -> child edges
-ctx.lineCap = 'round';
-ctx.lineJoin = 'round';
-for (const edge of CLASS_TREE_STATE.edges) {
+// 1. Draw parent -> child edges (strict 90-degree orthogonal stepped lines like Arras.io)
+ctx.lineCap = 'square';
+ctx.lineJoin = 'miter';
+const strokeOrthogonal = (edge, width, color) => {
 const { from, to } = edge;
 const x1 = from.x;
 const y1 = from.y + from.h * 0.5;
 const x2 = to.x;
 const y2 = to.y - to.h * 0.5;
-const midY = (y1 + y2) * 0.5;
-const isActiveEdge = from.id === selectedTankClass || to.id === selectedTankClass;
+const busY = (y1 + y2) * 0.5;
 ctx.beginPath();
 ctx.moveTo(x1, y1);
-ctx.bezierCurveTo(x1, midY, x2, midY, x2, y2);
-ctx.lineWidth = isActiveEdge ? 4.5 : 3;
-ctx.strokeStyle = isActiveEdge ? 'rgba(255,255,255,0.88)' : 'rgba(220,226,235,0.42)';
+ctx.lineTo(x1, busY);
+ctx.lineTo(x2, busY);
+ctx.lineTo(x2, y2);
+ctx.lineWidth = width;
+ctx.strokeStyle = color;
 ctx.stroke();
+};
+for (const edge of CLASS_TREE_STATE.edges) {
+strokeOrthogonal(edge, 5.5, '#3a3a3a');
+}
+for (const edge of CLASS_TREE_STATE.edges) {
+const isActiveEdge = edge.from.id === selectedTankClass || edge.to.id === selectedTankClass;
+strokeOrthogonal(edge, 2.5, isActiveEdge ? '#ffffff' : '#d8dee6');
 }
 
 // 2. Draw cards
@@ -2499,6 +2511,7 @@ CLASS_TREE_STATE.rafId = requestAnimationFrame(drawClassTreeFrame);
 }
 
 function openClassTree() {
+if (typeof inMenu !== 'undefined' && inMenu) return;
 initClassTree();
 if (CLASS_TREE_STATE.open) return;
 CLASS_TREE_STATE.open = true;
@@ -2535,6 +2548,10 @@ CLASS_TREE_STATE.rafId = null;
 }
 
 function toggleClassTree() {
+if (typeof inMenu !== 'undefined' && inMenu) {
+if (CLASS_TREE_STATE.open) closeClassTree();
+return;
+}
 if (CLASS_TREE_STATE.open) closeClassTree();
 else openClassTree();
 }
