@@ -1,3 +1,19 @@
+function darkenColor(hex, percent = 28) {
+    if (typeof hex !== 'string') return '#000000';
+    let clean = hex.trim().replace(/^#/, '');
+    if (clean.length === 3) {
+        clean = clean.split('').map(ch => ch + ch).join('');
+    }
+    if (clean.length !== 6) return hex;
+    const num = parseInt(clean, 16);
+    if (Number.isNaN(num)) return hex;
+    const factor = Math.max(0, Math.min(1, 1 - percent / 100));
+    const r = Math.max(0, Math.min(255, Math.round(((num >> 16) & 255) * factor)));
+    const g = Math.max(0, Math.min(255, Math.round(((num >> 8) & 255) * factor)));
+    const b = Math.max(0, Math.min(255, Math.round((num & 255) * factor)));
+    return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+
 function drawTaperedBarrel(ctx, xStart, length, widthBase, widthTip, cornerRadius, fillColor, strokeColor, lineWidth = 5) {
 const halfBase = widthBase * 0.5;
 const halfTip = widthTip * 0.5;
