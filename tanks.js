@@ -1427,21 +1427,34 @@ const classCardHitboxes = [];
 let sandboxPickerOpen = false;
 let sandboxBtnHitbox = null;
 const sandboxPickerHitboxes = [];
-const SANDBOX_TANK_OPTIONS = Object.values(TANK_CLASSES).map(cls => ({
-id: cls.id,
-name: cls.label,
-cardBg: cls.card.cardBg,
-cardBorder: cls.card.cardBorder,
-barBg: cls.card.barBg
-}));
-function buildEvolutionCardDefs(evoIds) {
-return (evoIds || []).map(evoId => {
-const cls = getTankClassDef(evoId);
+function getTierCardColor(tier) {
+if (tier === 1) return '#00b2e1';
+if (tier === 15) return '#42d4c8';
+if (tier === 30) return '#6ee38a';
+if (tier === 45) return '#f14e54';
+return '#00b2e1';
+}
+const SANDBOX_TANK_OPTIONS = Object.values(TANK_CLASSES).map(cls => {
+const tierBg = getTierCardColor(cls.tier);
 return {
 id: cls.id,
 name: cls.label,
-cardBg: cls.card.cardBg,
-cardBorder: cls.card.cardBorder,
+tier: cls.tier,
+cardBg: tierBg,
+cardBorder: darkenColor(tierBg, 28),
+barBg: cls.card.barBg
+};
+});
+function buildEvolutionCardDefs(evoIds) {
+return (evoIds || []).map(evoId => {
+const cls = getTankClassDef(evoId);
+const tierBg = getTierCardColor(cls.tier);
+return {
+id: cls.id,
+name: cls.label,
+tier: cls.tier,
+cardBg: tierBg,
+cardBorder: darkenColor(tierBg, 28),
 barBg: cls.card.barBg
 };
 });
@@ -1724,8 +1737,12 @@ items.forEach((def, idx) => {
 const btn = document.createElement('button');
 btn.type = 'button';
 btn.className = 'class-choice-card' + (selectedTankClass === def.id ? ' selected-class' : '');
-const { topColor, bottomColor } = getDiepTwoToneColors(def.cardBg);
+const clsForCard = getTankClassDef(def.id);
+const tierBg = def.cardBg || getTierCardColor(clsForCard.tier);
+const tierBorder = def.cardBorder || darkenColor(tierBg, 28);
+const { topColor, bottomColor } = getDiepTwoToneColors(tierBg);
 btn.style.background = `linear-gradient(to bottom, ${topColor} 62%, ${bottomColor} 62%)`;
+btn.style.border = `3px solid ${tierBorder}`;
 btn.setAttribute('aria-label', def.name);
 const pCanvas = document.createElement('canvas');
 pCanvas.className = 'class-choice-preview';
@@ -1895,10 +1912,7 @@ pCtx.save();
 pCtx.setTransform(1, 0, 0, 1, 0, 0);
 pCtx.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
 pCtx.scale(dpr, dpr);
-const scaleFactor = 1.24;
-pCtx.translate(entry.w / 2, entry.h / 2 + 1);
-pCtx.scale(scaleFactor, scaleFactor);
-drawMiniClassPreview(pCtx, 0, 0, entry.id, '#00b2e1', spinBase + entry.idx * 0.55);
+drawTankCombatPreview(pCtx, entry.w / 2, entry.h / 2 + 1, entry.id, '#00b2e1', spinBase + entry.idx * 0.55, 15);
 pCtx.restore();
 }
 }
@@ -2063,6 +2077,10 @@ ctx.translate(cx, cy);
 const barrelColor = '#999999';
 const barrelStroke = darkenColor(barrelColor, 30);
 const gs = (player.radius > 0 ? player.radius : 26) / 26;
+const barrelLw = gs < 0.85 ? Math.max(1.8, 5 * gs) : 5;
+const bodyLw = gs < 0.85 ? Math.max(2.0, 5.5 * gs) : 5.5;
+const turretLw = gs < 0.85 ? Math.max(1.6, 4.5 * gs) : 4.5;
+const autoLw = gs < 0.85 ? Math.max(1.5, 4.2 * gs) : 4.2;
 const barrelKick = Math.max(0, Number(recoilOff) || 0) * 0.72;
 function drawGun(gx, gy, gw, gh, r = 3) {
 const shiftedX = (gx <= 2 ? gx - barrelKick * 0.25 : gx);
@@ -2070,28 +2088,28 @@ ctx.beginPath();
 ctx.roundRect(shiftedX * gs, gy * gs, gw * gs, gh * gs, r * gs);
 ctx.fillStyle = barrelColor;
 ctx.fill();
-ctx.lineWidth = 5;
+ctx.lineWidth = barrelLw;
 ctx.strokeStyle = barrelStroke;
 ctx.stroke();
 }
 if (classId === 'auto_3') {
-drawAuto3Turrets(ctx, angle, player.auto3Angles, player.auto3Recoils, player.radius, 4.5);
+drawAuto3Turrets(ctx, angle, player.auto3Angles, player.auto3Recoils, player.radius, turretLw);
 } else if (classId === 'heavy_3') {
-drawHeavy3Turrets(ctx, angle, player.heavy3Angles, player.heavy3Recoils, player.radius, 4.5);
+drawHeavy3Turrets(ctx, angle, player.heavy3Angles, player.heavy3Recoils, player.radius, turretLw);
 } else if (classId === 'auto_5') {
-drawAuto5Turrets(ctx, angle, player.auto5Angles, player.auto5Recoils, player.radius, 4.5);
+drawAuto5Turrets(ctx, angle, player.auto5Angles, player.auto5Recoils, player.radius, turretLw);
 } else if (classId === 'warden') {
 ctx.save();
 ctx.rotate(angle);
 drawGun(0 - recoilOff, -11, 44, 22, 3);
 ctx.restore();
-drawRearAutoTurrets(ctx, angle, player.rearAutoAngles, player.rearAutoRecoils, player.radius, 4.5);
+drawRearAutoTurrets(ctx, angle, player.rearAutoAngles, player.rearAutoRecoils, player.radius, turretLw);
 } else if (classId === 'goliath') {
 ctx.save();
 ctx.rotate(angle);
 drawGun(0 - recoilOff, -15.5, 46, 31, 3.5);
 ctx.restore();
-drawRearAutoTurrets(ctx, angle, player.rearAutoAngles, player.rearAutoRecoils, player.radius, 4.5);
+drawRearAutoTurrets(ctx, angle, player.rearAutoAngles, player.rearAutoRecoils, player.radius, turretLw);
 } else {
 ctx.save();
 ctx.rotate(angle);
@@ -2104,11 +2122,516 @@ ctx.beginPath();
 ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
 ctx.fillStyle = fillColor;
 ctx.fill();
-ctx.lineWidth = 5.5;
+ctx.lineWidth = bodyLw;
 ctx.strokeStyle = darkenColor(fillColor, 28);
 ctx.stroke();
 if (classId === 'auto_tank') {
-drawAutoTurret(ctx, player.autoTurretAngle || 0, player.autoTurretRecoil || 0, fillColor, gs, 4.2, 4.2);
+drawAutoTurret(ctx, player.autoTurretAngle || 0, player.autoTurretRecoil || 0, fillColor, gs, autoLw, autoLw);
 }
 ctx.restore();
+}
+
+function drawTankCombatPreview(ctx, cx, cy, classId, fillColor = '#00b2e1', angle = -0.61, radius = 15) {
+const saved = {
+radius: player.radius,
+recoilOffset: player.recoilOffset,
+autoTurretAngle: player.autoTurretAngle,
+autoTurretRecoil: player.autoTurretRecoil,
+auto3Angles: player.auto3Angles,
+auto3Recoils: player.auto3Recoils,
+heavy3Angles: player.heavy3Angles,
+heavy3Recoils: player.heavy3Recoils,
+auto5Angles: player.auto5Angles,
+auto5Recoils: player.auto5Recoils,
+rearAutoAngles: player.rearAutoAngles,
+rearAutoRecoils: player.rearAutoRecoils,
+twinRecoilTop,
+twinRecoilBot,
+flankRecoilBack,
+twinFlankRecoilBackTop,
+twinFlankRecoilBackBot,
+triadRecoilTop: triadRecoilTop.slice(),
+triadRecoilBot: triadRecoilBot.slice(),
+crossfireRecoilSide,
+starStraightRecoil,
+starDiagRecoil,
+rocketRearRecoil: rocketRearRecoil.slice(),
+wingRearRecoil: wingRearRecoil.slice(),
+jetBackRecoilTop,
+jetBackRecoilBot,
+repeaterSubRecoil
+};
+try {
+player.radius = radius;
+player.recoilOffset = 0;
+player.autoTurretAngle = angle;
+player.autoTurretRecoil = 0;
+player.auto3Angles = [0, 1, 2].map(i => angle + (i * 2 * Math.PI) / 3);
+player.auto3Recoils = [0, 0, 0];
+player.heavy3Angles = [0, 1, 2].map(i => angle + (i * 2 * Math.PI) / 3);
+player.heavy3Recoils = [0, 0, 0];
+player.auto5Angles = [0, 1, 2, 3, 4].map(i => angle + (i * 2 * Math.PI) / 5);
+player.auto5Recoils = [0, 0, 0, 0, 0];
+player.rearAutoAngles = [angle + 2.45, angle - 2.45];
+player.rearAutoRecoils = [0, 0];
+twinRecoilTop = 0;
+twinRecoilBot = 0;
+flankRecoilBack = 0;
+twinFlankRecoilBackTop = 0;
+twinFlankRecoilBackBot = 0;
+triadRecoilTop = [0, 0, 0];
+triadRecoilBot = [0, 0, 0];
+crossfireRecoilSide = 0;
+starStraightRecoil = 0;
+starDiagRecoil = 0;
+rocketRearRecoil = [0, 0, 0, 0];
+wingRearRecoil = [0, 0, 0, 0];
+jetBackRecoilTop = 0;
+jetBackRecoilBot = 0;
+repeaterSubRecoil = 0;
+drawActiveTankBodyAndBarrels(ctx, cx, cy, angle, classId, fillColor, 0, 0);
+} finally {
+player.radius = saved.radius;
+player.recoilOffset = saved.recoilOffset;
+player.autoTurretAngle = saved.autoTurretAngle;
+player.autoTurretRecoil = saved.autoTurretRecoil;
+player.auto3Angles = saved.auto3Angles;
+player.auto3Recoils = saved.auto3Recoils;
+player.heavy3Angles = saved.heavy3Angles;
+player.heavy3Recoils = saved.heavy3Recoils;
+player.auto5Angles = saved.auto5Angles;
+player.auto5Recoils = saved.auto5Recoils;
+player.rearAutoAngles = saved.rearAutoAngles;
+player.rearAutoRecoils = saved.rearAutoRecoils;
+twinRecoilTop = saved.twinRecoilTop;
+twinRecoilBot = saved.twinRecoilBot;
+flankRecoilBack = saved.flankRecoilBack;
+twinFlankRecoilBackTop = saved.twinFlankRecoilBackTop;
+twinFlankRecoilBackBot = saved.twinFlankRecoilBackBot;
+triadRecoilTop = saved.triadRecoilTop;
+triadRecoilBot = saved.triadRecoilBot;
+crossfireRecoilSide = saved.crossfireRecoilSide;
+starStraightRecoil = saved.starStraightRecoil;
+starDiagRecoil = saved.starDiagRecoil;
+rocketRearRecoil = saved.rocketRearRecoil;
+wingRearRecoil = saved.wingRearRecoil;
+jetBackRecoilTop = saved.jetBackRecoilTop;
+jetBackRecoilBot = saved.jetBackRecoilBot;
+repeaterSubRecoil = saved.repeaterSubRecoil;
+}
+}
+
+// =============================================================================
+// ИНТЕРАКТИВНОЕ ДЕРЕВО КЛАССОВ (клавиша T / KeyT)
+// =============================================================================
+const CLASS_TREE_STATE = {
+open: false,
+initialized: false,
+overlayEl: null,
+canvasEl: null,
+closeBtn: null,
+zoomInBtn: null,
+zoomOutBtn: null,
+searchInput: null,
+rafId: null,
+camX: 0,
+camY: 0,
+targetCamX: 0,
+targetCamY: 0,
+zoom: 1.0,
+targetZoom: 1.0,
+minZoom: 0.55,
+maxZoom: 1.75,
+dragging: false,
+dragMoved: false,
+dragStartX: 0,
+dragStartY: 0,
+camStartX: 0,
+camStartY: 0,
+searchQuery: '',
+matchedIds: new Set(),
+nodes: [],
+nodeMap: {},
+edges: [],
+hoveredId: null,
+cardW: 112,
+cardH: 112
+};
+
+function buildClassTreeLayout() {
+const tiers = [1, 15, 30, 45];
+const tierOrder = {
+1: ['tank'],
+15: ['twin', 'flank_guard', 'sniper', 'heavy', 'machine_gun', 'auto_tank'],
+30: ['crossfire', 'twin_flank', 'jet', 'big', 'longshot', 'repeater', 'sprayer', 'auto_3', 'warden'],
+45: ['star', 'triad', 'rocket', 'wing', 'hornet', 'rammer', 'dart', 'viper', 'mega', 'deadeye', 'streamliner', 'auto_5', 'heavy_3', 'goliath']
+};
+const nodes = [];
+const nodeMap = {};
+const edges = [];
+const colGap = 134;
+const rowGap = 166;
+const topPad = 90;
+
+for (let tIdx = 0; tIdx < tiers.length; tIdx++) {
+const tier = tiers[tIdx];
+const ids = tierOrder[tier].filter(id => !!TANK_CLASSES[id]);
+const rowW = (ids.length - 1) * colGap;
+const y = topPad + tIdx * rowGap;
+ids.forEach((id, i) => {
+const cls = TANK_CLASSES[id];
+const node = {
+id,
+label: cls.label,
+tier: cls.tier,
+x: -rowW * 0.5 + i * colGap,
+y,
+w: CLASS_TREE_STATE.cardW,
+h: CLASS_TREE_STATE.cardH,
+color: getTierCardColor(cls.tier)
+};
+nodes.push(node);
+nodeMap[id] = node;
+});
+}
+
+// Edges from every parent to every child (including dual-parent hybrids)
+Object.values(TANK_CLASSES).forEach(cls => {
+const parentNode = nodeMap[cls.id];
+if (!parentNode || !Array.isArray(cls.evolutions)) return;
+cls.evolutions.forEach(evoId => {
+const childNode = nodeMap[evoId];
+if (childNode) {
+edges.push({ from: parentNode, to: childNode });
+}
+});
+});
+
+CLASS_TREE_STATE.nodes = nodes;
+CLASS_TREE_STATE.nodeMap = nodeMap;
+CLASS_TREE_STATE.edges = edges;
+}
+
+function canSelectClassFromTree(classId) {
+if (!TANK_CLASSES[classId]) return false;
+if (typeof isSandboxOrCustomRoom === 'function' && isSandboxOrCustomRoom()) return true;
+const evoDefs = (typeof getAvailableEvolutionDefs === 'function') ? getAvailableEvolutionDefs() : null;
+if (Array.isArray(evoDefs) && evoDefs.some(d => d.id === classId)) return true;
+return false;
+}
+
+function ensureClassTreeDom() {
+let overlay = document.getElementById('classTreeOverlay');
+if (!overlay) {
+overlay = document.createElement('div');
+overlay.id = 'classTreeOverlay';
+overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(20,24,30,0.82);backdrop-filter:blur(4px);display:none;opacity:0;transition:opacity 0.22s ease;touch-action:none;user-select:none;';
+overlay.innerHTML =
+'<div style="position:absolute;top:14px;left:16px;right:16px;display:flex;align-items:center;justify-content:space-between;gap:10px;pointer-events:none;z-index:2;">' +
+'<input id="classTreeSearchInput" type="text" placeholder="Поиск класса..." style="pointer-events:auto;padding:8px 12px;border-radius:8px;border:2px solid #444;background:rgba(255,255,255,0.94);color:#111;font:700 14px Ubuntu,sans-serif;outline:none;min-width:170px;" />' +
+'<div style="display:flex;gap:8px;pointer-events:auto;">' +
+'<button id="classTreeZoomOutBtn" type="button" style="width:36px;height:36px;border-radius:8px;border:2px solid #333;background:#eee;font:700 18px Ubuntu,sans-serif;cursor:pointer;">−</button>' +
+'<button id="classTreeZoomInBtn" type="button" style="width:36px;height:36px;border-radius:8px;border:2px solid #333;background:#eee;font:700 18px Ubuntu,sans-serif;cursor:pointer;">+</button>' +
+'<button id="classTreeCloseBtn" type="button" style="width:36px;height:36px;border-radius:8px;border:2px solid #333;background:#f14e54;color:#fff;font:700 18px Ubuntu,sans-serif;cursor:pointer;">×</button>' +
+'</div></div>';
+document.body.appendChild(overlay);
+}
+
+let treeCanvas = overlay.querySelector('#classTreeCanvas');
+if (!treeCanvas) {
+treeCanvas = document.createElement('canvas');
+treeCanvas.id = 'classTreeCanvas';
+treeCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;';
+overlay.appendChild(treeCanvas);
+}
+
+CLASS_TREE_STATE.overlayEl = overlay;
+CLASS_TREE_STATE.canvasEl = treeCanvas;
+CLASS_TREE_STATE.closeBtn = document.getElementById('classTreeCloseBtn');
+CLASS_TREE_STATE.zoomInBtn = document.getElementById('classTreeZoomInBtn');
+CLASS_TREE_STATE.zoomOutBtn = document.getElementById('classTreeZoomOutBtn');
+CLASS_TREE_STATE.searchInput = document.getElementById('classTreeSearchInput');
+}
+
+function centerTreeCameraOn(classId, instant = false) {
+const node = CLASS_TREE_STATE.nodeMap[classId] || CLASS_TREE_STATE.nodeMap.tank;
+if (!node) return;
+CLASS_TREE_STATE.targetCamX = node.x;
+CLASS_TREE_STATE.targetCamY = node.y;
+if (instant) {
+CLASS_TREE_STATE.camX = node.x;
+CLASS_TREE_STATE.camY = node.y;
+}
+}
+
+function screenToTreeWorld(sx, sy) {
+const w = window.innerWidth;
+const h = window.innerHeight;
+const z = CLASS_TREE_STATE.zoom;
+return {
+x: (sx - w * 0.5) / z + CLASS_TREE_STATE.camX,
+y: (sy - h * 0.5) / z + CLASS_TREE_STATE.camY
+};
+}
+
+function findTreeNodeAt(sx, sy) {
+const p = screenToTreeWorld(sx, sy);
+for (let i = CLASS_TREE_STATE.nodes.length - 1; i >= 0; i--) {
+const n = CLASS_TREE_STATE.nodes[i];
+if (p.x >= n.x - n.w * 0.5 && p.x <= n.x + n.w * 0.5 && p.y >= n.y - n.h * 0.5 && p.y <= n.y + n.h * 0.5) {
+return n;
+}
+}
+return null;
+}
+
+function drawClassTreeFrame() {
+if (!CLASS_TREE_STATE.open || !CLASS_TREE_STATE.canvasEl) {
+CLASS_TREE_STATE.rafId = null;
+return;
+}
+const c = CLASS_TREE_STATE.canvasEl;
+const w = window.innerWidth;
+const h = window.innerHeight;
+const ratio = window.devicePixelRatio || 1;
+if (c.width !== Math.round(w * ratio) || c.height !== Math.round(h * ratio)) {
+c.width = Math.round(w * ratio);
+c.height = Math.round(h * ratio);
+}
+const ctx = c.getContext('2d');
+if (!ctx) return;
+
+// Smooth camera & zoom interpolation
+CLASS_TREE_STATE.camX += (CLASS_TREE_STATE.targetCamX - CLASS_TREE_STATE.camX) * 0.14;
+CLASS_TREE_STATE.camY += (CLASS_TREE_STATE.targetCamY - CLASS_TREE_STATE.camY) * 0.14;
+CLASS_TREE_STATE.zoom += (CLASS_TREE_STATE.targetZoom - CLASS_TREE_STATE.zoom) * 0.16;
+
+ctx.save();
+ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+ctx.clearRect(0, 0, w, h);
+
+ctx.translate(w * 0.5, h * 0.5);
+ctx.scale(CLASS_TREE_STATE.zoom, CLASS_TREE_STATE.zoom);
+ctx.translate(-CLASS_TREE_STATE.camX, -CLASS_TREE_STATE.camY);
+
+// 1. Draw parent -> child edges
+ctx.lineCap = 'round';
+ctx.lineJoin = 'round';
+for (const edge of CLASS_TREE_STATE.edges) {
+const { from, to } = edge;
+const x1 = from.x;
+const y1 = from.y + from.h * 0.5;
+const x2 = to.x;
+const y2 = to.y - to.h * 0.5;
+const midY = (y1 + y2) * 0.5;
+const isActiveEdge = from.id === selectedTankClass || to.id === selectedTankClass;
+ctx.beginPath();
+ctx.moveTo(x1, y1);
+ctx.bezierCurveTo(x1, midY, x2, midY, x2, y2);
+ctx.lineWidth = isActiveEdge ? 4.5 : 3;
+ctx.strokeStyle = isActiveEdge ? 'rgba(255,255,255,0.88)' : 'rgba(220,226,235,0.42)';
+ctx.stroke();
+}
+
+// 2. Draw cards
+const hasSearch = CLASS_TREE_STATE.searchQuery.length > 0;
+for (const n of CLASS_TREE_STATE.nodes) {
+const isCurrent = n.id === selectedTankClass;
+const isHovered = CLASS_TREE_STATE.hoveredId === n.id;
+const isMatched = !hasSearch || CLASS_TREE_STATE.matchedIds.has(n.id);
+const x = n.x - n.w * 0.5;
+const y = n.y - n.h * 0.5;
+
+ctx.save();
+ctx.globalAlpha = isMatched ? 1.0 : 0.28;
+
+// Two-tone tier card with 3px solid darkened border (or bright white for current class)
+const borderColor = isCurrent ? '#ffffff' : darkenColor(n.color, 28);
+if (isCurrent) {
+ctx.shadowColor = 'rgba(255,255,255,0.85)';
+ctx.shadowBlur = 14;
+} else if (isHovered) {
+ctx.filter = 'brightness(1.08)';
+}
+drawTwoToneSharpCard(ctx, x, y, n.w, n.h, n.color, borderColor, isCurrent ? 4 : 3);
+ctx.shadowBlur = 0;
+ctx.filter = 'none';
+
+// Static tank model at -35 deg (-0.61 rad) using combat drawTank render (r = 15)
+drawTankCombatPreview(ctx, n.x, n.y - 8, n.id, '#00b2e1', -0.61, 15);
+
+// Label in Ubuntu font
+ctx.font = '700 13px "Ubuntu", sans-serif';
+ctx.textAlign = 'center';
+ctx.textBaseline = 'middle';
+ctx.lineWidth = 3.2;
+ctx.strokeStyle = '#222222';
+ctx.lineJoin = 'round';
+ctx.strokeText(n.label, n.x, y + n.h - 15);
+ctx.fillStyle = '#ffffff';
+ctx.fillText(n.label, n.x, y + n.h - 15);
+
+ctx.restore();
+}
+
+ctx.restore();
+CLASS_TREE_STATE.rafId = requestAnimationFrame(drawClassTreeFrame);
+}
+
+function openClassTree() {
+initClassTree();
+if (CLASS_TREE_STATE.open) return;
+CLASS_TREE_STATE.open = true;
+const ov = CLASS_TREE_STATE.overlayEl;
+if (ov) {
+ov.style.display = 'block';
+void ov.offsetWidth;
+ov.style.opacity = '1';
+}
+centerTreeCameraOn(selectedTankClass, false);
+if (!CLASS_TREE_STATE.rafId) {
+CLASS_TREE_STATE.rafId = requestAnimationFrame(drawClassTreeFrame);
+}
+}
+
+function closeClassTree() {
+if (!CLASS_TREE_STATE.open) return;
+CLASS_TREE_STATE.open = false;
+const ov = CLASS_TREE_STATE.overlayEl;
+if (ov) {
+ov.style.opacity = '0';
+setTimeout(() => {
+if (!CLASS_TREE_STATE.open && ov) ov.style.display = 'none';
+}, 230);
+}
+if (CLASS_TREE_STATE.rafId) {
+cancelAnimationFrame(CLASS_TREE_STATE.rafId);
+CLASS_TREE_STATE.rafId = null;
+}
+}
+
+function toggleClassTree() {
+if (CLASS_TREE_STATE.open) closeClassTree();
+else openClassTree();
+}
+
+function initClassTree() {
+if (CLASS_TREE_STATE.initialized) return;
+CLASS_TREE_STATE.initialized = true;
+buildClassTreeLayout();
+ensureClassTreeDom();
+centerTreeCameraOn(selectedTankClass, true);
+
+if (CLASS_TREE_STATE.closeBtn) {
+CLASS_TREE_STATE.closeBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+closeClassTree();
+});
+}
+if (CLASS_TREE_STATE.zoomInBtn) {
+CLASS_TREE_STATE.zoomInBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+CLASS_TREE_STATE.targetZoom = Math.min(CLASS_TREE_STATE.maxZoom, CLASS_TREE_STATE.targetZoom * 1.18);
+});
+}
+if (CLASS_TREE_STATE.zoomOutBtn) {
+CLASS_TREE_STATE.zoomOutBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+CLASS_TREE_STATE.targetZoom = Math.max(CLASS_TREE_STATE.minZoom, CLASS_TREE_STATE.targetZoom / 1.18);
+});
+}
+if (CLASS_TREE_STATE.searchInput) {
+CLASS_TREE_STATE.searchInput.addEventListener('input', (e) => {
+const q = (e.target.value || '').trim().toLowerCase();
+CLASS_TREE_STATE.searchQuery = q;
+CLASS_TREE_STATE.matchedIds.clear();
+if (!q) return;
+let firstMatch = null;
+for (const n of CLASS_TREE_STATE.nodes) {
+if (n.label.toLowerCase().includes(q) || n.id.toLowerCase().includes(q)) {
+CLASS_TREE_STATE.matchedIds.add(n.id);
+if (!firstMatch) firstMatch = n;
+}
+}
+if (firstMatch) centerTreeCameraOn(firstMatch.id, false);
+});
+}
+
+const c = CLASS_TREE_STATE.canvasEl;
+if (c) {
+c.addEventListener('pointerdown', (e) => {
+CLASS_TREE_STATE.dragging = true;
+CLASS_TREE_STATE.dragMoved = false;
+CLASS_TREE_STATE.dragStartX = e.clientX;
+CLASS_TREE_STATE.dragStartY = e.clientY;
+CLASS_TREE_STATE.camStartX = CLASS_TREE_STATE.targetCamX;
+CLASS_TREE_STATE.camStartY = CLASS_TREE_STATE.targetCamY;
+c.style.cursor = 'grabbing';
+c.setPointerCapture(e.pointerId);
+});
+c.addEventListener('pointermove', (e) => {
+if (CLASS_TREE_STATE.dragging) {
+const dx = e.clientX - CLASS_TREE_STATE.dragStartX;
+const dy = e.clientY - CLASS_TREE_STATE.dragStartY;
+if (Math.hypot(dx, dy) > 4) CLASS_TREE_STATE.dragMoved = true;
+CLASS_TREE_STATE.targetCamX = CLASS_TREE_STATE.camStartX - dx / CLASS_TREE_STATE.zoom;
+CLASS_TREE_STATE.targetCamY = CLASS_TREE_STATE.camStartY - dy / CLASS_TREE_STATE.zoom;
+} else {
+const hit = findTreeNodeAt(e.clientX, e.clientY);
+CLASS_TREE_STATE.hoveredId = hit ? hit.id : null;
+c.style.cursor = hit ? 'pointer' : 'grab';
+}
+});
+const endDrag = (e) => {
+if (!CLASS_TREE_STATE.dragging) return;
+CLASS_TREE_STATE.dragging = false;
+c.style.cursor = 'grab';
+if (!CLASS_TREE_STATE.dragMoved) {
+const hit = findTreeNodeAt(e.clientX, e.clientY);
+if (hit && canSelectClassFromTree(hit.id)) {
+if (typeof isSandboxOrCustomRoom === 'function' && isSandboxOrCustomRoom()) {
+selectedTankClass = hit.id;
+classChoiceDismissed = true;
+tier30ChoiceDismissed = true;
+tier45ChoiceDismissed = true;
+if (typeof isCustomRoomMode === 'function' && isCustomRoomMode() && onlineConnected && onlineSocket && onlineSocket.readyState === 1) {
+onlineSocket.send(JSON.stringify({ type: 'select_class', classId: hit.id }));
+}
+} else {
+selectTankClass(hit.id);
+}
+if (typeof syncClassPickerDom === 'function') syncClassPickerDom(performance.now());
+closeClassTree();
+}
+}
+};
+c.addEventListener('pointerup', endDrag);
+c.addEventListener('pointercancel', endDrag);
+c.addEventListener('wheel', (e) => {
+e.preventDefault();
+const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+CLASS_TREE_STATE.targetZoom = Math.max(CLASS_TREE_STATE.minZoom, Math.min(CLASS_TREE_STATE.maxZoom, CLASS_TREE_STATE.targetZoom * factor));
+}, { passive: false });
+}
+}
+
+window.addEventListener('keydown', (e) => {
+const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) {
+if (e.code === 'Escape' && CLASS_TREE_STATE.open) closeClassTree();
+return;
+}
+if (e.code === 'KeyT' && !e.repeat) {
+e.preventDefault();
+toggleClassTree();
+} else if (e.code === 'Escape' && CLASS_TREE_STATE.open) {
+e.preventDefault();
+closeClassTree();
+}
+});
+
+if (document.readyState === 'loading') {
+document.addEventListener('DOMContentLoaded', () => initClassTree());
+} else {
+initClassTree();
 }
