@@ -1055,16 +1055,18 @@ position: fixed;
 inset: 0;
 background: rgba(20, 24, 30, 0.42);
 z-index: 40;
-opacity: 1;
-transform: scale(1);
-pointer-events: auto;
-transition: opacity 0.18s ease, transform 0.18s ease;
-overflow: hidden;
-}
-#classTreeOverlay.hidden {
+display: none;
 opacity: 0;
 transform: scale(0.96);
 pointer-events: none;
+transition: opacity 0.18s ease, transform 0.18s ease;
+overflow: hidden;
+}
+#classTreeOverlay.open {
+display: block;
+opacity: 1;
+transform: scale(1);
+pointer-events: auto;
 }
 #classTreeCanvas {
 position: absolute;
