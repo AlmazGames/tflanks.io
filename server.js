@@ -216,6 +216,7 @@ function createShapeForWorld(currentWorldSize, forceType = null, force3d = false
   let scoreOverride = null;
   let massOverride = null;
   let colorOverride = null;
+  let radiusOverride = null;
 
   if (forceType === null) {
     const r3d = Math.random();
@@ -227,6 +228,7 @@ function createShapeForWorld(currentWorldSize, forceType = null, force3d = false
       scoreOverride = 755000;
       massOverride = 150;
       colorOverride = '#768dfc';
+      radiusOverride = 54;
     } else if (r3d < 0.0011) {
       // 0.1%: 3D Triangle
       t = SHAPE_TYPES.find(st => st.sides === 3) || SHAPE_TYPES[1];
@@ -235,6 +237,7 @@ function createShapeForWorld(currentWorldSize, forceType = null, force3d = false
       scoreOverride = 175000;
       massOverride = 65;
       colorOverride = '#fc7677';
+      radiusOverride = 38;
     } else if (r3d < 0.0061) {
       // 0.5%: 3D Cube
       t = SHAPE_TYPES.find(st => st.sides === 4) || SHAPE_TYPES[0];
@@ -243,6 +246,7 @@ function createShapeForWorld(currentWorldSize, forceType = null, force3d = false
       scoreOverride = 75000;
       massOverride = 35;
       colorOverride = '#ffe869';
+      radiusOverride = 34;
     } else {
       t = pickShapeType();
       is3d = false;
@@ -256,21 +260,29 @@ function createShapeForWorld(currentWorldSize, forceType = null, force3d = false
         scoreOverride = 755000;
         massOverride = 150;
         colorOverride = '#768dfc';
+        radiusOverride = 54;
       } else if (t.sides === 3) {
         hpOverride = 75000;
         scoreOverride = 175000;
         massOverride = 65;
         colorOverride = '#fc7677';
+        radiusOverride = 38;
       } else if (t.sides === 4) {
         hpOverride = 25000;
-        scoreOverride = 75000;
+        scoreOverride = 755000;
         massOverride = 35;
         colorOverride = '#ffe869';
+        radiusOverride = 34;
+      } else {
+        radiusOverride = t.radius * 1.55;
       }
     }
   }
 
-  const margin = Math.min(t.radius, ws * 0.2);
+  const resolvedRadius = is3d
+    ? (radiusOverride !== null ? radiusOverride : t.radius * 1.55)
+    : t.radius;
+  const margin = Math.min(resolvedRadius, ws * 0.2);
   const span = Math.max(80, ws - margin * 2);
   const hp = hpOverride !== null ? hpOverride : t.hp;
   const maxHp = hpOverride !== null ? hpOverride : t.hp;
@@ -285,7 +297,7 @@ function createShapeForWorld(currentWorldSize, forceType = null, force3d = false
     vy: (Math.random() - 0.5) * 0.14 * SPEED_MULT,
     angle: Math.random() * Math.PI * 2,
     rotSpeed: (Math.random() - 0.5) * 0.0045 * SPEED_MULT,
-    radius: t.radius,
+    radius: resolvedRadius,
     sides: t.sides,
     color: colorOverride || t.color,
     hp,
@@ -2746,6 +2758,7 @@ function replaceDestroyedShape(room, ws, destroyedShape, fallbackOwnerId = null,
     const penta = createShapeForWorld(ws, 5, true, room);
     penta.x = destroyedShape.x;
     penta.y = destroyedShape.y;
+    penta.radius = 54;
     penta.hp = 275000;
     penta.maxHp = 275000;
     penta.score = 755000;
