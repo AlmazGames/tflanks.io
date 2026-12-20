@@ -3696,7 +3696,7 @@ function serializeRoomWorld(room) {
     vy: Math.round(p.vy * 1000) / 1000,
     recoilVx: Math.round(p.recoilVx * 1000) / 1000,
     recoilVy: Math.round(p.recoilVy * 1000) / 1000,
-    angle: Math.round(p.angle * 1000) / 1000,
+    angle: Math.round(p.angle * 100) / 100,
     radius: p.radius,
     color: p.color || '#fc7677',
     hp: Math.round(p.hp * 10) / 10,
@@ -3704,11 +3704,11 @@ function serializeRoomWorld(room) {
     score: Math.floor(p.score),
     tankClass: p.tankClass,
     recoil: Math.round(p.recoil * 10) / 10,
-    ...((p.tankClass === 'auto_tank' || p.tankClass === 'twin_auto' || p.tankClass === 'trio_auto') ? { autoTurretAngle: Math.round((p.autoTurretAngle || 0) * 1000) / 1000 } : {}),
-    ...(p.tankClass === 'auto_3' ? { auto3Angles: (p.auto3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
-    ...(p.tankClass === 'heavy_3' ? { heavy3Angles: (p.heavy3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
-    ...(p.tankClass === 'auto_5' ? { auto5Angles: (p.auto5Angles || [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5)).map(a => Math.round(a * 1000) / 1000) } : {}),
-    ...((p.tankClass === 'warden' || p.tankClass === 'goliath' || p.tankClass === 'overwatch') ? { rearAutoAngles: (p.rearAutoAngles || [p.angle + 2.45, p.angle - 2.45]).map(a => Math.round(a * 1000) / 1000) } : {}),
+    ...((p.tankClass === 'auto_tank' || p.tankClass === 'twin_auto' || p.tankClass === 'trio_auto') ? { autoTurretAngle: Math.round((p.autoTurretAngle || 0) * 100) / 100 } : {}),
+    ...(p.tankClass === 'auto_3' ? { auto3Angles: (p.auto3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 100) / 100) } : {}),
+    ...(p.tankClass === 'heavy_3' ? { heavy3Angles: (p.heavy3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 100) / 100) } : {}),
+    ...(p.tankClass === 'auto_5' ? { auto5Angles: (p.auto5Angles || [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5)).map(a => Math.round(a * 100) / 100) } : {}),
+    ...((p.tankClass === 'warden' || p.tankClass === 'goliath' || p.tankClass === 'overwatch') ? { rearAutoAngles: (p.rearAutoAngles || [p.angle + 2.45, p.angle - 2.45]).map(a => Math.round(a * 100) / 100) } : {}),
     ...(hasActiveBarrelRecoil(p) ? { barrelState: buildBarrelStateSnapshot(p) } : {}),
     upgradePoints: p.upgradePoints,
     stats: p.stats,
@@ -3721,7 +3721,7 @@ function serializeRoomWorld(room) {
     name: b.name,
     x: Math.round(b.x * 10) / 10,
     y: Math.round(b.y * 10) / 10,
-    angle: Math.round(b.angle * 1000) / 1000,
+    angle: Math.round(b.angle * 100) / 100,
     radius: b.radius,
     color: b.color,
     hp: Math.round(b.hp * 10) / 10,
@@ -3729,11 +3729,11 @@ function serializeRoomWorld(room) {
     score: Math.floor(b.score),
     tankClass: b.tankClass,
     recoil: Math.round((b.recoil || 0) * 10) / 10,
-    ...((b.tankClass === 'auto_tank' || b.tankClass === 'twin_auto' || b.tankClass === 'trio_auto') ? { autoTurretAngle: Math.round((b.autoTurretAngle || 0) * 1000) / 1000 } : {}),
-    ...(b.tankClass === 'auto_3' ? { auto3Angles: (b.auto3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
-    ...(b.tankClass === 'heavy_3' ? { heavy3Angles: (b.heavy3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
-    ...(b.tankClass === 'auto_5' ? { auto5Angles: (b.auto5Angles || [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5)).map(a => Math.round(a * 1000) / 1000) } : {}),
-    ...((b.tankClass === 'warden' || b.tankClass === 'goliath' || b.tankClass === 'overwatch') ? { rearAutoAngles: (b.rearAutoAngles || [b.angle + 2.45, b.angle - 2.45]).map(a => Math.round(a * 1000) / 1000) } : {}),
+    ...((b.tankClass === 'auto_tank' || b.tankClass === 'twin_auto' || b.tankClass === 'trio_auto') ? { autoTurretAngle: Math.round((b.autoTurretAngle || 0) * 100) / 100 } : {}),
+    ...(b.tankClass === 'auto_3' ? { auto3Angles: (b.auto3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 100) / 100) } : {}),
+    ...(b.tankClass === 'heavy_3' ? { heavy3Angles: (b.heavy3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 100) / 100) } : {}),
+    ...(b.tankClass === 'auto_5' ? { auto5Angles: (b.auto5Angles || [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5)).map(a => Math.round(a * 100) / 100) } : {}),
+    ...((b.tankClass === 'warden' || b.tankClass === 'goliath' || b.tankClass === 'overwatch') ? { rearAutoAngles: (b.rearAutoAngles || [b.angle + 2.45, b.angle - 2.45]).map(a => Math.round(a * 100) / 100) } : {}),
     ...(hasActiveBarrelRecoil(b) ? { barrelState: buildBarrelStateSnapshot(b) } : {})
   }));
 
@@ -3784,6 +3784,7 @@ function serializeRoomWorld(room) {
 let serverTickCounter = 0;
 
 setInterval(() => {
+  if (wss.clients.size === 0) return;
   stepPhysics();
   const now = Date.now();
   for (const p of players.values()) {
@@ -3794,7 +3795,7 @@ setInterval(() => {
     }
   }
   serverTickCounter++;
-  const sendMenuTick = (serverTickCounter % 3 === 0);
+  const sendMenuTick = (serverTickCounter % 5 === 0);
 
   const roomSnapshots = new Map();
   for (const room of rooms.values()) {
@@ -3823,7 +3824,7 @@ setInterval(() => {
         vy: Math.round(p.vy * 1000) / 1000,
         recoilVx: Math.round(p.recoilVx * 1000) / 1000,
         recoilVy: Math.round(p.recoilVy * 1000) / 1000,
-        angle: Math.round(p.angle * 1000) / 1000,
+        angle: Math.round(p.angle * 100) / 100,
         radius: p.radius,
         color: '#00b2e1',
         hp: Math.round(p.hp * 10) / 10,
@@ -3831,11 +3832,11 @@ setInterval(() => {
         score: Math.floor(p.score),
         tankClass: p.tankClass,
         recoil: Math.round(p.recoil * 10) / 10,
-        ...((p.tankClass === 'auto_tank' || p.tankClass === 'twin_auto' || p.tankClass === 'trio_auto') ? { autoTurretAngle: Math.round((p.autoTurretAngle || 0) * 1000) / 1000 } : {}),
-    ...(p.tankClass === 'auto_3' ? { auto3Angles: (p.auto3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
-    ...(p.tankClass === 'heavy_3' ? { heavy3Angles: (p.heavy3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 1000) / 1000) } : {}),
-    ...(p.tankClass === 'auto_5' ? { auto5Angles: (p.auto5Angles || [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5)).map(a => Math.round(a * 1000) / 1000) } : {}),
-    ...((p.tankClass === 'warden' || p.tankClass === 'goliath' || p.tankClass === 'overwatch') ? { rearAutoAngles: (p.rearAutoAngles || [p.angle + 2.45, p.angle - 2.45]).map(a => Math.round(a * 1000) / 1000) } : {}),
+        ...((p.tankClass === 'auto_tank' || p.tankClass === 'twin_auto' || p.tankClass === 'trio_auto') ? { autoTurretAngle: Math.round((p.autoTurretAngle || 0) * 100) / 100 } : {}),
+    ...(p.tankClass === 'auto_3' ? { auto3Angles: (p.auto3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 100) / 100) } : {}),
+    ...(p.tankClass === 'heavy_3' ? { heavy3Angles: (p.heavy3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 100) / 100) } : {}),
+    ...(p.tankClass === 'auto_5' ? { auto5Angles: (p.auto5Angles || [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5)).map(a => Math.round(a * 100) / 100) } : {}),
+    ...((p.tankClass === 'warden' || p.tankClass === 'goliath' || p.tankClass === 'overwatch') ? { rearAutoAngles: (p.rearAutoAngles || [p.angle + 2.45, p.angle - 2.45]).map(a => Math.round(a * 100) / 100) } : {}),
         ...(hasActiveBarrelRecoil(p) ? { barrelState: buildBarrelStateSnapshot(p) } : {}),
         upgradePoints: p.upgradePoints,
         stats: p.stats,
@@ -3852,6 +3853,11 @@ setInterval(() => {
       };
 
       const includeCustomRoomId = isCustomRoom && p.alive === true && p.roomId === room.id;
+      const VIEW_RADIUS = 2100;
+      const camX = p.x;
+      const camY = p.y;
+      const visibleShapes = snap.shapes.filter(obj => Math.abs(obj.x - camX) <= VIEW_RADIUS && Math.abs(obj.y - camY) <= VIEW_RADIUS);
+      const visibleBullets = snap.bullets.filter(obj => Math.abs(obj.x - camX) <= VIEW_RADIUS && Math.abs(obj.y - camY) <= VIEW_RADIUS);
       try {
         p.ws.send(JSON.stringify({
           type: 'state',
@@ -3861,8 +3867,8 @@ setInterval(() => {
           self: selfSnapshot,
           players: snap.players,
           bots: snap.bots,
-          shapes: snap.shapes,
-          bullets: snap.bullets
+          shapes: visibleShapes,
+          bullets: visibleBullets
         }));
       } catch {}
     }
@@ -3870,6 +3876,20 @@ setInterval(() => {
 
   if (sendMenuTick) {
     const ffaSnap = roomSnapshots.get('ffa') || serializeRoomWorld(ffaRoom);
+    let spectateTarget = { x: ffaRoom.worldSize / 2, y: ffaRoom.worldSize / 2, score: -1 };
+    for (const fp of ffaSnap.players) {
+      if ((fp.score || 0) > spectateTarget.score) {
+        spectateTarget = fp;
+      }
+    }
+    for (const fb of ffaSnap.bots) {
+      if ((fb.score || 0) > spectateTarget.score) {
+        spectateTarget = fb;
+      }
+    }
+    const MENU_VIEW_RADIUS = 2200;
+    const menuShapes = ffaSnap.shapes.filter(obj => Math.abs(obj.x - spectateTarget.x) <= MENU_VIEW_RADIUS && Math.abs(obj.y - spectateTarget.y) <= MENU_VIEW_RADIUS);
+    const menuBullets = ffaSnap.bullets.filter(obj => Math.abs(obj.x - spectateTarget.x) <= MENU_VIEW_RADIUS && Math.abs(obj.y - spectateTarget.y) <= MENU_VIEW_RADIUS);
     for (const p of players.values()) {
       if (!p.alive && !p.roomId && p.ws && p.ws.readyState === 1) {
         try {
@@ -3879,8 +3899,8 @@ setInterval(() => {
             worldSize: ffaSnap.worldSize,
             players: ffaSnap.players,
             bots: ffaSnap.bots,
-            shapes: ffaSnap.shapes,
-            bullets: ffaSnap.bullets
+            shapes: menuShapes,
+            bullets: menuBullets
           }));
         } catch {}
       }
