@@ -214,30 +214,34 @@ function createShapeForWorld(currentWorldSize, forceType = null, force3d = false
   let is3d = false;
   let hpOverride = null;
   let scoreOverride = null;
+  let massOverride = null;
   let colorOverride = null;
 
   if (forceType === null) {
     const r3d = Math.random();
     if (r3d < 0.0001) {
-      // 0.01% (1 in 10,000): 3D Pentagon
+      // 0.01%: 3D Pentagon
       t = SHAPE_TYPES.find(st => st.sides === 5) || SHAPE_TYPES[2];
       is3d = true;
       hpOverride = 275000;
       scoreOverride = 755000;
+      massOverride = 150;
       colorOverride = '#768dfc';
     } else if (r3d < 0.0011) {
-      // 0.1% (1 in 1,000): 3D Triangle
+      // 0.1%: 3D Triangle
       t = SHAPE_TYPES.find(st => st.sides === 3) || SHAPE_TYPES[1];
       is3d = true;
       hpOverride = 75000;
       scoreOverride = 175000;
+      massOverride = 65;
       colorOverride = '#fc7677';
     } else if (r3d < 0.0061) {
-      // 0.5% (1 in 200): 3D Cube
+      // 0.5%: 3D Cube
       t = SHAPE_TYPES.find(st => st.sides === 4) || SHAPE_TYPES[0];
       is3d = true;
       hpOverride = 25000;
       scoreOverride = 75000;
+      massOverride = 35;
       colorOverride = '#ffe869';
     } else {
       t = pickShapeType();
@@ -250,14 +254,17 @@ function createShapeForWorld(currentWorldSize, forceType = null, force3d = false
       if (t.sides === 5) {
         hpOverride = 275000;
         scoreOverride = 755000;
+        massOverride = 150;
         colorOverride = '#768dfc';
       } else if (t.sides === 3) {
         hpOverride = 75000;
         scoreOverride = 175000;
+        massOverride = 65;
         colorOverride = '#fc7677';
       } else if (t.sides === 4) {
         hpOverride = 25000;
         scoreOverride = 75000;
+        massOverride = 35;
         colorOverride = '#ffe869';
       }
     }
@@ -266,8 +273,9 @@ function createShapeForWorld(currentWorldSize, forceType = null, force3d = false
   const margin = Math.min(t.radius, ws * 0.2);
   const span = Math.max(80, ws - margin * 2);
   const hp = hpOverride !== null ? hpOverride : t.hp;
+  const maxHp = hpOverride !== null ? hpOverride : t.hp;
   const score = scoreOverride !== null ? scoreOverride : randInt(t.scoreMin, t.scoreMax);
-  const mass = is3d ? t.mass * 3 : t.mass;
+  const mass = massOverride !== null ? massOverride : (is3d ? t.mass * 3 : t.mass);
 
   const shape = {
     id: 's_' + (nextShapeId++),
@@ -281,7 +289,7 @@ function createShapeForWorld(currentWorldSize, forceType = null, force3d = false
     sides: t.sides,
     color: colorOverride || t.color,
     hp,
-    maxHp: hp,
+    maxHp,
     mass,
     score,
     is3d,
@@ -300,7 +308,7 @@ function createShapeForWorld(currentWorldSize, forceType = null, force3d = false
       }
     }
     if (hasAlivePlayer) {
-      broadcastRoomEvent(room, { type: 'shape_3d_spawn', sides: shape.sides });
+      broadcastRoomEvent(room, { type: 'shape_3d_spawn', sides: shape.sides, xp: shape.score });
     }
   }
 
@@ -2738,8 +2746,12 @@ function replaceDestroyedShape(room, ws, destroyedShape, fallbackOwnerId = null,
     const penta = createShapeForWorld(ws, 5, true, room);
     penta.x = destroyedShape.x;
     penta.y = destroyedShape.y;
+    penta.hp = 275000;
+    penta.maxHp = 275000;
+    penta.score = 755000;
+    penta.mass = 150;
     penta.color = '#768dfc';
-    broadcastRoomEvent(room, { type: 'cube_penta3d_spawn' });
+    broadcastRoomEvent(room, { type: 'cube_penta3d_spawn', xp: 755000 });
     return penta;
   }
   return createShapeForWorld(ws, null, false, room);
@@ -3847,7 +3859,9 @@ function serializeRoomWorld(room) {
     Math.round(b.y * 10) / 10,
     Math.round(b.radius * 10) / 10,
     b.ownerId,
-    b.team || 0
+    b.team || 0,
+    Math.max(0, Math.round(b.life)),
+    Math.max(1, Math.round(b.maxLife || 35))
   ]);
 
   return {
