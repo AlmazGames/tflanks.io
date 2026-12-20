@@ -259,6 +259,7 @@ const devHudMenu = document.getElementById('devHudMenu');
 const devGodModeBtn = document.getElementById('devGodModeBtn');
 let godModeEnabled = false;
 let pendingDevStart = false;
+let devModalConfirmedForThisLaunch = false;
 
 function syncGodModeButtonUi() {
 if (!devGodModeBtn) return;
@@ -283,28 +284,38 @@ nickInput.style.background = '';
 
 function openDevAuthModal() {
 pendingDevStart = true;
-if (devAuthModal) devAuthModal.classList.add('open');
+if (devAuthModal) {
+devAuthModal.classList.add('open');
+devAuthModal.style.display = 'flex';
+}
 if (devCodeInput) {
 devCodeInput.value = '';
-setTimeout(() => devCodeInput.focus(), 0);
+setTimeout(() => devCodeInput.focus(), 10);
 }
 }
 
 function cancelDevAuthModalAndStripTag() {
 pendingDevStart = false;
+devModalConfirmedForThisLaunch = false;
 if (nickInput) {
 nickInput.value = nickInput.value.replace(/\[dev\]\s*/ig, '').trim();
 playerNickname = nickInput.value.slice(0, 18);
 localStorage.setItem('tflanks_nick', playerNickname);
 }
 if (devCodeInput) devCodeInput.value = '';
-if (devAuthModal) devAuthModal.classList.remove('open');
+if (devAuthModal) {
+devAuthModal.classList.remove('open');
+devAuthModal.style.display = 'none';
+}
 syncDevNickUi();
 }
 
 function closeDevAuthModalOnly() {
 pendingDevStart = false;
-if (devAuthModal) devAuthModal.classList.remove('open');
+if (devAuthModal) {
+devAuthModal.classList.remove('open');
+devAuthModal.style.display = 'none';
+}
 }
 
 function updateDevHudPanelVisibility() {
@@ -339,8 +350,13 @@ if (e.target === devAuthModal) cancelDevAuthModalAndStripTag();
 if (confirmDevAuthBtn) {
 confirmDevAuthBtn.addEventListener('click', (e) => {
 e.stopPropagation();
-closeDevAuthModalOnly();
-startGameFromMenu(true);
+if (devAuthModal) {
+devAuthModal.classList.remove('open');
+devAuthModal.style.display = 'none';
+}
+pendingDevStart = false;
+devModalConfirmedForThisLaunch = true;
+startGameFromMenu();
 });
 }
 if (devCodeInput) {
@@ -348,8 +364,13 @@ devCodeInput.addEventListener('keydown', (e) => {
 e.stopPropagation();
 if (e.key === 'Enter') {
 e.preventDefault();
-closeDevAuthModalOnly();
-startGameFromMenu(true);
+if (devAuthModal) {
+devAuthModal.classList.remove('open');
+devAuthModal.style.display = 'none';
+}
+pendingDevStart = false;
+devModalConfirmedForThisLaunch = true;
+startGameFromMenu();
 } else if (e.key === 'Escape') {
 e.preventDefault();
 cancelDevAuthModalAndStripTag();
@@ -2171,9 +2192,15 @@ autoPassive: autoPassiveMode
 }));
 }
 function startGameFromMenu(skipDevModal = false) {
-const rawNick = nickInput ? nickInput.value.trim() : '';
-if (!skipDevModal && /\[dev\]/i.test(rawNick)) {
-openDevAuthModal();
+const rawNick = (nickInput ? nickInput.value : playerNickname) || '';
+if (!skipDevModal && /\[dev\]/i.test(rawNick) && !devModalConfirmedForThisLaunch) {
+if (devAuthModal) {
+devAuthModal.classList.add('open');
+devAuthModal.style.display = 'flex';
+}
+if (devCodeInput) {
+setTimeout(() => devCodeInput.focus(), 10);
+}
 return;
 }
 setRespawnHintLevel(null);
@@ -2248,6 +2275,7 @@ if (isSandboxOrCustomRoom()) {
 pushTopNotification('Press N to level up.');
 }
 }
+devModalConfirmedForThisLaunch = false;
 }
 function openMainMenu() {
 if (inMenu) return;
