@@ -2498,6 +2498,7 @@ return { x: nx / len, y: ny / len, z: nz / len };
 function draw3DPolyhedronShape(ctx, x, y, radius, sides, angle, fillColor, timeSec = performance.now() / 1000) {
 const mesh = getCachedPolyhedronMesh(sides);
 if (!mesh) return;
+radius = radius * 1.12;
 ctx.save();
 ctx.shadowBlur = 0;
 const fov = 4.6;
@@ -4346,9 +4347,9 @@ pulseShapeGlow(shape, 0.5);
 }
 function spawnSandbox3DShape(sides, x, y, fromCubeDrop = false) {
 const statsMap = {
-4: { radius: 24, hp: 25000, score: 75000, color: '#ffe869', corner: 2.5, mass: 120 },
-3: { radius: 28, hp: 75000, score: 175000, color: '#fc7677', corner: 3.0, mass: 260 },
-5: { radius: 42, hp: 275000, score: 755000, color: '#768dfc', corner: 3.5, mass: 720 }
+4: { radius: 34, hp: 25000, score: 75000, color: '#ffe869', corner: 2.5, mass: 120 },
+3: { radius: 38, hp: 75000, score: 175000, color: '#fc7677', corner: 3.0, mass: 260 },
+5: { radius: 54, hp: 275000, score: 755000, color: '#768dfc', corner: 3.5, mass: 720 }
 };
 const st = statsMap[sides] || statsMap[4];
 shapes.push({
