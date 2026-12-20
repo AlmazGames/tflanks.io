@@ -3737,40 +3737,26 @@ function serializeRoomWorld(room) {
     ...(hasActiveBarrelRecoil(b) ? { barrelState: buildBarrelStateSnapshot(b) } : {})
   }));
 
-  const publicShapes = room.shapes.map(s => {
-    const item = {
-      id: s.id,
-      x: Math.round(s.x),
-      y: Math.round(s.y),
-      angle: Math.round(s.angle * 100) / 100,
-      radius: s.radius,
-      sides: s.sides,
-      color: s.color
-    };
-    if (s.hp < s.maxHp) {
-      item.hp = Math.round(s.hp);
-      item.maxHp = Math.round(s.maxHp * 10) / 10;
-    }
-    return item;
-  });
+  const publicShapes = room.shapes.map(s => [
+    s.id,
+    Math.round(s.x),
+    Math.round(s.y),
+    s.sides,
+    Math.round(s.radius),
+    Math.round(s.hp * 10) / 10,
+    Math.round(s.maxHp * 10) / 10,
+    Math.round(s.angle * 100) / 100,
+    s.shiny ? 1 : 0
+  ]);
 
-  const publicBullets = room.bullets.map(bl => {
-    const alphaRatio = bl.initialDamage ? Math.max(0.25, Math.min(1, bl.damage / bl.initialDamage)) : 1;
-    const item = {
-      id: bl.id,
-      ownerId: bl.ownerId,
-      x: Math.round(bl.x),
-      y: Math.round(bl.y),
-      radius: Math.round(bl.radius * 10) / 10,
-      color: bl.color,
-      life: bl.life,
-      maxLife: bl.maxLife
-    };
-    if (alphaRatio < 1) {
-      item.alphaRatio = alphaRatio;
-    }
-    return item;
-  });
+  const publicBullets = room.bullets.map(b => [
+    b.id,
+    Math.round(b.x),
+    Math.round(b.y),
+    Math.round(b.radius * 10) / 10,
+    b.ownerId,
+    b.team || 0
+  ]);
 
   return {
     worldSize: Math.round(room.worldSize),
@@ -3797,6 +3783,7 @@ setInterval(() => {
     }
   }
   serverTickCounter++;
+  const sendAliveTick = (serverTickCounter % 3 !== 0);
   const sendMenuTick = (serverTickCounter % 5 === 0);
 
   const roomSnapshots = new Map();
@@ -3815,6 +3802,7 @@ setInterval(() => {
 
     for (const p of room.players.values()) {
       if (p.ws.readyState !== 1) continue;
+      if (p.alive && !sendAliveTick) continue;
       if (!p.alive && !sendMenuTick) continue;
 
       const isRoomOwner = isCustomRoom ? (room.ownerId === p.id) : false;
@@ -3861,8 +3849,26 @@ setInterval(() => {
       const viewHalfH = isSniperView ? 1000 : 720;
       const camX = p.x;
       const camY = p.y;
-      const visibleShapes = snap.shapes.filter(obj => Math.abs(obj.x - camX) <= viewHalfW && Math.abs(obj.y - camY) <= viewHalfH);
-      const visibleBullets = snap.bullets.filter(obj => Math.abs(obj.x - camX) <= viewHalfW && Math.abs(obj.y - camY) <= viewHalfH);
+      const visibleShapes = snap.shapes.filter(obj => Math.abs(obj[1] - camX) <= viewHalfW && Math.abs(obj[2] - camY) <= viewHalfH);
+      const visibleBullets = snap.bullets.filter(obj => Math.abs(obj[1] - camX) <= viewHalfW && Math.abs(obj[2] - camY) <= viewHalfH);
+      const compactEnt = (ent) => {
+        if (Math.abs(ent.x - camX) > viewHalfW || Math.abs(ent.y - camY) > viewHalfH) {
+          return {
+            id: ent.id,
+            nick: ent.name,
+            name: ent.name,
+            x: ent.x,
+            y: ent.y,
+            score: ent.score,
+            level: getLevelFromScore(ent.score || 0),
+            tankClass: ent.tankClass,
+            alive: ent.alive !== undefined ? ent.alive : true
+          };
+        }
+        return ent;
+      };
+      const scopedPlayers = snap.players.map(compactEnt);
+      const scopedBots = snap.bots.map(compactEnt);
       try {
         p.ws.send(JSON.stringify({
           type: 'state',
@@ -3870,8 +3876,8 @@ setInterval(() => {
           worldSize: snap.worldSize,
           ...(includeCustomRoomId ? { roomId: room.id } : {}),
           self: selfSnapshot,
-          players: snap.players,
-          bots: snap.bots,
+          players: scopedPlayers,
+          bots: scopedBots,
           shapes: visibleShapes,
           bullets: visibleBullets,
           serverObjCount,
@@ -3896,8 +3902,8 @@ setInterval(() => {
     }
     const menuHalfW = 1150;
     const menuHalfH = 720;
-    const menuShapes = ffaSnap.shapes.filter(obj => Math.abs(obj.x - spectateTarget.x) <= menuHalfW && Math.abs(obj.y - spectateTarget.y) <= menuHalfH);
-    const menuBullets = ffaSnap.bullets.filter(obj => Math.abs(obj.x - spectateTarget.x) <= menuHalfW && Math.abs(obj.y - spectateTarget.y) <= menuHalfH);
+    const menuShapes = ffaSnap.shapes.filter(obj => Math.abs(obj[1] - spectateTarget.x) <= menuHalfW && Math.abs(obj[2] - spectateTarget.y) <= menuHalfH);
+    const menuBullets = ffaSnap.bullets.filter(obj => Math.abs(obj[1] - spectateTarget.x) <= menuHalfW && Math.abs(obj[2] - spectateTarget.y) <= menuHalfH);
     const serverObjCount = ffaRoom.shapes.length + ffaRoom.bullets.length + ffaRoom.bots.length + ffaRoom.players.size;
     for (const p of players.values()) {
       if (!p.alive && !p.roomId && p.ws && p.ws.readyState === 1) {
