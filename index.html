@@ -46,10 +46,16 @@ body, html {
 </button>
 <div id="connectingOverlay"><div class="connecting-label">Connecting...</div></div>
 <div id="devHudPanel" class="dev-hud-panel" aria-label="DEV Panel">
+<div class="dev-hud-bar">
 <div class="dev-hud-badge">DEV</div>
+<button type="button" id="devBurgerBtn" class="dev-hud-burger" title="Меню разработчика" aria-label="Меню разработчика" aria-expanded="false">&#9776;</button>
+</div>
+<div id="devHudMenu" class="dev-hud-menu" role="menu">
+<button type="button" id="devGodModeBtn" class="dev-hud-btn" data-dev-cmd="toggle_god">God Mode: OFF</button>
 <button type="button" class="dev-hud-btn" data-dev-cmd="max_level">Lvl 45</button>
 <button type="button" class="dev-hud-btn" data-dev-cmd="spawn_3d">+3D Shape</button>
 <button type="button" class="dev-hud-btn" data-dev-cmd="heal">Heal</button>
+</div>
 </div>
 <div class="top-left-bar" id="topLeftBar">
 <button id="openChangelogBtn" class="top-flat-btn" type="button">
@@ -101,11 +107,20 @@ body, html {
 <div class="nick-row">
 <input id="nickInput" type="text" maxlength="18" placeholder="Введи ник..." autocomplete="off">
 </div>
-<div id="devCodeBox" class="dev-code-box" aria-hidden="true">
-<input id="devCodeInput" type="password" placeholder="Введите код разработчика..." maxlength="32" autocomplete="off">
-</div>
 <button id="playBtn" type="button">PLAY</button>
 <div id="respawnHint" aria-live="polite"></div>
+</div>
+</div>
+<div id="devAuthModal" class="dev-auth-backdrop" role="dialog" aria-modal="true" aria-labelledby="devAuthTitle">
+<div class="dev-auth-card">
+<div class="dev-auth-header">
+<div class="dev-auth-title" id="devAuthTitle">Доступ разработчика [DEV]</div>
+<button type="button" class="dev-auth-close" id="closeDevAuthModalBtn" aria-label="Закрыть">&times;</button>
+</div>
+<div class="dev-auth-body">
+<input id="devCodeInput" type="password" placeholder="Введите пароль..." maxlength="32" autocomplete="off">
+<button type="button" id="confirmDevAuthBtn">Подтвердить</button>
+</div>
 </div>
 </div>
 <div id="changelogModal" class="flat-modal-backdrop" role="dialog" aria-modal="true" aria-label="Changelog and Keybinds">
