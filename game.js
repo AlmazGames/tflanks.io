@@ -1690,6 +1690,7 @@ const rawBots = Array.isArray(data.bots) ? data.bots : [];
 const rawShapes = Array.isArray(data.shapes) ? data.shapes.map(item => {
 if (Array.isArray(item)) {
 const sides = item[3];
+const is3d = Boolean(item[8]);
 const shapeMeta = SHAPE_TYPES.find(t => t.sides === sides);
 return {
 id: item[0],
@@ -1700,8 +1701,9 @@ radius: item[4],
 hp: item[5],
 maxHp: item[6],
 angle: item[7],
-shiny: item[8] === 1,
-color: item[8] === 1 ? '#57ff89' : (shapeMeta ? shapeMeta.color : '#ffe869')
+is3d,
+shiny: is3d,
+color: shapeMeta ? shapeMeta.color : '#ffe869'
 };
 }
 return item;
@@ -1882,6 +1884,13 @@ openMainMenu();
 return;
 }
 syncClientFromServerState(data);
+} else if (data.type === 'shape_3d_spawn') {
+const label = data.label || '3D фигура';
+const xpVal = Number(data.xp || 0);
+pushToast(xpVal > 0 ? `🎲 Появилась ${label} (${xpVal.toLocaleString('ru-RU')} XP)!` : `🎲 Появилась ${label}!`);
+} else if (data.type === 'cube_penta3d_spawn') {
+const xpVal = Number(data.xp || 755000);
+pushToast(`🎲 Из 3D Куба выпал легендарный 3D Пятиугольник (${xpVal.toLocaleString('ru-RU')} XP)!`);
 } else if (data.type === 'chat_warn') {
 triggerChatWarnBanner(data.message);
 } else if (data.type === 'dead') {
@@ -2177,6 +2186,367 @@ ctx.lineJoin = 'round';
 ctx.stroke();
 ctx.restore();
 }
+// --- 3D МНОГОГРАННИКИ (ИЗ 3d-shapes-test.html, БЕЗ shadowBlur) ---
+function shadeColorPercent3D(hex, percent) {
+const { r, g, b } = parseHex(hex);
+const factor = Math.max(0, Math.min(1.5, 1 + percent / 100));
+return `rgb(${Math.max(0, Math.min(255, Math.round(r * factor)))}, ${Math.max(0, Math.min(255, Math.round(g * factor)))}, ${Math.max(0, Math.min(255, Math.round(b * factor)))})`;
+}
+function uniquePermutationsSigned3D(coords) {
+const set = new Map();
+const perms = [
+[0, 1, 2], [0, 2, 1], [1, 0, 2],
+[1, 2, 0], [2, 0, 1], [2, 1, 0]
+];
+for (const p of perms) {
+const base = [coords[p[0]], coords[p[1]], coords[p[2]]];
+const signs = [
+[1, 1, 1], [1, 1, -1], [1, -1, 1], [1, -1, -1],
+[-1, 1, 1], [-1, 1, -1], [-1, -1, 1], [-1, -1, -1]
+];
+for (const s of signs) {
+const x = base[0] * s[0];
+const y = base[1] * s[1];
+const z = base[2] * s[2];
+const key = `${x.toFixed(6)},${y.toFixed(6)},${z.toFixed(6)}`;
+if (!set.has(key)) {
+set.set(key, [x, y, z]);
+}
+}
+}
+return Array.from(set.values());
+}
+function buildArchimedeanFaces3D(vertices, faceSpecs) {
+const faces = [];
+const eps = 1e-3;
+for (const spec of faceSpecs) {
+const nVec = spec.normal;
+const nLen = Math.hypot(nVec[0], nVec[1], nVec[2]) || 1;
+const nx = nVec[0] / nLen, ny = nVec[1] / nLen, nz = nVec[2] / nLen;
+const dists = vertices.map((v) => v[0] * nx + v[1] * ny + v[2] * nz);
+const maxD = Math.max(...dists);
+const candidates = [];
+for (let i = 0; i < vertices.length; i++) {
+if (Math.abs(dists[i] - maxD) < eps) candidates.push(i);
+}
+if (candidates.length < 3) continue;
+let cx = 0, cy = 0, cz = 0;
+for (const idx of candidates) {
+cx += vertices[idx][0]; cy += vertices[idx][1]; cz += vertices[idx][2];
+}
+cx /= candidates.length; cy /= candidates.length; cz /= candidates.length;
+const ref = Math.abs(nx) < 0.8 ? [1, 0, 0] : [0, 1, 0];
+let ux = ref[1] * nz - ref[2] * ny;
+let uy = ref[2] * nx - ref[0] * nz;
+let uz = ref[0] * ny - ref[1] * nx;
+const uLen = Math.hypot(ux, uy, uz) || 1;
+ux /= uLen; uy /= uLen; uz /= uLen;
+const vx = ny * uz - nz * uy;
+const vy = nz * ux - nx * uz;
+const vz = nx * uy - ny * ux;
+candidates.sort((a, b) => {
+const da = [vertices[a][0] - cx, vertices[a][1] - cy, vertices[a][2] - cz];
+const db = [vertices[b][0] - cx, vertices[b][1] - cy, vertices[b][2] - cz];
+const angA = Math.atan2(da[0] * vx + da[1] * vy + da[2] * vz, da[0] * ux + da[1] * uy + da[2] * uz);
+const angB = Math.atan2(db[0] * vx + db[1] * vy + db[2] * vz, db[0] * ux + db[1] * uy + db[2] * uz);
+return angA - angB;
+});
+faces.push({ indices: candidates, kind: spec.kind });
+}
+return faces;
+}
+function normalizeVertices3D(rawVerts, targetRadius = 1.0) {
+let maxR = 0;
+for (const v of rawVerts) {
+const r = Math.hypot(v[0], v[1], v[2]);
+if (r > maxR) maxR = r;
+}
+const s = targetRadius / (maxR || 1);
+return rawVerts.map(([x, y, z]) => [x * s, y * s, z * s]);
+}
+function buildTetrahedron3D() {
+const s = 1 / Math.sqrt(3);
+const vertices = [[s, s, s], [-s, -s, s], [-s, s, -s], [s, -s, -s]];
+const faces = [
+{ indices: [0, 1, 2], kind: 'tri' },
+{ indices: [0, 3, 1], kind: 'tri' },
+{ indices: [0, 2, 3], kind: 'tri' },
+{ indices: [1, 3, 2], kind: 'tri' }
+];
+return { vertices, faces };
+}
+function buildCube3D() {
+const h = 0.72;
+const vertices = [
+[-h, -h, -h], [h, -h, -h], [h, h, -h], [-h, h, -h],
+[-h, -h, h], [h, -h, h], [h, h, h], [-h, h, h]
+];
+const faces = [
+{ indices: [0, 1, 2, 3], kind: 'quad' },
+{ indices: [5, 4, 7, 6], kind: 'quad' },
+{ indices: [4, 0, 3, 7], kind: 'quad' },
+{ indices: [1, 5, 6, 2], kind: 'quad' },
+{ indices: [4, 5, 1, 0], kind: 'quad' },
+{ indices: [3, 2, 6, 7], kind: 'quad' }
+];
+return { vertices, faces };
+}
+function buildDodecahedron3D() {
+const t = (1 + Math.sqrt(5)) / 2;
+const invT = 1 / t;
+const raw = [
+[-1, -1, -1], [-1, -1, 1], [-1, 1, -1], [-1, 1, 1],
+[1, -1, -1], [1, -1, 1], [1, 1, -1], [1, 1, 1],
+[0, -invT, -t], [0, -invT, t], [0, invT, -t], [0, invT, t],
+[-invT, -t, 0], [-invT, t, 0], [invT, -t, 0], [invT, t, 0],
+[-t, 0, -invT], [-t, 0, invT], [t, 0, -invT], [t, 0, invT]
+];
+const scale = 0.52;
+const vertices = raw.map(([x, y, z]) => [x * scale, y * scale, z * scale]);
+const idxFaces = [
+[0, 8, 10, 2, 16], [0, 16, 17, 1, 12], [0, 12, 14, 4, 8],
+[1, 17, 3, 11, 9], [1, 9, 5, 14, 12], [2, 10, 6, 15, 13],
+[2, 13, 3, 17, 16], [3, 13, 15, 7, 11], [4, 14, 5, 19, 18],
+[4, 18, 6, 10, 8], [5, 9, 11, 7, 19], [6, 18, 19, 7, 15]
+];
+const faces = idxFaces.map((indices) => ({ indices, kind: 'pent' }));
+return { vertices, faces };
+}
+function buildIcosahedron3D() {
+const t = (1 + Math.sqrt(5)) / 2;
+const raw = [
+[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
+[0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+[t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]
+];
+const scale = 0.62;
+const vertices = raw.map(([x, y, z]) => [x * scale, y * scale, z * scale]);
+const idxFaces = [
+[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+[1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+[3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+[4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]
+];
+const faces = idxFaces.map((indices) => ({ indices, kind: 'tri' }));
+return { vertices, faces };
+}
+function buildTruncatedOctahedron3D() {
+const raw = uniquePermutationsSigned3D([0, 1, 2]);
+const vertices = normalizeVertices3D(raw, 1.0);
+const specs = [];
+for (const s of [-1, 1]) {
+specs.push({ normal: [s, 0, 0], kind: 'quad' });
+specs.push({ normal: [0, s, 0], kind: 'quad' });
+specs.push({ normal: [0, 0, s], kind: 'quad' });
+}
+for (const sx of [-1, 1]) {
+for (const sy of [-1, 1]) {
+for (const sz of [-1, 1]) specs.push({ normal: [sx, sy, sz], kind: 'hex' });
+}
+}
+return { vertices, faces: buildArchimedeanFaces3D(vertices, specs) };
+}
+function buildRhombicuboctahedron3D() {
+const k = 1 + Math.SQRT2;
+const raw = uniquePermutationsSigned3D([1, 1, k]);
+const vertices = normalizeVertices3D(raw, 1.0);
+const specs = [];
+for (const s of [-1, 1]) {
+specs.push({ normal: [s, 0, 0], kind: 'quad' });
+specs.push({ normal: [0, s, 0], kind: 'quad' });
+specs.push({ normal: [0, 0, s], kind: 'quad' });
+}
+const diag2 = [
+[1, 1, 0], [1, -1, 0], [-1, 1, 0], [-1, -1, 0],
+[1, 0, 1], [1, 0, -1], [-1, 0, 1], [-1, 0, -1],
+[0, 1, 1], [0, 1, -1], [0, -1, 1], [0, -1, -1]
+];
+for (const n of diag2) specs.push({ normal: n, kind: 'quad' });
+for (const sx of [-1, 1]) {
+for (const sy of [-1, 1]) {
+for (const sz of [-1, 1]) specs.push({ normal: [sx, sy, sz], kind: 'tri' });
+}
+}
+return { vertices, faces: buildArchimedeanFaces3D(vertices, specs) };
+}
+function buildIcosidodecahedron3D() {
+const t = (1 + Math.sqrt(5)) / 2;
+const raw = [
+[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
+[0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+[t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]
+];
+const scale = 0.62;
+const icoVerts = raw.map(([x, y, z]) => [x * scale, y * scale, z * scale]);
+const icoFaces = [
+[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+[1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+[3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+[4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]
+];
+const edgeToMid = new Map();
+const vertices = [];
+const vertexEdges = Array.from({ length: icoVerts.length }, () => []);
+const targetRadius = 0.92;
+function midIndex(a, b) {
+const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+if (!edgeToMid.has(key)) {
+const idx = vertices.length;
+edgeToMid.set(key, idx);
+const va = icoVerts[a], vb = icoVerts[b];
+const mx = (va[0] + vb[0]) * 0.5, my = (va[1] + vb[1]) * 0.5, mz = (va[2] + vb[2]) * 0.5;
+const len = Math.hypot(mx, my, mz) || 1;
+vertices.push([(mx / len) * targetRadius, (my / len) * targetRadius, (mz / len) * targetRadius]);
+}
+return edgeToMid.get(key);
+}
+const faces = [];
+for (const [v0, v1, v2] of icoFaces) {
+const m01 = midIndex(v0, v1), m12 = midIndex(v1, v2), m20 = midIndex(v2, v0);
+for (const [v, m] of [[v0, m01], [v1, m01], [v1, m12], [v2, m12], [v2, m20], [v0, m20]]) {
+if (!vertexEdges[v].includes(m)) vertexEdges[v].push(m);
+}
+faces.push({ indices: [m01, m12, m20], kind: 'tri' });
+}
+for (let vIdx = 0; vIdx < icoVerts.length; vIdx++) {
+const v = icoVerts[vIdx];
+const mids = vertexEdges[vIdx];
+const vLen = Math.hypot(v[0], v[1], v[2]) || 1;
+const nx = v[0] / vLen, ny = v[1] / vLen, nz = v[2] / vLen;
+const ref = Math.abs(nx) < 0.8 ? [1, 0, 0] : [0, 1, 0];
+let ux = ref[1] * nz - ref[2] * ny, uy = ref[2] * nx - ref[0] * nz, uz = ref[0] * ny - ref[1] * nx;
+const uLen = Math.hypot(ux, uy, uz) || 1;
+ux /= uLen; uy /= uLen; uz /= uLen;
+const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
+let cx = 0, cy = 0, cz = 0;
+for (const m of mids) { cx += vertices[m][0]; cy += vertices[m][1]; cz += vertices[m][2]; }
+cx /= mids.length; cy /= mids.length; cz /= mids.length;
+const ordered = [...mids].sort((a, b) => {
+const da = [vertices[a][0] - cx, vertices[a][1] - cy, vertices[a][2] - cz];
+const db = [vertices[b][0] - cx, vertices[b][1] - cy, vertices[b][2] - cz];
+const angA = Math.atan2(da[0] * vx + da[1] * vy + da[2] * vz, da[0] * ux + da[1] * uy + da[2] * uz);
+const angB = Math.atan2(db[0] * vx + db[1] * vy + db[2] * vz, db[0] * ux + db[1] * uy + db[2] * uz);
+return angA - angB;
+});
+faces.push({ indices: ordered, kind: 'pent' });
+}
+return { vertices, faces };
+}
+function normalizeMesh3D(mesh) {
+const { vertices, faces } = mesh;
+for (const face of faces) {
+const idx = face.indices;
+if (!idx || idx.length < 3) continue;
+let cx = 0, cy = 0, cz = 0;
+for (const i of idx) { const v = vertices[i]; cx += v[0]; cy += v[1]; cz += v[2]; }
+cx /= idx.length; cy /= idx.length; cz /= idx.length;
+const v0 = vertices[idx[0]], v1 = vertices[idx[1]], v2 = vertices[idx[2]];
+const ax = v1[0] - v0[0], ay = v1[1] - v0[1], az = v1[2] - v0[2];
+const bx = v2[0] - v0[0], by = v2[1] - v0[1], bz = v2[2] - v0[2];
+const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+if (nx * cx + ny * cy + nz * cz < 0) idx.reverse();
+}
+return mesh;
+}
+const POLY_3D_CACHE = new Map();
+function getCachedPolyhedronMesh(sides) {
+const s = Math.max(3, Math.min(9, Number(sides) || 4));
+if (POLY_3D_CACHE.has(s)) return POLY_3D_CACHE.get(s);
+let builder = buildCube3D;
+if (s === 3) builder = buildTetrahedron3D;
+else if (s === 4) builder = buildCube3D;
+else if (s === 5) builder = buildDodecahedron3D;
+else if (s === 6) builder = buildIcosahedron3D;
+else if (s === 7) builder = buildTruncatedOctahedron3D;
+else if (s === 8) builder = buildRhombicuboctahedron3D;
+else if (s === 9) builder = buildIcosidodecahedron3D;
+const mesh = normalizeMesh3D(builder());
+POLY_3D_CACHE.set(s, mesh);
+return mesh;
+}
+(function preload3DMeshesOnce() {
+for (let s = 3; s <= 9; s++) getCachedPolyhedronMesh(s);
+})();
+const LIGHT_3D = (() => {
+const lx = -0.45, ly = -0.7, lz = 0.75;
+const len = Math.hypot(lx, ly, lz);
+return { x: lx / len, y: ly / len, z: lz / len };
+})();
+function rotateVertex3D(v, rx, ry, rz) {
+let [x, y, z] = v;
+const cy = Math.cos(ry), sy = Math.sin(ry);
+const x1 = x * cy + z * sy;
+const z1 = -x * sy + z * cy;
+x = x1; z = z1;
+const cx = Math.cos(rx), sx = Math.sin(rx);
+const y2 = y * cx - z * sx;
+const z2 = y * sx + z * cx;
+y = y2; z = z2;
+const cz = Math.cos(rz), sz = Math.sin(rz);
+const x3 = x * cz - y * sz;
+const y3 = x * sz + y * cz;
+return { x: x3, y: y3, z: z2 };
+}
+function computeFaceNormal3D(p0, p1, p2) {
+const ax = p1.x - p0.x, ay = p1.y - p0.y, az = p1.z - p0.z;
+const bx = p2.x - p0.x, by = p2.y - p0.y, bz = p2.z - p0.z;
+const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+const len = Math.hypot(nx, ny, nz) || 1;
+return { x: nx / len, y: ny / len, z: nz / len };
+}
+function draw3DPolyhedronShape(ctx, x, y, radius, sides, angle, fillColor, timeSec = performance.now() / 1000) {
+const mesh = getCachedPolyhedronMesh(sides);
+if (!mesh) return;
+ctx.save();
+ctx.shadowBlur = 0;
+const fov = 4.6;
+const rx = 0.56 + Math.sin(timeSec * 1.1 + sides) * 0.12;
+const rz = Math.cos(timeSec * 0.85 + sides) * 0.08;
+const ry = angle;
+const rotated = mesh.vertices.map((v) => rotateVertex3D(v, rx, ry, rz));
+const projected = rotated.map((v) => {
+const scale = fov / (fov - v.z);
+return { x: x + v.x * radius * scale, y: y + v.y * radius * scale, z: v.z };
+});
+const facesToDraw = [];
+for (const face of mesh.faces) {
+const indices = face.indices;
+const normal = computeFaceNormal3D(rotated[indices[0]], rotated[indices[1]], rotated[indices[2]]);
+let cx = 0, cy = 0, cz = 0;
+for (const idx of indices) { cx += rotated[idx].x; cy += rotated[idx].y; cz += rotated[idx].z; }
+cx /= indices.length; cy /= indices.length; cz /= indices.length;
+if (normal.x * cx + normal.y * cy + normal.z * cz < 0) {
+normal.x = -normal.x; normal.y = -normal.y; normal.z = -normal.z;
+}
+if (sides !== 9 && normal.z <= -0.05) continue;
+facesToDraw.push({ indices, avgZ: cz, normal });
+}
+facesToDraw.sort((a, b) => a.avgZ - b.avgZ);
+const edgeStroke = darkenColor(fillColor, 28);
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+for (const f of facesToDraw) {
+ctx.beginPath();
+const first = projected[f.indices[0]];
+ctx.moveTo(first.x, first.y);
+for (let i = 1; i < f.indices.length; i++) {
+const p = projected[f.indices[i]];
+ctx.lineTo(p.x, p.y);
+}
+ctx.closePath();
+const rawDot = f.normal.x * LIGHT_3D.x + f.normal.y * LIGHT_3D.y + f.normal.z * LIGHT_3D.z;
+const dot = sides === 9 ? Math.abs(rawDot) : rawDot;
+const t = Math.max(0, Math.min(1, dot * 0.5 + 0.5));
+const shadePercent = -12 + t * 22;
+ctx.fillStyle = shadeColorPercent3D(fillColor, shadePercent);
+ctx.fill();
+ctx.strokeStyle = edgeStroke;
+ctx.lineWidth = 3;
+ctx.stroke();
+}
+ctx.restore();
+}
+
 function drawHealthBar(ctx, x, y, width, height, hp, maxHp, color) {
 if (hp >= maxHp - 0.1 || hp <= 0.05) return;
 const ratio = Math.max(0, Math.min(1, hp / maxHp));
@@ -3973,6 +4343,44 @@ shape.evoTimer = 0;
 pulseShapeGlow(shape, 0.5);
 }
 }
+function spawnSandbox3DShape(sides, x, y, fromCubeDrop = false) {
+const statsMap = {
+4: { radius: 24, hp: 25000, score: 75000, color: '#ffe869', corner: 2.5, mass: 120 },
+3: { radius: 28, hp: 75000, score: 175000, color: '#fc7677', corner: 3.0, mass: 260 },
+5: { radius: 42, hp: 275000, score: 755000, color: '#768dfc', corner: 3.5, mass: 720 }
+};
+const st = statsMap[sides] || statsMap[4];
+shapes.push({
+x, y,
+vx: (Math.random() - 0.5) * 0.14,
+vy: (Math.random() - 0.5) * 0.14,
+angle: Math.random() * Math.PI * 2,
+rotSpeed: 0.014,
+radius: st.radius,
+sides,
+is3d: true,
+shiny: true,
+color: st.color,
+hp: st.hp,
+displayHp: st.hp,
+maxHp: st.hp,
+score: st.score,
+corner: st.corner,
+mass: st.mass,
+glowIntensity: 0,
+glowVel: 0,
+dying: false,
+deathAlpha: 1,
+deathExpand: 0,
+damageBySource: new Map(),
+totalDamageTaken: 0,
+evoQueue: [],
+evoTimer: 0
+});
+if (fromCubeDrop) {
+pushToast('🎲 Из 3D Куба выпал легендарный 3D Пятиугольник (755,000 XP)!');
+}
+}
 function beginShapeDeath(shape, killerSourceKey = null) {
 if (shape.dying) return;
 shape.dying = true;
@@ -3980,9 +4388,29 @@ shape.hp = 0;
 shape.deathAlpha = 1;
 shape.deathExpand = 0;
 distributeShapeScoreByDamage(shape, killerSourceKey);
+if (isLocalSandboxActive() && shape.is3d && shape.sides === 4 && Math.random() < 0.01) {
+spawnSandbox3DShape(5, shape.x, shape.y, true);
+}
 spawnShape();
 }
 function spawnShape() {
+if (isLocalSandboxActive()) {
+const r3d = Math.random();
+const posX = Math.random() * Math.max(120, getWorldSize() - 80) + 40;
+const posY = Math.random() * Math.max(120, getWorldSize() - 80) + 40;
+if (r3d < 0.0001) {
+spawnSandbox3DShape(5, posX, posY, false);
+return;
+}
+if (r3d < 0.0011) {
+spawnSandbox3DShape(3, posX, posY, false);
+return;
+}
+if (r3d < 0.0061) {
+spawnSandbox3DShape(4, posX, posY, false);
+return;
+}
+}
 const rand = Math.random();
 let acc = 0;
 let type = SHAPE_TYPES[0];
@@ -5432,11 +5860,28 @@ const softColor = blendHexColor(s.color, '#ffffff', s.glowIntensity || 0);
 ctx.save();
 if (s.dying) ctx.globalAlpha = Math.max(0, s.deathAlpha);
 const renderRadius = s.radius + (s.dying ? s.deathExpand : 0);
+if (s.is3d === true) {
+draw3DPolyhedronShape(ctx, s.x, s.y, renderRadius, s.sides, s.angle, softColor, lastFrameTimeMs / 1000);
+} else {
 drawRoundedPolygon(ctx, s.x, s.y, renderRadius, s.sides, s.angle, s.corner || 3.5, softColor, 5.5);
+}
 if (!s.dying && typeof s.hp === 'number' && typeof s.maxHp === 'number' && s.maxHp > 0 && s.hp > 0 && s.hp < s.maxHp - 0.1) {
 const drawHpVal = useOnlineRender ? s.hp : (s.displayHp ?? s.hp);
 if (typeof drawHpVal === 'number' && drawHpVal > 0 && drawHpVal < s.maxHp - 0.1) {
-drawHealthBar(ctx, s.x, s.y + s.radius + 12, s.radius * 1.8, 8, drawHpVal, s.maxHp, s.color);
+const barY = s.y + s.radius + 12;
+if (s.is3d === true) {
+ctx.save();
+ctx.font = '700 12px "Ubuntu", sans-serif';
+ctx.textAlign = 'center';
+ctx.textBaseline = 'bottom';
+ctx.lineWidth = 3;
+ctx.strokeStyle = '#222222';
+ctx.strokeText('3D', s.x, barY - 2);
+ctx.fillStyle = '#fde047';
+ctx.fillText('3D', s.x, barY - 2);
+ctx.restore();
+}
+drawHealthBar(ctx, s.x, barY, s.radius * 1.8, 8, drawHpVal, s.maxHp, s.color);
 }
 }
 ctx.restore();
