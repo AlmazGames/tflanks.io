@@ -849,8 +849,8 @@ const SERVERS = [
 id: 'eu1',
 name: 'Europe #1',
 defaultMax: 10,
-httpUrl: 'https://tflanks-io-6dto' + '.onrender.com',
-wsUrl: 'wss://tflanks-io-6dto' + '.onrender.com'
+httpUrl: 'https://tflanks-io-production.up.railway.app',
+wsUrl: 'wss://tflanks-io-production.up.railway.app'
 },
 {
 id: 'eu2',
@@ -1232,15 +1232,13 @@ if (!candidates || candidates.length === 0) return null;
 const pool = excludeId && candidates.length > 1
 ? candidates.filter(c => c.id !== excludeId)
 : candidates;
-const center = getSpectatorWorldSize() / 2;
 let best = pool[0];
-let bestWeight = -Infinity;
-for (const c of pool) {
-const distCenter = Math.hypot(c.x - center, c.y - center);
-const centerProximity = Math.max(0, 1 - distCenter / (DEFAULT_WORLD_SIZE * 0.72));
-const weight = (c.score || 0) * 1.15 + centerProximity * 1400;
-if (weight > bestWeight) {
-bestWeight = weight;
+let bestScore = typeof best.score === 'number' ? best.score : 0;
+for (let i = 1; i < pool.length; i++) {
+const c = pool[i];
+const sc = typeof c.score === 'number' ? c.score : 0;
+if (sc > bestScore) {
+bestScore = sc;
 best = c;
 }
 }
@@ -1891,11 +1889,26 @@ onlineWaitingState = true;
 setConnectingOverlay(true);
 connectSpectatorSocket();
 }
+let lastSentInputState = { moveX: 0, moveY: 0, angle: 0, shooting: false, autoPassive: false };
 function sendOnlineInput(moveX, moveY, angle, shooting) {
 if (!onlineConnected || !onlineSocket || onlineSocket.readyState !== 1) return;
 const now = performance.now();
-if (now - lastInputSendTime < 33) return;
+let angleDiff = Math.abs(angle - lastSentInputState.angle);
+if (angleDiff > Math.PI) angleDiff = Math.PI * 2 - angleDiff;
+const buttonsChanged = (
+moveX !== lastSentInputState.moveX ||
+moveY !== lastSentInputState.moveY ||
+shooting !== lastSentInputState.shooting ||
+autoPassiveMode !== lastSentInputState.autoPassive
+);
+const angleChanged = angleDiff > 0.025;
+if (!buttonsChanged && !angleChanged && (now - lastInputSendTime < 45)) return;
 lastInputSendTime = now;
+lastSentInputState.moveX = moveX;
+lastSentInputState.moveY = moveY;
+lastSentInputState.angle = angle;
+lastSentInputState.shooting = shooting;
+lastSentInputState.autoPassive = autoPassiveMode;
 onlineSocket.send(JSON.stringify({
 type: 'input',
 moveX,
