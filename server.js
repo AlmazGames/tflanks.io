@@ -3740,16 +3740,16 @@ function serializeRoomWorld(room) {
   const publicShapes = room.shapes.map(s => {
     const item = {
       id: s.id,
-      x: Math.round(s.x * 10) / 10,
-      y: Math.round(s.y * 10) / 10,
-      angle: Math.round(s.angle * 1000) / 1000,
+      x: Math.round(s.x),
+      y: Math.round(s.y),
+      angle: Math.round(s.angle * 100) / 100,
       radius: s.radius,
       sides: s.sides,
-      color: s.color,
-      maxHp: Math.round(s.maxHp * 10) / 10
+      color: s.color
     };
     if (s.hp < s.maxHp) {
       item.hp = Math.round(s.hp);
+      item.maxHp = Math.round(s.maxHp * 10) / 10;
     }
     return item;
   });
@@ -3759,8 +3759,8 @@ function serializeRoomWorld(room) {
     const item = {
       id: bl.id,
       ownerId: bl.ownerId,
-      x: Math.round(bl.x * 10) / 10,
-      y: Math.round(bl.y * 10) / 10,
+      x: Math.round(bl.x),
+      y: Math.round(bl.y),
       radius: Math.round(bl.radius * 10) / 10,
       color: bl.color,
       life: bl.life,
@@ -3856,11 +3856,13 @@ setInterval(() => {
       };
 
       const includeCustomRoomId = isCustomRoom && p.alive === true && p.roomId === room.id;
-      const VIEW_RADIUS = ['sniper', 'longshot', 'deadeye', 'dart'].includes(p.tankClass) ? 1850 : 1350;
+      const isSniperView = ['sniper', 'longshot', 'deadeye', 'dart'].includes(p.tankClass);
+      const viewHalfW = isSniperView ? 1650 : 1150;
+      const viewHalfH = isSniperView ? 1000 : 720;
       const camX = p.x;
       const camY = p.y;
-      const visibleShapes = snap.shapes.filter(obj => Math.abs(obj.x - camX) <= VIEW_RADIUS && Math.abs(obj.y - camY) <= VIEW_RADIUS);
-      const visibleBullets = snap.bullets.filter(obj => Math.abs(obj.x - camX) <= VIEW_RADIUS && Math.abs(obj.y - camY) <= VIEW_RADIUS);
+      const visibleShapes = snap.shapes.filter(obj => Math.abs(obj.x - camX) <= viewHalfW && Math.abs(obj.y - camY) <= viewHalfH);
+      const visibleBullets = snap.bullets.filter(obj => Math.abs(obj.x - camX) <= viewHalfW && Math.abs(obj.y - camY) <= viewHalfH);
       try {
         p.ws.send(JSON.stringify({
           type: 'state',
@@ -3892,9 +3894,10 @@ setInterval(() => {
         spectateTarget = fb;
       }
     }
-    const MENU_VIEW_RADIUS = 1350;
-    const menuShapes = ffaSnap.shapes.filter(obj => Math.abs(obj.x - spectateTarget.x) <= MENU_VIEW_RADIUS && Math.abs(obj.y - spectateTarget.y) <= MENU_VIEW_RADIUS);
-    const menuBullets = ffaSnap.bullets.filter(obj => Math.abs(obj.x - spectateTarget.x) <= MENU_VIEW_RADIUS && Math.abs(obj.y - spectateTarget.y) <= MENU_VIEW_RADIUS);
+    const menuHalfW = 1150;
+    const menuHalfH = 720;
+    const menuShapes = ffaSnap.shapes.filter(obj => Math.abs(obj.x - spectateTarget.x) <= menuHalfW && Math.abs(obj.y - spectateTarget.y) <= menuHalfH);
+    const menuBullets = ffaSnap.bullets.filter(obj => Math.abs(obj.x - spectateTarget.x) <= menuHalfW && Math.abs(obj.y - spectateTarget.y) <= menuHalfH);
     const serverObjCount = ffaRoom.shapes.length + ffaRoom.bullets.length + ffaRoom.bots.length + ffaRoom.players.size;
     for (const p of players.values()) {
       if (!p.alive && !p.roomId && p.ws && p.ws.readyState === 1) {
