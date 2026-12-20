@@ -197,13 +197,79 @@ function stepServerShapeEvolution(shape) {
   }
 }
 
+function broadcastRoomEvent(room, payload) {
+  if (!room || !room.players) return;
+  const raw = JSON.stringify(payload);
+  for (const p of room.players.values()) {
+    if (p && p.ws && p.ws.readyState === 1) {
+      try { p.ws.send(raw); } catch {}
+    }
+  }
+}
+
 let nextShapeId = 1;
-function createShapeForWorld(currentWorldSize) {
-  const t = pickShapeType();
+function createShapeForWorld(currentWorldSize, forceType = null, force3d = false, room = null) {
   const ws = Math.max(240, currentWorldSize);
+  let t;
+  let is3d = false;
+  let hpOverride = null;
+  let scoreOverride = null;
+  let colorOverride = null;
+
+  if (forceType === null) {
+    const r3d = Math.random();
+    if (r3d < 0.0001) {
+      // 0.01% (1 in 10,000): 3D Pentagon
+      t = SHAPE_TYPES.find(st => st.sides === 5) || SHAPE_TYPES[2];
+      is3d = true;
+      hpOverride = 275000;
+      scoreOverride = 755000;
+      colorOverride = '#768dfc';
+    } else if (r3d < 0.0011) {
+      // 0.1% (1 in 1,000): 3D Triangle
+      t = SHAPE_TYPES.find(st => st.sides === 3) || SHAPE_TYPES[1];
+      is3d = true;
+      hpOverride = 75000;
+      scoreOverride = 175000;
+      colorOverride = '#fc7677';
+    } else if (r3d < 0.0061) {
+      // 0.5% (1 in 200): 3D Cube
+      t = SHAPE_TYPES.find(st => st.sides === 4) || SHAPE_TYPES[0];
+      is3d = true;
+      hpOverride = 25000;
+      scoreOverride = 75000;
+      colorOverride = '#ffe869';
+    } else {
+      t = pickShapeType();
+      is3d = false;
+    }
+  } else {
+    t = SHAPE_TYPES.find(st => st.sides === forceType) || pickShapeType();
+    is3d = Boolean(force3d);
+    if (is3d) {
+      if (t.sides === 5) {
+        hpOverride = 275000;
+        scoreOverride = 755000;
+        colorOverride = '#768dfc';
+      } else if (t.sides === 3) {
+        hpOverride = 75000;
+        scoreOverride = 175000;
+        colorOverride = '#fc7677';
+      } else if (t.sides === 4) {
+        hpOverride = 25000;
+        scoreOverride = 75000;
+        colorOverride = '#ffe869';
+      }
+    }
+  }
+
   const margin = Math.min(t.radius, ws * 0.2);
   const span = Math.max(80, ws - margin * 2);
-  return {
+  const hp = hpOverride !== null ? hpOverride : t.hp;
+  const score = scoreOverride !== null ? scoreOverride : randInt(t.scoreMin, t.scoreMax);
+  const mass = is3d ? t.mass * 3 : t.mass;
+
+  const shape = {
     id: 's_' + (nextShapeId++),
     x: Math.random() * span + margin,
     y: Math.random() * span + margin,
@@ -213,16 +279,32 @@ function createShapeForWorld(currentWorldSize) {
     rotSpeed: (Math.random() - 0.5) * 0.0045 * SPEED_MULT,
     radius: t.radius,
     sides: t.sides,
-    color: t.color,
-    hp: t.hp,
-    maxHp: t.hp,
-    mass: t.mass,
-    score: randInt(t.scoreMin, t.scoreMax),
+    color: colorOverride || t.color,
+    hp,
+    maxHp: hp,
+    mass,
+    score,
+    is3d,
     damageBySource: new Map(),
     totalDamageTaken: 0,
     evoQueue: [],
     evoTimer: 0
   };
+
+  if (room && room.id === 'ffa' && is3d && (shape.sides === 3 || shape.sides === 5)) {
+    let hasAlivePlayer = false;
+    for (const pl of room.players.values()) {
+      if (pl && pl.alive === true) {
+        hasAlivePlayer = true;
+        break;
+      }
+    }
+    if (hasAlivePlayer) {
+      broadcastRoomEvent(room, { type: 'shape_3d_spawn', sides: shape.sides });
+    }
+  }
+
+  return shape;
 }
 
 const players = new Map();
@@ -2066,7 +2148,7 @@ function updateRoomWorldSizeAndShapes(room) {
   const targetShapeCount = Math.round(BASE_SHAPE_COUNT * ((room.worldSize / BASE_WORLD_SIZE) ** 2));
 
   if (room.shapes.length < targetShapeCount) {
-    room.shapes.push(createShapeForWorld(room.worldSize));
+    room.shapes.push(createShapeForWorld(room.worldSize, null, false, room));
   } else if (room.shapes.length > targetShapeCount) {
     let removeIdx = -1;
     let bestSides = Infinity;
@@ -2650,6 +2732,19 @@ function updateRearAutoTurrets(room, ent, ownerType) {
   }
 }
 
+function replaceDestroyedShape(room, ws, destroyedShape, fallbackOwnerId = null, fallbackOwnerType = null) {
+  awardServerShapeScoreByDamage(room, destroyedShape, fallbackOwnerId, fallbackOwnerType);
+  if (destroyedShape && destroyedShape.sides === 4 && destroyedShape.is3d === true && Math.random() < 0.01) {
+    const penta = createShapeForWorld(ws, 5, true, room);
+    penta.x = destroyedShape.x;
+    penta.y = destroyedShape.y;
+    penta.color = '#768dfc';
+    broadcastRoomEvent(room, { type: 'cube_penta3d_spawn' });
+    return penta;
+  }
+  return createShapeForWorld(ws, null, false, room);
+}
+
 function stepRoomPhysics(room) {
   updateRoomWorldSizeAndShapes(room);
   const ws = room.worldSize;
@@ -3026,8 +3121,7 @@ function stepRoomPhysics(room) {
           bot.hp -= rawShapeHit / Math.max(1, botBodyMult * 0.65);
 
           if (s.hp <= 0) {
-            awardServerShapeScoreByDamage(room, s, bot.id, 'bot');
-            room.shapes[j] = createShapeForWorld(ws);
+            room.shapes[j] = replaceDestroyedShape(room, ws, s, bot.id, 'bot');
           }
           if (bot.hp <= 0) {
             absorbServerTankXpIntoShape(s, bot.score);
@@ -3083,8 +3177,7 @@ function stepRoomPhysics(room) {
           p.hp -= rawShapeHit / Math.max(1, bodyDmgMult * 0.65);
 
           if (s.hp <= 0) {
-            awardServerShapeScoreByDamage(room, s, p.id, 'player');
-            room.shapes[j] = createShapeForWorld(ws);
+            room.shapes[j] = replaceDestroyedShape(room, ws, s, p.id, 'player');
           }
           if (p.hp <= 0) {
             absorbServerTankXpIntoShape(s, p.score);
@@ -3207,8 +3300,7 @@ function stepRoomPhysics(room) {
         if (b.hitCooldowns) b.hitCooldowns.set(sKey, 6 * STEP_SCALE);
 
         if (s.hp <= 0) {
-          awardServerShapeScoreByDamage(room, s, b.ownerId, b.ownerType);
-          room.shapes[j] = createShapeForWorld(ws);
+          room.shapes[j] = replaceDestroyedShape(room, ws, s, b.ownerId, b.ownerType);
         }
         if (b.damage <= 0.35 || b.life <= 0) {
           room.bullets.splice(i, 1);
@@ -3746,7 +3838,7 @@ function serializeRoomWorld(room) {
     Math.round(s.hp * 10) / 10,
     Math.round(s.maxHp * 10) / 10,
     Math.round(s.angle * 100) / 100,
-    s.shiny ? 1 : 0
+    s.is3d ? 1 : 0
   ]);
 
   const publicBullets = room.bullets.map(b => [
