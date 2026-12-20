@@ -3201,12 +3201,16 @@ function stepRoomPhysics(room) {
           s.hp -= ramDmg;
 
           const rawShapeHit = (0.035 + Math.min(0.42, Math.pow(s.mass, 0.45) * 0.025)) * pulseScale;
-          p.hp -= rawShapeHit / Math.max(1, bodyDmgMult * 0.65);
+          if (p.isDev === true && p.devGodMode === true) {
+            p.hp = p.maxHp;
+          } else {
+            p.hp -= rawShapeHit / Math.max(1, bodyDmgMult * 0.65);
+          }
 
           if (s.hp <= 0) {
             room.shapes[j] = replaceDestroyedShape(room, ws, s, p.id, 'player');
           }
-          if (p.hp <= 0) {
+          if (!(p.isDev === true && p.devGodMode === true) && p.hp <= 0) {
             absorbServerTankXpIntoShape(s, p.score);
             killPlayerInRoom(room, p);
             break;
@@ -3236,13 +3240,17 @@ function stepRoomPhysics(room) {
         bot.hp -= 0.72 * bodyDmgMult * spdBonus * STEP_SCALE;
         bot.aggroTargetId = p.id;
         bot.aggroTimer = Math.round(210 * STEP_SCALE);
-        p.hp -= ((0.22 * botBodyMult) / Math.max(1, bodyDmgMult * 0.65)) * STEP_SCALE;
+        if (p.isDev === true && p.devGodMode === true) {
+          p.hp = p.maxHp;
+        } else {
+          p.hp -= ((0.22 * botBodyMult) / Math.max(1, bodyDmgMult * 0.65)) * STEP_SCALE;
+        }
 
         if (bot.hp <= 0) {
           p.score += Math.max(150, Math.round(bot.score * 0.35));
           bot.respawnTimer = Math.round(240 * STEP_SCALE);
         }
-        if (p.hp <= 0) {
+        if (!(p.isDev === true && p.devGodMode === true) && p.hp <= 0) {
           killPlayerInRoom(room, p);
           break;
         }
@@ -3270,14 +3278,22 @@ function stepRoomPhysics(room) {
         other.recoilVy -= ny * 0.45;
 
         const otherBodyMult = 1 + (other.stats.bodyDamage || 0) * 0.14;
-        other.hp -= 0.65 * bodyDmgMult * STEP_SCALE;
-        p.hp -= 0.65 * otherBodyMult * STEP_SCALE;
+        if (other.isDev === true && other.devGodMode === true) {
+          other.hp = other.maxHp;
+        } else {
+          other.hp -= 0.65 * bodyDmgMult * STEP_SCALE;
+        }
+        if (p.isDev === true && p.devGodMode === true) {
+          p.hp = p.maxHp;
+        } else {
+          p.hp -= 0.65 * otherBodyMult * STEP_SCALE;
+        }
 
-        if (other.hp <= 0) {
+        if (!(other.isDev === true && other.devGodMode === true) && other.hp <= 0) {
           p.score += Math.max(200, Math.round(other.score * 0.4));
           killPlayerInRoom(room, other);
         }
-        if (p.hp <= 0) {
+        if (!(p.isDev === true && p.devGodMode === true) && p.hp <= 0) {
           other.score += Math.max(200, Math.round(p.score * 0.4));
           killPlayerInRoom(room, p);
           break;
@@ -3382,7 +3398,11 @@ function stepRoomPhysics(room) {
       if (b.hitCooldowns && b.hitCooldowns.has(pKey)) continue;
       if (Math.hypot(b.x - p.x, b.y - p.y) < b.radius + p.radius) {
         const dealt = b.damage * (b.penetration || 1) * (b.pierceHits > 0 ? 0.22 : 0.42) * STEP_SCALE;
-        p.hp -= dealt;
+        if (p.isDev === true && p.devGodMode === true) {
+          p.hp = p.maxHp;
+        } else {
+          p.hp -= dealt;
+        }
         p.recoilVx += b.vx * 0.06;
         p.recoilVy += b.vy * 0.06;
         b.pierceHits++;
@@ -3392,7 +3412,7 @@ function stepRoomPhysics(room) {
         b.life = Math.max(0, b.life - 4 * STEP_SCALE);
         if (b.hitCooldowns) b.hitCooldowns.set(pKey, 6 * STEP_SCALE);
 
-        if (p.hp <= 0) {
+        if (!(p.isDev === true && p.devGodMode === true) && p.hp <= 0) {
           if (b.ownerType === 'player') {
             const owner = room.players.get(b.ownerId) || players.get(b.ownerId);
             if (owner) owner.score += Math.max(200, Math.round(p.score * 0.4));
@@ -3457,7 +3477,12 @@ function applySandboxLevelUp(room, player) {
 
 function spawnPlayerIntoRoom(player, room, nick, mode) {
   removePlayerFromCurrentRoom(player, false);
-  player.name = String(nick || 'Tank').trim().slice(0, 18) || 'Tank';
+  let cleanNick = String(nick || 'Tank').trim().slice(0, 18) || 'Tank';
+  if (!player.isDev) {
+    cleanNick = cleanNick.replace(/\[dev\]\s*/ig, '').trim().slice(0, 18) || 'Tank';
+    player.devGodMode = false;
+  }
+  player.name = cleanNick;
   player.mode = mode;
   player.roomId = room.id;
   room.players.set(player.id, player);
@@ -3571,6 +3596,7 @@ wss.on('connection', (ws) => {
     alive: false,
     lastJoinTime: 0,
     isDev: false,
+    devGodMode: false,
     devFailCount: 0,
     devLockUntil: 0,
     chatMessages: [],
@@ -3728,28 +3754,31 @@ wss.on('connection', (ws) => {
       }
 
       const rawNick = String(msg.nick || '').trim();
-      if (/^\[dev\]/i.test(rawNick)) {
+      if (/\[dev\]/i.test(rawNick)) {
         const providedCode = String(msg.devCode || '').trim();
         const unlocked = Date.now() >= (player.devLockUntil || 0);
         if (unlocked && DEV_SECRET_CODE.length > 0 && providedCode === DEV_SECRET_CODE) {
           player.isDev = true;
+          player.devGodMode = false;
           player.devFailCount = 0;
           player.devLockUntil = 0;
-          const restNick = rawNick.replace(/^\[dev\]\s*/i, '').trim().slice(0, 14) || 'Dev';
+          const restNick = rawNick.replace(/\[dev\]\s*/ig, '').trim().slice(0, 14) || 'Dev';
           player.name = ('[DEV] ' + restNick).slice(0, 18);
-          try { ws.send(JSON.stringify({ type: 'dev_auth', ok: true })); } catch {}
+          try { ws.send(JSON.stringify({ type: 'dev_auth', ok: true, cleanNick: player.name })); } catch {}
         } else {
           player.isDev = false;
+          player.devGodMode = false;
           player.devFailCount = (player.devFailCount || 0) + 1;
           if (player.devFailCount >= 4) {
             player.devLockUntil = Date.now() + 60000;
           }
-          const cleanedNick = rawNick.replace(/^\[dev\]\s*/i, '').trim().slice(0, 18) || 'Tank';
+          const cleanedNick = rawNick.replace(/\[dev\]\s*/ig, '').trim().slice(0, 18) || 'Tank';
           player.name = cleanedNick;
-          try { ws.send(JSON.stringify({ type: 'dev_auth', ok: false })); } catch {}
+          try { ws.send(JSON.stringify({ type: 'dev_auth', ok: false, cleanNick: player.name })); } catch {}
         }
       } else {
         player.isDev = false;
+        player.devGodMode = false;
       }
 
       broadcastRoomsList();
@@ -3789,14 +3818,39 @@ wss.on('connection', (ws) => {
     } else if (msg.type === 'level_up') {
       if (player.alive !== true) return;
       const room = player.roomId ? rooms.get(player.roomId) : null;
-      if (!room || room.id === 'ffa' || !isFreeSandboxRoom(room)) return;
+      if (!room) return;
+      if (room.id === 'ffa') {
+        if (player.isDev !== true) return;
+        const curScore = Math.max(0, Math.floor(Number(player.score) || 0));
+        const curLevel = Math.min(MAX_LEVEL, Math.max(1, getLevelFromScore(curScore)));
+        if (curLevel >= MAX_LEVEL) return;
+        const nextLevel = curLevel + 1;
+        const nextLevelScore = getScoreForLevel(nextLevel);
+        player.score = Math.max(curScore + 1, nextLevelScore);
+        const updatedLevel = Math.min(MAX_LEVEL, Math.max(1, getLevelFromScore(player.score)));
+        if (updatedLevel > player.lastEarnedLevel) {
+          player.upgradePoints += (updatedLevel - player.lastEarnedLevel);
+          player.lastEarnedLevel = updatedLevel;
+        } else {
+          player.upgradePoints += 1;
+          player.lastEarnedLevel = updatedLevel;
+        }
+        player.radius = Math.round(26 * (1 + (updatedLevel - 1) * 0.01) * 100) / 100;
+        return;
+      }
+      if (!isFreeSandboxRoom(room)) return;
       applySandboxLevelUp(room, player);
     } else if (msg.type === 'dev_cmd') {
       if (player.isDev !== true || player.alive !== true) return;
       const room = player.roomId ? rooms.get(player.roomId) : null;
       if (!room) return;
       const cmd = String(msg.cmd || '');
-      if (cmd === 'max_level') {
+      if (cmd === 'toggle_god') {
+        player.devGodMode = !player.devGodMode;
+        if (player.devGodMode) {
+          player.hp = player.maxHp;
+        }
+      } else if (cmd === 'max_level') {
         player.score = getScoreForLevel(45);
         player.lastEarnedLevel = 45;
         player.upgradePoints = 44;
@@ -3884,6 +3938,7 @@ function serializeRoomWorld(room) {
     stats: p.stats,
     alive: p.alive,
     isDev: Boolean(p.isDev),
+    devGodMode: Boolean(p.devGodMode),
     ...(p.chatMessages && p.chatMessages.length > 0 ? { chatMessages: p.chatMessages.map(m => ({ id: m.id, text: m.text })) } : {})
   }));
 
@@ -4008,6 +4063,7 @@ setInterval(() => {
         respawnLevel: room.type === 'ffa' ? getLevelFromScore(Math.floor((p.lastDeathScore || 0) * 0.5)) : 1,
         alive: p.alive,
         isDev: Boolean(p.isDev),
+    devGodMode: Boolean(p.devGodMode),
         ...(p.chatMessages && p.chatMessages.length > 0 ? { chatMessages: p.chatMessages.map(m => ({ id: m.id, text: m.text })) } : {}),
         ...((isCustomRoom && p.alive === true && p.roomId === room.id) ? {
           roomId: room.id,
