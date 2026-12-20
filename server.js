@@ -3785,7 +3785,9 @@ let serverTickCounter = 0;
 
 setInterval(() => {
   if (wss.clients.size === 0) return;
+  const tickStart = performance.now();
   stepPhysics();
+  const serverTickMs = Math.max(1, Math.round((performance.now() - tickStart) * 10) / 10);
   const now = Date.now();
   for (const p of players.values()) {
     if (p.alive === true && Array.isArray(p.chatMessages) && p.chatMessages.length > 0) {
@@ -3808,6 +3810,7 @@ setInterval(() => {
     if (room.players.size === 0) continue;
 
     const snap = roomSnapshots.get(room.id) || serializeRoomWorld(room);
+    const serverObjCount = room.shapes.length + room.bullets.length + room.bots.length + room.players.size;
     const isCustomRoom = room.type === 'custom';
 
     for (const p of room.players.values()) {
@@ -3868,7 +3871,9 @@ setInterval(() => {
           players: snap.players,
           bots: snap.bots,
           shapes: visibleShapes,
-          bullets: visibleBullets
+          bullets: visibleBullets,
+          serverObjCount,
+          serverTickMs
         }));
       } catch {}
     }
@@ -3890,6 +3895,7 @@ setInterval(() => {
     const MENU_VIEW_RADIUS = 2200;
     const menuShapes = ffaSnap.shapes.filter(obj => Math.abs(obj.x - spectateTarget.x) <= MENU_VIEW_RADIUS && Math.abs(obj.y - spectateTarget.y) <= MENU_VIEW_RADIUS);
     const menuBullets = ffaSnap.bullets.filter(obj => Math.abs(obj.x - spectateTarget.x) <= MENU_VIEW_RADIUS && Math.abs(obj.y - spectateTarget.y) <= MENU_VIEW_RADIUS);
+    const serverObjCount = ffaRoom.shapes.length + ffaRoom.bullets.length + ffaRoom.bots.length + ffaRoom.players.size;
     for (const p of players.values()) {
       if (!p.alive && !p.roomId && p.ws && p.ws.readyState === 1) {
         try {
@@ -3900,7 +3906,9 @@ setInterval(() => {
             players: ffaSnap.players,
             bots: ffaSnap.bots,
             shapes: menuShapes,
-            bullets: menuBullets
+            bullets: menuBullets,
+            serverObjCount,
+            serverTickMs
           }));
         } catch {}
       }
