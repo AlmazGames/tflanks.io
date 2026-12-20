@@ -91,8 +91,8 @@ name: 'Sandbox',
 sub: 'Малая арена и выбор любого танка',
 bg: '#f2c94c',
 border: '#9e7d19',
-worldSize: 370,
-shapeCount: 0,
+worldSize: 1350,
+shapeCount: 24,
 ramMult: 0.0,
 regenMult: 2.0
 }
@@ -2027,20 +2027,20 @@ localSandboxActive = true;
 customRoomState.active = false;
 customRoomState.roomId = null;
 customRoomState.isRoomOwner = false;
-onlineWorldSize = 2400;
-targetOnlineWorldSize = 2400;
+onlineWorldSize = 1350;
+targetOnlineWorldSize = 1350;
 clearInterpolationBuffers();
 shapes.length = 0;
-for (let i = 0; i < 45; i++) spawnShape();
+for (let i = 0; i < 24; i++) spawnShape();
 bullets.length = 0;
 botBullets.length = 0;
 delayedTankShots.length = 0;
 resetPlayer();
-const safeCenter = 2400 / 2;
-const offsetX = (Math.random() * 2 - 1) * 120;
-const offsetY = (Math.random() * 2 - 1) * 120;
-player.x = Math.max(200, Math.min(2400 - 200, safeCenter + offsetX));
-player.y = Math.max(200, Math.min(2400 - 200, safeCenter + offsetY));
+const safeCenter = 1350 / 2;
+const offsetX = (Math.random() * 2 - 1) * 80;
+const offsetY = (Math.random() * 2 - 1) * 80;
+player.x = Math.max(200, Math.min(1350 - 200, safeCenter + offsetX));
+player.y = Math.max(200, Math.min(1350 - 200, safeCenter + offsetY));
 player.vx = 0;
 player.vy = 0;
 player.recoilVx = 0;
@@ -5876,18 +5876,6 @@ if (!s.dying && typeof s.hp === 'number' && typeof s.maxHp === 'number' && s.max
 const drawHpVal = useOnlineRender ? s.hp : (s.displayHp ?? s.hp);
 if (typeof drawHpVal === 'number' && drawHpVal > 0 && drawHpVal < s.maxHp - 0.1) {
 const barY = s.y + s.radius + 12;
-if (s.is3d === true) {
-ctx.save();
-ctx.font = '700 12px "Ubuntu", sans-serif';
-ctx.textAlign = 'center';
-ctx.textBaseline = 'bottom';
-ctx.lineWidth = 3;
-ctx.strokeStyle = '#222222';
-ctx.strokeText('3D', s.x, barY - 2);
-ctx.fillStyle = '#fde047';
-ctx.fillText('3D', s.x, barY - 2);
-ctx.restore();
-}
 drawHealthBar(ctx, s.x, barY, s.radius * 1.8, 8, drawHpVal, s.maxHp, s.color);
 }
 }
