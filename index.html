@@ -45,6 +45,12 @@ body, html {
 <span>Custom Games</span>
 </button>
 <div id="connectingOverlay"><div class="connecting-label">Connecting...</div></div>
+<div id="devHudPanel" class="dev-hud-panel" aria-label="DEV Panel">
+<div class="dev-hud-badge">DEV</div>
+<button type="button" class="dev-hud-btn" data-dev-cmd="max_level">Lvl 45</button>
+<button type="button" class="dev-hud-btn" data-dev-cmd="spawn_3d">+3D Shape</button>
+<button type="button" class="dev-hud-btn" data-dev-cmd="heal">Heal</button>
+</div>
 <div class="top-left-bar" id="topLeftBar">
 <button id="openChangelogBtn" class="top-flat-btn" type="button">
 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -94,6 +100,9 @@ body, html {
 </div>
 <div class="nick-row">
 <input id="nickInput" type="text" maxlength="18" placeholder="Введи ник..." autocomplete="off">
+</div>
+<div id="devCodeBox" class="dev-code-box" aria-hidden="true">
+<input id="devCodeInput" type="password" placeholder="Введите код разработчика..." maxlength="32" autocomplete="off">
 </div>
 <button id="playBtn" type="button">PLAY</button>
 <div id="respawnHint" aria-live="polite"></div>
