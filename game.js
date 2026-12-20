@@ -1687,8 +1687,40 @@ statLevels[k] = data.self.stats[k];
 }
 const rawPlayers = Array.isArray(data.players) ? data.players : [];
 const rawBots = Array.isArray(data.bots) ? data.bots : [];
-const rawShapes = Array.isArray(data.shapes) ? data.shapes : [];
-const rawBullets = Array.isArray(data.bullets) ? data.bullets : [];
+const rawShapes = Array.isArray(data.shapes) ? data.shapes.map(item => {
+if (Array.isArray(item)) {
+const sides = item[3];
+const shapeMeta = SHAPE_TYPES.find(t => t.sides === sides);
+return {
+id: item[0],
+x: item[1],
+y: item[2],
+sides,
+radius: item[4],
+hp: item[5],
+maxHp: item[6],
+angle: item[7],
+shiny: item[8] === 1,
+color: item[8] === 1 ? '#57ff89' : (shapeMeta ? shapeMeta.color : '#ffe869')
+};
+}
+return item;
+}) : [];
+const rawBullets = Array.isArray(data.bullets) ? data.bullets.map(item => {
+if (Array.isArray(item)) {
+return {
+id: item[0],
+x: item[1],
+y: item[2],
+radius: item[3],
+ownerId: item[4],
+team: item[5] || 0,
+life: 20,
+maxLife: 35
+};
+}
+return item;
+}) : [];
 upsertInterpolatedEntities(interpMaps.players, rawPlayers, { snapDist: 260 });
 upsertInterpolatedEntities(interpMaps.bots, rawBots, { snapDist: 260 });
 upsertInterpolatedEntities(interpMaps.shapes, rawShapes, { snapDist: 280 });
