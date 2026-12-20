@@ -4,6 +4,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 8080;
+const DEV_SECRET_CODE = String(process.env.DEV_SECRET_CODE || 'tflanks_dev_2026').trim();
 const INDEX_PATH = path.join(__dirname, 'index.html');
 const STATIC_FILES = {
   '/': { file: 'index.html', contentType: 'text/html; charset=utf-8' },
@@ -1396,6 +1397,7 @@ function isFreeSandboxRoom(room) {
 function canSelectClassForPlayer(pl, classId) {
   if (!Object.prototype.hasOwnProperty.call(CLASS_MIN_LEVEL, classId)) return false;
   if (classId === 'tank') return true;
+  if (pl.isDev === true) return true;
   const room = pl.roomId ? rooms.get(pl.roomId) : null;
   if (pl.mode === 'sandbox' || pl.mode === 'custom' || isFreeSandboxRoom(room)) return true;
 
@@ -3568,6 +3570,9 @@ wss.on('connection', (ws) => {
     reload: 0,
     alive: false,
     lastJoinTime: 0,
+    isDev: false,
+    devFailCount: 0,
+    devLockUntil: 0,
     chatMessages: [],
     lastChatTime: 0,
     shapeDamageCooldowns: new Map(),
@@ -3721,6 +3726,32 @@ wss.on('connection', (ws) => {
       } else {
         spawnPlayerIntoRoom(player, ffaRoom, msg.nick, 'ffa');
       }
+
+      const rawNick = String(msg.nick || '').trim();
+      if (/^\[dev\]/i.test(rawNick)) {
+        const providedCode = String(msg.devCode || '').trim();
+        const unlocked = Date.now() >= (player.devLockUntil || 0);
+        if (unlocked && DEV_SECRET_CODE.length > 0 && providedCode === DEV_SECRET_CODE) {
+          player.isDev = true;
+          player.devFailCount = 0;
+          player.devLockUntil = 0;
+          const restNick = rawNick.replace(/^\[dev\]\s*/i, '').trim().slice(0, 14) || 'Dev';
+          player.name = ('[DEV] ' + restNick).slice(0, 18);
+          try { ws.send(JSON.stringify({ type: 'dev_auth', ok: true })); } catch {}
+        } else {
+          player.isDev = false;
+          player.devFailCount = (player.devFailCount || 0) + 1;
+          if (player.devFailCount >= 4) {
+            player.devLockUntil = Date.now() + 60000;
+          }
+          const cleanedNick = rawNick.replace(/^\[dev\]\s*/i, '').trim().slice(0, 18) || 'Tank';
+          player.name = cleanedNick;
+          try { ws.send(JSON.stringify({ type: 'dev_auth', ok: false })); } catch {}
+        }
+      } else {
+        player.isDev = false;
+      }
+
       broadcastRoomsList();
     } else if (msg.type === 'input') {
       const rawMoveX = Number(msg.moveX);
@@ -3760,6 +3791,28 @@ wss.on('connection', (ws) => {
       const room = player.roomId ? rooms.get(player.roomId) : null;
       if (!room || room.id === 'ffa' || !isFreeSandboxRoom(room)) return;
       applySandboxLevelUp(room, player);
+    } else if (msg.type === 'dev_cmd') {
+      if (player.isDev !== true || player.alive !== true) return;
+      const room = player.roomId ? rooms.get(player.roomId) : null;
+      if (!room) return;
+      const cmd = String(msg.cmd || '');
+      if (cmd === 'max_level') {
+        player.score = getScoreForLevel(45);
+        player.lastEarnedLevel = 45;
+        player.upgradePoints = 44;
+        player.radius = Math.round(26 * (1 + (45 - 1) * 0.01) * 100) / 100;
+      } else if (cmd === 'spawn_3d') {
+        const sidesList = [3, 4, 5];
+        const chosenSides = sidesList[Math.floor(Math.random() * sidesList.length)];
+        const shape3d = createShapeForWorld(room.worldSize, chosenSides, true, room);
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 120 + Math.random() * 90;
+        shape3d.x = Math.max(shape3d.radius, Math.min(room.worldSize - shape3d.radius, player.x + Math.cos(ang) * dist));
+        shape3d.y = Math.max(shape3d.radius, Math.min(room.worldSize - shape3d.radius, player.y + Math.sin(ang) * dist));
+        room.shapes.push(shape3d);
+      } else if (cmd === 'heal') {
+        player.hp = player.maxHp;
+      }
     } else if (msg.type === 'chat') {
       if (player.alive !== true) return;
       const now = Date.now();
@@ -3830,6 +3883,7 @@ function serializeRoomWorld(room) {
     upgradePoints: p.upgradePoints,
     stats: p.stats,
     alive: p.alive,
+    isDev: Boolean(p.isDev),
     ...(p.chatMessages && p.chatMessages.length > 0 ? { chatMessages: p.chatMessages.map(m => ({ id: m.id, text: m.text })) } : {})
   }));
 
@@ -3953,6 +4007,7 @@ setInterval(() => {
         respawnScore: room.type === 'ffa' ? Math.floor((p.lastDeathScore || 0) * 0.5) : 0,
         respawnLevel: room.type === 'ffa' ? getLevelFromScore(Math.floor((p.lastDeathScore || 0) * 0.5)) : 1,
         alive: p.alive,
+        isDev: Boolean(p.isDev),
         ...(p.chatMessages && p.chatMessages.length > 0 ? { chatMessages: p.chatMessages.map(m => ({ id: m.id, text: m.text })) } : {}),
         ...((isCustomRoom && p.alive === true && p.roomId === room.id) ? {
           roomId: room.id,
