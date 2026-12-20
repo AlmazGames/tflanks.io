@@ -1184,12 +1184,12 @@ text-shadow: -1px -1px 0 #1b0633, 1px -1px 0 #1b0633, -1px 1px 0 #1b0633, 1px 1p
 .dev-auth-backdrop {
 position: fixed;
 inset: 0;
-background: rgba(24, 24, 24, 0.56);
+background: rgba(0, 0, 0, 0.55);
 display: none;
 align-items: center;
 justify-content: center;
 padding: 16px;
-z-index: 65;
+z-index: 9999;
 pointer-events: auto;
 }
 .dev-auth-backdrop.open {
@@ -1376,4 +1376,16 @@ box-shadow: 0 0 8px rgba(199, 125, 255, 0.85);
 }
 .dev-hud-btn:active {
 transform: translateY(1px);
+}
+
+#devAuthModal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+#devAuthModal.open {
+  display: flex;
 }
