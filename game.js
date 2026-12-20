@@ -249,19 +249,29 @@ changelogModal.addEventListener('click', (e) => {
 if (e.target === changelogModal) closeChangelogModal();
 });
 }
-const devCodeBox = document.getElementById('devCodeBox');
+const devAuthModal = document.getElementById('devAuthModal');
+const closeDevAuthModalBtn = document.getElementById('closeDevAuthModalBtn');
+const confirmDevAuthBtn = document.getElementById('confirmDevAuthBtn');
 const devCodeInput = document.getElementById('devCodeInput');
 const devHudPanel = document.getElementById('devHudPanel');
+const devBurgerBtn = document.getElementById('devBurgerBtn');
+const devHudMenu = document.getElementById('devHudMenu');
+const devGodModeBtn = document.getElementById('devGodModeBtn');
+let godModeEnabled = false;
+let pendingDevStart = false;
+
+function syncGodModeButtonUi() {
+if (!devGodModeBtn) return;
+devGodModeBtn.textContent = godModeEnabled ? 'God Mode: ON' : 'God Mode: OFF';
+devGodModeBtn.classList.toggle('god-active', godModeEnabled);
+}
+
 function syncDevNickUi() {
 const val = nickInput ? nickInput.value : '';
-const isDevTag = hasDevTag(val);
-if (devCodeBox) {
-devCodeBox.classList.toggle('visible', isDevTag);
-devCodeBox.setAttribute('aria-hidden', isDevTag ? 'false' : 'true');
-}
+const showPurple = Boolean(isDevAuthenticated);
 if (nickInput) {
-nickInput.classList.toggle('dev-nick-active', isDevTag);
-if (isDevTag) {
+nickInput.classList.toggle('dev-nick-active', showPurple);
+if (showPurple) {
 nickInput.style.background = '';
 } else if (isRainbowNick(val)) {
 nickInput.style.background = 'linear-gradient(90deg, #ffe3e3, #fff3cd, #d3f9d8, #d0ebff, #f3d9fa)';
@@ -269,19 +279,98 @@ nickInput.style.background = 'linear-gradient(90deg, #ffe3e3, #fff3cd, #d3f9d8, 
 nickInput.style.background = '';
 }
 }
-if (!isDevTag && devCodeInput) {
+}
+
+function openDevAuthModal() {
+pendingDevStart = true;
+if (devAuthModal) devAuthModal.classList.add('open');
+if (devCodeInput) {
 devCodeInput.value = '';
+setTimeout(() => devCodeInput.focus(), 0);
 }
 }
+
+function cancelDevAuthModalAndStripTag() {
+pendingDevStart = false;
+if (nickInput) {
+nickInput.value = nickInput.value.replace(/\[dev\]\s*/ig, '').trim();
+playerNickname = nickInput.value.slice(0, 18);
+localStorage.setItem('tflanks_nick', playerNickname);
+}
+if (devCodeInput) devCodeInput.value = '';
+if (devAuthModal) devAuthModal.classList.remove('open');
+syncDevNickUi();
+}
+
+function closeDevAuthModalOnly() {
+pendingDevStart = false;
+if (devAuthModal) devAuthModal.classList.remove('open');
+}
+
 function updateDevHudPanelVisibility() {
 if (!devHudPanel) return;
 const showDevHud = Boolean(isDevAuthenticated) && !inMenu && !isGameOver && player.alive === true;
 devHudPanel.classList.toggle('visible', showDevHud);
+if (!showDevHud && devHudMenu) {
+devHudMenu.classList.remove('open');
+if (devBurgerBtn) devBurgerBtn.setAttribute('aria-expanded', 'false');
 }
+syncGodModeButtonUi();
+syncDevNickUi();
+}
+
 nickInput.value = playerNickname;
 syncDevNickUi();
 nickInput.addEventListener('input', () => {
 syncDevNickUi();
+});
+
+if (closeDevAuthModalBtn) {
+closeDevAuthModalBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+cancelDevAuthModalAndStripTag();
+});
+}
+if (devAuthModal) {
+devAuthModal.addEventListener('click', (e) => {
+if (e.target === devAuthModal) cancelDevAuthModalAndStripTag();
+});
+}
+if (confirmDevAuthBtn) {
+confirmDevAuthBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+closeDevAuthModalOnly();
+startGameFromMenu(true);
+});
+}
+if (devCodeInput) {
+devCodeInput.addEventListener('keydown', (e) => {
+e.stopPropagation();
+if (e.key === 'Enter') {
+e.preventDefault();
+closeDevAuthModalOnly();
+startGameFromMenu(true);
+} else if (e.key === 'Escape') {
+e.preventDefault();
+cancelDevAuthModalAndStripTag();
+}
+});
+}
+if (devBurgerBtn) {
+devBurgerBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+if (!devHudMenu) return;
+const isOpen = devHudMenu.classList.toggle('open');
+devBurgerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+});
+}
+document.addEventListener('pointerdown', (e) => {
+if (devHudMenu && devHudMenu.classList.contains('open')) {
+if (!devHudPanel || !devHudPanel.contains(e.target)) {
+devHudMenu.classList.remove('open');
+if (devBurgerBtn) devBurgerBtn.setAttribute('aria-expanded', 'false');
+}
+}
 });
 if (devHudPanel) {
 devHudPanel.addEventListener('click', (e) => {
@@ -290,6 +379,10 @@ if (!btn || !isDevAuthenticated) return;
 e.stopPropagation();
 const cmd = btn.getAttribute('data-dev-cmd');
 if (!cmd) return;
+if (cmd === 'toggle_god') {
+godModeEnabled = !godModeEnabled;
+syncGodModeButtonUi();
+}
 sendWsMessage({ type: 'dev_cmd', cmd });
 });
 }
@@ -1946,12 +2039,18 @@ const xpVal = Number(data.xp || 755000);
 pushToast(`🎲 Из 3D Куба выпал легендарный 3D Пятиугольник (${xpVal.toLocaleString('ru-RU')} XP)!`);
 } else if (data.type === 'dev_auth') {
 isDevAuthenticated = Boolean(data.ok);
-updateDevHudPanelVisibility();
-if (isDevAuthenticated) {
-pushToast('🛠️ Режим разработчика активирован');
-} else {
-pushToast('❌ Неверный код [DEV] — тег снят');
+if (!isDevAuthenticated) {
+godModeEnabled = false;
+if (typeof data.cleanNick === 'string') {
+playerNickname = data.cleanNick.slice(0, 18);
+localStorage.setItem('tflanks_nick', playerNickname);
+if (nickInput) nickInput.value = playerNickname;
 }
+pushToast('❌ Неверный пароль [DEV] — тег снят');
+} else {
+pushToast('🛠️ Доступ разработчика подтверждён');
+}
+updateDevHudPanelVisibility();
 } else if (data.type === 'chat_warn') {
 triggerChatWarnBanner(data.message);
 } else if (data.type === 'dead') {
@@ -2071,7 +2170,12 @@ shooting,
 autoPassive: autoPassiveMode
 }));
 }
-function startGameFromMenu() {
+function startGameFromMenu(skipDevModal = false) {
+const rawNick = nickInput ? nickInput.value.trim() : '';
+if (!skipDevModal && /\[dev\]/i.test(rawNick)) {
+openDevAuthModal();
+return;
+}
 setRespawnHintLevel(null);
 const prevCamX = spectatorCam.x;
 const prevCamY = spectatorCam.y;
@@ -3235,7 +3339,7 @@ ctx.textBaseline = 'middle';
 ctx.lineWidth = 2.6;
 ctx.strokeStyle = 'rgba(30, 30, 30, 0.88)';
 ctx.strokeText(label, barX + barW / 2, y + barH / 2 + 0.5);
-const isDevLabel = Boolean(arguments[8]) || (typeof label === 'string' && /^\[dev\]/i.test(label.trim()));
+const isDevLabel = Boolean(arguments[8]);
 ctx.fillStyle = isDevLabel
 ? getDevPurpleGradient(ctx, label, barX + barW / 2, y + barH / 2 + 0.5)
 : ((typeof label === 'string' && label.toLowerCase().startsWith('tflanks.io —'))
@@ -3830,7 +3934,7 @@ ctx.textBaseline = 'bottom';
 ctx.lineWidth = 4.5;
 ctx.strokeStyle = 'rgba(38, 38, 38, 0.85)';
 ctx.strokeText(displayNick, centerX, scoreBarY - 8);
-ctx.fillStyle = isRainbowNick(displayNick) ? getRainbowGradient(ctx, displayNick, centerX, scoreBarY - 20) : '#ffffff';
+ctx.fillStyle = isDevAuthenticated ? getDevPurpleGradient(ctx, displayNick, centerX, scoreBarY - 20) : (isRainbowNick(displayNick) ? getRainbowGradient(ctx, displayNick, centerX, scoreBarY - 20) : '#ffffff');
 ctx.fillText(displayNick, centerX, scoreBarY - 8);
 const scoreX = centerX - barW / 2;
 ctx.beginPath();
@@ -4040,6 +4144,7 @@ return localSandboxActive && !inMenu && !isGameOver && player.alive === true && 
 }
 function canUseLevelUpKeyN() {
 if (inMenu || isGameOver || player.alive !== true) return false;
+if (isDevAuthenticated) return true;
 const isCustom = isCustomRoomMode();
 const isSandboxMode = isLocalSandboxActive();
 if (!isCustom && !isSandboxMode) return false;
@@ -4080,7 +4185,7 @@ if (!progressed) stopLevelUpHoldTimer();
 return progressed;
 }
 const wsOpen = Boolean(onlineSocket && onlineSocket.readyState === WebSocket.OPEN);
-if (wsOpen && isCustomRoomMode()) {
+if (wsOpen && (isCustomRoomMode() || isDevAuthenticated)) {
 onlineSocket.send(JSON.stringify({ type: 'level_up' }));
 return true;
 }
@@ -4663,6 +4768,10 @@ player.angle = Math.atan2(lastMouseY - height / 2, lastMouseX - width / 2);
 }
 window.addEventListener('keydown', e => {
 if (e.code === 'Escape') {
+if (devAuthModal && devAuthModal.classList.contains('open')) {
+cancelDevAuthModalAndStripTag();
+return;
+}
 if (passwordPromptModal && passwordPromptModal.classList.contains('open')) {
 closePasswordPromptModal();
 return;
@@ -4736,6 +4845,20 @@ pushToast('🎲 Заспавнен тестовый 3D Куб!');
 } else if (e.code === 'KeyV' && !e.repeat) {
 autoPassiveMode = !autoPassiveMode;
 pushToast(autoPassiveMode ? 'Passive mode enabled.' : 'Passive mode disabled.');
+} else if (e.code === 'KeyT' && !e.repeat) {
+const treeOverlay = document.getElementById('classTreeOverlay');
+if (treeOverlay) {
+const isOpen = treeOverlay.classList.contains('open');
+if (isOpen) {
+treeOverlay.classList.remove('open');
+treeOverlay.classList.add('hidden');
+treeOverlay.setAttribute('aria-hidden', 'true');
+} else {
+treeOverlay.classList.remove('hidden');
+treeOverlay.classList.add('open');
+treeOverlay.setAttribute('aria-hidden', 'false');
+}
+}
 } else if (e.code === 'KeyL' && !e.repeat) {
 showDebugStats = !showDebugStats;
 } else if (e.code === 'Escape') {
