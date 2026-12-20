@@ -1717,8 +1717,8 @@ y: item[2],
 radius: item[3],
 ownerId: item[4],
 team: item[5] || 0,
-life: 20,
-maxLife: 35
+life: typeof item[6] === 'number' ? item[6] : 35,
+maxLife: typeof item[7] === 'number' && item[7] > 0 ? item[7] : 35
 };
 }
 return item;
@@ -2031,6 +2031,7 @@ onlineWorldSize = 2400;
 targetOnlineWorldSize = 2400;
 clearInterpolationBuffers();
 shapes.length = 0;
+for (let i = 0; i < 45; i++) spawnShape();
 bullets.length = 0;
 botBullets.length = 0;
 delayedTankShots.length = 0;
@@ -4658,6 +4659,12 @@ triggerLevelUpStep();
 autospinEnabled = !autospinEnabled;
 if (!autospinEnabled && !joysticks.aim.active) aimAtLastCursor();
 pushToast(autospinEnabled ? 'Autospin enabled.' : 'Autospin disabled.');
+} else if (e.code === 'KeyM' && !e.repeat && isLocalSandboxActive()) {
+const offsetAngle = Math.random() * Math.PI * 2;
+const spawnX = Math.max(40, Math.min(getWorldSize() - 40, player.x + Math.cos(offsetAngle) * 110));
+const spawnY = Math.max(40, Math.min(getWorldSize() - 40, player.y + Math.sin(offsetAngle) * 110));
+spawnSandbox3DShape(4, spawnX, spawnY, false);
+pushToast('🎲 Заспавнен тестовый 3D Куб!');
 } else if (e.code === 'KeyV' && !e.repeat) {
 autoPassiveMode = !autoPassiveMode;
 pushToast(autoPassiveMode ? 'Passive mode enabled.' : 'Passive mode disabled.');
