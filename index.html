@@ -107,11 +107,19 @@ body, html {
 <button class="tab-btn" id="keybindsTabBtn" type="button">Keybinds</button>
 </div>
 <div style="display:flex; align-items:center; gap:8px;">
-<span class="changelog-ver">BETA 0.2.2</span>
+<span class="changelog-ver">BETA 0.2.3</span>
 <button type="button" class="flat-close-btn" id="closeChangelogBtn" aria-label="Close">&times;</button>
 </div>
 </div>
 <div class="panel-list changelog-list" id="changelogPanel">
+<div class="changelog-entry">
+<div class="changelog-date">BETA 0.2.3 — 20 Декабря 2026</div>
+<ul>
+<li><b>Редкие 3D-полигоны:</b> в спавн добавлены объёмные 3D-фигуры с повышенным запасом прочности и огромной наградой XP — <b>3D Куб</b> (шанс 0.5%, 25 000 HP / 75 000 XP), <b>3D Треугольник</b> (шанс 0.1%, 75 000 HP / 175 000 XP) и легендарный <b>3D Пятиугольник</b> (шанс 0.01%, 275 000 HP / 755 000 XP), который также с шансом 1% выпадает при разрушении 3D Куба.</li>
+<li><b>Статистика сети и сервера (клавиша L):</b> добавлено раскрывающееся меню телеметрии над мини-картой (FPS, пинг, расход трафика, время жизни и счётчик объектов на экране и сервере), которое также открывается кликом по заголовку над радаром.</li>
+<li><b>Сетевая оптимизация и серверы:</b> снижен расход трафика за счёт фильтрации видимой области (Viewport Culling) и сжатия пакетов, обновлена арена Sandbox и улучшена плавность интерполяции в онлайне.</li>
+</ul>
+</div>
 <div class="changelog-entry">
 <div class="changelog-date">BETA 0.2.2 — 19 Декабря 2026</div>
 <ul>
@@ -185,6 +193,10 @@ body, html {
 <div class="keybind-row">
 <span class="key-chip">T</span>
 <span class="key-desc">Дерево эволюций классов</span>
+</div>
+<div class="keybind-row">
+<span class="key-chip">L</span>
+<span class="key-desc">Расширенная статистика (FPS, пинг, сеть)</span>
 </div>
 <div class="keybind-row">
 <span class="key-chip">ESC</span>
