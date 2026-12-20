@@ -1,5 +1,9 @@
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
+let isDevAuthenticated = false;
+function hasDevTag(name) {
+return typeof name === 'string' && /^\[dev\]/i.test(name.trim());
+}
 function isRainbowNick(name) {
 return typeof name === 'string' && name.trim().toLowerCase() === 'tflanks.io';
 }
@@ -13,7 +17,17 @@ grad.addColorStop(i / (stops.length - 1), col);
 });
 return grad;
 }
-function drawStyledNickText(ctx, name, x, y, strokeWidth = 3.5, isBot = false) {
+function getDevPurpleGradient(ctx, text, cx, cy, timeMs = performance.now()) {
+const measured = Math.max(64, ctx.measureText(text).width || 90);
+const shift = ((timeMs * 0.075) % (measured * 2)) - measured;
+const grad = ctx.createLinearGradient(cx - measured * 0.65 + shift, cy, cx + measured * 0.65 + shift, cy);
+const stops = ['#5a189a', '#9d4edd', '#c77dff', '#3c096c', '#5a189a'];
+stops.forEach((col, i) => {
+grad.addColorStop(i / (stops.length - 1), col);
+});
+return grad;
+}
+function drawStyledNickText(ctx, name, x, y, strokeWidth = 3.5, isBot = false, isDev = false) {
 if (!name) return;
 ctx.save();
 ctx.textAlign = 'center';
@@ -22,7 +36,9 @@ ctx.miterLimit = 2;
 ctx.lineWidth = strokeWidth;
 ctx.strokeStyle = '#222222';
 ctx.strokeText(name, x, y);
-if (!isBot && isRainbowNick(name)) {
+if (!isBot && isDev) {
+ctx.fillStyle = getDevPurpleGradient(ctx, name, x, y);
+} else if (!isBot && isRainbowNick(name)) {
 ctx.fillStyle = getRainbowGradient(ctx, name, x, y);
 } else {
 ctx.fillStyle = '#ffffff';
@@ -233,14 +249,50 @@ changelogModal.addEventListener('click', (e) => {
 if (e.target === changelogModal) closeChangelogModal();
 });
 }
-nickInput.value = playerNickname;
-nickInput.addEventListener('input', () => {
-if (isRainbowNick(nickInput.value)) {
+const devCodeBox = document.getElementById('devCodeBox');
+const devCodeInput = document.getElementById('devCodeInput');
+const devHudPanel = document.getElementById('devHudPanel');
+function syncDevNickUi() {
+const val = nickInput ? nickInput.value : '';
+const isDevTag = hasDevTag(val);
+if (devCodeBox) {
+devCodeBox.classList.toggle('visible', isDevTag);
+devCodeBox.setAttribute('aria-hidden', isDevTag ? 'false' : 'true');
+}
+if (nickInput) {
+nickInput.classList.toggle('dev-nick-active', isDevTag);
+if (isDevTag) {
+nickInput.style.background = '';
+} else if (isRainbowNick(val)) {
 nickInput.style.background = 'linear-gradient(90deg, #ffe3e3, #fff3cd, #d3f9d8, #d0ebff, #f3d9fa)';
 } else {
 nickInput.style.background = '';
 }
+}
+if (!isDevTag && devCodeInput) {
+devCodeInput.value = '';
+}
+}
+function updateDevHudPanelVisibility() {
+if (!devHudPanel) return;
+const showDevHud = Boolean(isDevAuthenticated) && !inMenu && !isGameOver && player.alive === true;
+devHudPanel.classList.toggle('visible', showDevHud);
+}
+nickInput.value = playerNickname;
+syncDevNickUi();
+nickInput.addEventListener('input', () => {
+syncDevNickUi();
 });
+if (devHudPanel) {
+devHudPanel.addEventListener('click', (e) => {
+const btn = e.target && e.target.closest ? e.target.closest('[data-dev-cmd]') : null;
+if (!btn || !isDevAuthenticated) return;
+e.stopPropagation();
+const cmd = btn.getAttribute('data-dev-cmd');
+if (!cmd) return;
+sendWsMessage({ type: 'dev_cmd', cmd });
+});
+}
 function updateModeUI() {
 const mode = GAME_MODES[currentModeIndex];
 modeNameEl.textContent = mode.name;
@@ -498,6 +550,7 @@ if (hideInBattle) topLeftBar.classList.add('hidden-in-battle');
 else topLeftBar.classList.remove('hidden-in-battle');
 }
 updateMobileChatButtonVisibility();
+updateDevHudPanelVisibility();
 }
 function enterCustomRoomSession() {
 exitLocalSandboxState();
@@ -1891,6 +1944,14 @@ pushToast(xpVal > 0 ? `🎲 Появилась ${label} (${xpVal.toLocaleString(
 } else if (data.type === 'cube_penta3d_spawn') {
 const xpVal = Number(data.xp || 755000);
 pushToast(`🎲 Из 3D Куба выпал легендарный 3D Пятиугольник (${xpVal.toLocaleString('ru-RU')} XP)!`);
+} else if (data.type === 'dev_auth') {
+isDevAuthenticated = Boolean(data.ok);
+updateDevHudPanelVisibility();
+if (isDevAuthenticated) {
+pushToast('🛠️ Режим разработчика активирован');
+} else {
+pushToast('❌ Неверный код [DEV] — тег снят');
+}
 } else if (data.type === 'chat_warn') {
 triggerChatWarnBanner(data.message);
 } else if (data.type === 'dead') {
@@ -1929,7 +1990,8 @@ setConnectingOverlay(true);
 }
 function sendJoinPayload(ws, nick, modeId) {
 if (!ws || ws.readyState !== WebSocket.OPEN) return;
-ws.send(JSON.stringify({ type: 'join', nick: nick || 'Tank', mode: modeId }));
+const devCodeVal = devCodeInput ? devCodeInput.value : '';
+ws.send(JSON.stringify({ type: 'join', nick: nick || 'Tank', mode: modeId, devCode: devCodeVal }));
 }
 function refreshHudOnJoin() {
 checkLevelUpPoints();
@@ -3173,9 +3235,12 @@ ctx.textBaseline = 'middle';
 ctx.lineWidth = 2.6;
 ctx.strokeStyle = 'rgba(30, 30, 30, 0.88)';
 ctx.strokeText(label, barX + barW / 2, y + barH / 2 + 0.5);
-ctx.fillStyle = (typeof label === 'string' && label.toLowerCase().startsWith('tflanks.io —'))
+const isDevLabel = Boolean(arguments[8]) || (typeof label === 'string' && /^\[dev\]/i.test(label.trim()));
+ctx.fillStyle = isDevLabel
+? getDevPurpleGradient(ctx, label, barX + barW / 2, y + barH / 2 + 0.5)
+: ((typeof label === 'string' && label.toLowerCase().startsWith('tflanks.io —'))
 ? getRainbowGradient(ctx, label, barX + barW / 2, y + barH / 2 + 0.5)
-: '#ffffff';
+: '#ffffff');
 ctx.fillText(label, barX + barW / 2, y + barH / 2 + 0.5);
 }
 const leaderSmoothRatios = new Map();
@@ -3195,6 +3260,7 @@ score: Math.max(0, Math.floor(score)),
 color: '#00b2e1',
 tankClass: selectedTankClass,
 isPlayer: true,
+isDev: Boolean(isDevAuthenticated),
 angle: 0
 };
 const isSandbox = GAME_MODES[currentModeIndex]?.id === 'sandbox';
@@ -3207,6 +3273,7 @@ score: Math.max(0, Math.floor(p.score || 0)),
 color: '#fc7677',
 tankClass: p.tankClass || 'tank',
 isPlayer: false,
+isDev: Boolean(p.isDev),
 angle: 0
 }))
 : [];
@@ -3250,7 +3317,7 @@ drawMiniTankIcon(ctx, iconX, iconY, 0, entry.color, iconRadius, entry.tankClass)
 const targetRatio = idx === 0 ? 1 : Math.max(0, Math.min(1, entry.score / topScore));
 const ratio = getSmoothLeaderRatio(entry.id, targetRatio);
 const label = `${entry.name} — ${formatCompactScore(entry.score)}`;
-drawLeaderRowBar(ctx, barX, y, barW, barH, ratio, entry.color, label);
+drawLeaderRowBar(ctx, barX, y, barW, barH, ratio, entry.color, label, Boolean(entry.isDev));
 });
 if (!playerInTop && !isGameOver) {
 const selfY = topMargin + topEntries.length * (barH + rowGap) + 7;
@@ -3261,7 +3328,7 @@ drawMiniTankIcon(ctx, iconX, iconY, 0, playerEntry.color, iconRadius, playerEntr
 const targetSelfRatio = Math.max(0, Math.min(1, playerEntry.score / topScore));
 const selfRatio = getSmoothLeaderRatio(playerEntry.id, targetSelfRatio);
 const selfLabel = `${playerEntry.name} — ${formatCompactScore(playerEntry.score)}`;
-drawLeaderRowBar(ctx, barX, selfY, barW, barH, selfRatio, playerEntry.color, selfLabel);
+drawLeaderRowBar(ctx, barX, selfY, barW, barH, selfRatio, playerEntry.color, selfLabel, Boolean(playerEntry.isDev));
 }
 ctx.restore();
 }
@@ -6339,7 +6406,7 @@ drawAutoTurret(ctx, opAutoAng, opAutoRec, opColor, opScale, 4.2, 4.2);
 ctx.font = DIEP_CANVAS_FONT;
 ctx.textAlign = 'center';
 ctx.textBaseline = 'bottom';
-drawStyledNickText(ctx, op.name || 'Tank', 0, -opRadius - 10, 3.5, false);
+drawStyledNickText(ctx, op.name || 'Tank', 0, -opRadius - 10, 3.5, false, Boolean(op.isDev));
 ctx.restore();
 drawHealthBar(ctx, op.x, op.y + opRadius + 14, 52, 9, op.hp, op.maxHp || 100, '#fc7677');
 drawPlayerChatBubbles(ctx, 'player_' + op.id, op.x, op.y, opRadius, true, op.chatMessages, false, lastFrameTimeMs, dtSec);
