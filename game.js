@@ -128,6 +128,8 @@ let netBytesInWindow = 0;
 let netBytesOutWindow = 0;
 let netLastResetMs = performance.now();
 let lastNetKbPerSec = 0;
+let lastServerObjCount = null;
+let lastServerTickMs = null;
 let radarHeaderHitbox = { x: 0, y: 0, w: 0, h: 0 };
 
 function recordNetBytesIn(data) {
@@ -1697,6 +1699,12 @@ if (typeof onlineWorldSize !== 'number' || !Number.isFinite(onlineWorldSize) || 
 onlineWorldSize = data.worldSize;
 }
 }
+if (typeof data.serverObjCount === 'number' && Number.isFinite(data.serverObjCount)) {
+lastServerObjCount = data.serverObjCount;
+}
+if (typeof data.serverTickMs === 'number' && Number.isFinite(data.serverTickMs)) {
+lastServerTickMs = data.serverTickMs;
+}
 if (onlinePlayers.length === 0) onlinePlayers = rawPlayers;
 if (onlineBots.length === 0) onlineBots = rawBots;
 if (onlineShapes.length === 0) onlineShapes = rawShapes;
@@ -3138,25 +3146,13 @@ ctx.stroke();
 const totalPlayers = typeof totalOnlinePlayers === 'number' ? totalOnlinePlayers : getTotalServersOnlineCount();
 const playersText = `${totalPlayers} ${totalPlayers === 1 ? 'player' : 'players'}`;
 const rightEdge = x + size;
-const playersBaselineY = y - 6;
-const brandBaselineY = playersBaselineY - 19;
 ctx.textAlign = 'right';
 ctx.textBaseline = 'alphabetic';
 ctx.lineJoin = 'round';
-ctx.font = '700 18px "Ubuntu", sans-serif';
-ctx.lineWidth = 3.5;
-ctx.strokeStyle = '#2a2a2a';
-ctx.strokeText('tflanks.io', rightEdge, brandBaselineY);
-ctx.fillStyle = '#ffffff';
-ctx.fillText('tflanks.io', rightEdge, brandBaselineY);
-ctx.font = '700 12.5px "Ubuntu", sans-serif';
-ctx.lineWidth = 3;
-ctx.strokeStyle = '#2a2a2a';
-ctx.strokeText(playersText, rightEdge, playersBaselineY);
-ctx.fillStyle = '#ffffff';
-ctx.fillText(playersText, rightEdge, playersBaselineY);
 
-let headerTopY = brandBaselineY - 22;
+let playersBaselineY = y - 6;
+let brandBaselineY = playersBaselineY - 19;
+
 if (showDebugStats) {
     const activeShapesArr = useOnlineRender ? onlineShapes : shapes;
     const activeBulletsArr = useOnlineRender ? onlineBullets : bullets;
@@ -3165,34 +3161,63 @@ if (showDebugStats) {
     const objectCount = (activeShapesArr?.length || 0) + (activeBulletsArr?.length || 0) + (activeBotsArr?.length || 0) + (activePlayersArr?.length || 0);
     const curSrvStatus = (typeof selectedServer !== 'undefined' && selectedServer) ? serverStatuses.get(selectedServer.id) : null;
     const isSandboxLocal = typeof isLocalSandboxActive === 'function' && isLocalSandboxActive();
+    const serverObjCountVal = (!isSandboxLocal && typeof lastServerObjCount === 'number' && Number.isFinite(lastServerObjCount))
+        ? lastServerObjCount
+        : objectCount;
+    const serverTickText = (!isSandboxLocal && typeof lastServerTickMs === 'number' && Number.isFinite(lastServerTickMs))
+        ? `${Math.round(lastServerTickMs)}ms`
+        : '1ms';
     const pingText = isSandboxLocal
         ? 'Sandbox'
         : (curSrvStatus && typeof curSrvStatus.pingMs === 'number' ? `${curSrvStatus.pingMs} ms` : (onlineConnected ? 'local' : '--'));
-    const serverNameText = isSandboxLocal ? 'Sandbox' : ((typeof selectedServer !== 'undefined' && selectedServer && selectedServer.name) ? selectedServer.name : 'Localhost');
-    const timeAliveText = `${Math.max(0, (performance.now() - spawnTimestampMs) / 1000).toFixed(1)}s`;
-    const netText = `${lastNetKbPerSec.toFixed(2)} kb/s`;
+    const aliveSec = Math.max(0, (performance.now() - spawnTimestampMs) / 1000);
+    const aliveMins = Math.floor(aliveSec / 60);
+    const aliveRemSec = aliveSec - aliveMins * 60;
+    const timeAliveText = aliveMins > 0
+        ? `${aliveMins}m ${aliveRemSec.toFixed(2)}s`
+        : `${aliveRemSec.toFixed(2)}s`;
+    const netText = `${lastNetKbPerSec.toFixed(2)}kb/s`;
 
     const debugLines = [
-        `Server: ${serverNameText}`,
-        `Time Alive: ${timeAliveText}`,
-        `Objects: ${objectCount}`,
-        `Network: ${netText}`,
+        `FPS: ${Math.round(smoothFps)}`,
+        `Object Count: ${objectCount}`,
+        `Server Object Count: ${serverObjCountVal}`,
+        `Server Tick Time: ${serverTickText}`,
+        `Network Usage: ${netText}`,
         `Ping: ${pingText}`,
-        `FPS: ${Math.round(smoothFps)}`
+        `Time Alive: ${timeAliveText}`
     ];
+
     ctx.font = '700 12.5px "Ubuntu", sans-serif';
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#2a2a2a';
     ctx.fillStyle = '#ffffff';
-    let curY = brandBaselineY - 20;
     const lineStep = 15.5;
-    for (const line of debugLines) {
-        ctx.strokeText(line, rightEdge, curY);
-        ctx.fillText(line, rightEdge, curY);
+    let curY = y - 6;
+    for (let i = debugLines.length - 1; i >= 0; i--) {
+        ctx.strokeText(debugLines[i], rightEdge, curY);
+        ctx.fillText(debugLines[i], rightEdge, curY);
         curY -= lineStep;
     }
-    headerTopY = curY;
+    playersBaselineY = curY - 4;
+    brandBaselineY = playersBaselineY - 19;
 }
+
+ctx.font = '700 18px "Ubuntu", sans-serif';
+ctx.lineWidth = 3.5;
+ctx.strokeStyle = '#2a2a2a';
+ctx.strokeText('tflanks.io', rightEdge, brandBaselineY);
+ctx.fillStyle = '#ffffff';
+ctx.fillText('tflanks.io', rightEdge, brandBaselineY);
+
+ctx.font = '700 13.5px "Ubuntu", sans-serif';
+ctx.lineWidth = 3;
+ctx.strokeStyle = '#2a2a2a';
+ctx.strokeText(playersText, rightEdge, playersBaselineY);
+ctx.fillStyle = '#ffffff';
+ctx.fillText(playersText, rightEdge, playersBaselineY);
+
+const headerTopY = brandBaselineY - 22;
 radarHeaderHitbox = {
     x: x - 20,
     y: headerTopY,
