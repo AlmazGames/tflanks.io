@@ -3856,7 +3856,7 @@ setInterval(() => {
       };
 
       const includeCustomRoomId = isCustomRoom && p.alive === true && p.roomId === room.id;
-      const VIEW_RADIUS = 2100;
+      const VIEW_RADIUS = ['sniper', 'longshot', 'deadeye', 'dart'].includes(p.tankClass) ? 1850 : 1350;
       const camX = p.x;
       const camY = p.y;
       const visibleShapes = snap.shapes.filter(obj => Math.abs(obj.x - camX) <= VIEW_RADIUS && Math.abs(obj.y - camY) <= VIEW_RADIUS);
@@ -3892,7 +3892,7 @@ setInterval(() => {
         spectateTarget = fb;
       }
     }
-    const MENU_VIEW_RADIUS = 2200;
+    const MENU_VIEW_RADIUS = 1350;
     const menuShapes = ffaSnap.shapes.filter(obj => Math.abs(obj.x - spectateTarget.x) <= MENU_VIEW_RADIUS && Math.abs(obj.y - spectateTarget.y) <= MENU_VIEW_RADIUS);
     const menuBullets = ffaSnap.bullets.filter(obj => Math.abs(obj.x - spectateTarget.x) <= MENU_VIEW_RADIUS && Math.abs(obj.y - spectateTarget.y) <= MENU_VIEW_RADIUS);
     const serverObjCount = ffaRoom.shapes.length + ffaRoom.bullets.length + ffaRoom.bots.length + ffaRoom.players.size;
