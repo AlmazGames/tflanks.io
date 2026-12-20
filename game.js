@@ -1749,23 +1749,23 @@ if (typeof targetOnlineWorldSize === 'number' && Number.isFinite(targetOnlineWor
 if (typeof onlineWorldSize !== 'number' || !Number.isFinite(onlineWorldSize) || onlineWorldSize <= 0) {
 onlineWorldSize = targetOnlineWorldSize;
 } else {
-const wsAlpha = getFrameAlpha(dtSec, 14);
+const wsAlpha = 1 - Math.exp(-dtSec * 11);
 onlineWorldSize = lerpScalar(onlineWorldSize, targetOnlineWorldSize, wsAlpha, 0.05);
 }
 }
 if (typeof selfTargetPos.x === 'number' && typeof selfTargetPos.y === 'number') {
-const selfAlpha = getFrameAlpha(dtSec, 22);
-player.x = lerpScalar(player.x, selfTargetPos.x, selfAlpha, 0.03);
-player.y = lerpScalar(player.y, selfTargetPos.y, selfAlpha, 0.03);
+const interpAlpha = 1 - Math.exp(-dtSec * 14);
+player.x = lerpScalar(player.x, selfTargetPos.x, interpAlpha, 0.03);
+player.y = lerpScalar(player.y, selfTargetPos.y, interpAlpha, 0.03);
 }
 if (typeof selfTargetPos.hp === 'number') {
-const hpAlpha = getFrameAlpha(dtSec, 15);
+const hpAlpha = 1 - Math.exp(-dtSec * 14);
 player.displayHp = lerpScalar(player.displayHp, selfTargetPos.hp, hpAlpha, 0.05);
 }
-onlinePlayers = stepInterpolatedEntities(interpMaps.players, dtSec, 18, 22, 14);
-onlineBots = stepInterpolatedEntities(interpMaps.bots, dtSec, 18, 20, 14);
-onlineShapes = stepInterpolatedEntities(interpMaps.shapes, dtSec, 16, 18, 14);
-onlineBullets = stepInterpolatedEntities(interpMaps.bullets, dtSec, 26, 26, 20);
+onlinePlayers = stepInterpolatedEntities(interpMaps.players, dtSec, 11, 14, 11);
+onlineBots = stepInterpolatedEntities(interpMaps.bots, dtSec, 11, 14, 11);
+onlineShapes = stepInterpolatedEntities(interpMaps.shapes, dtSec, 11, 14, 11);
+onlineBullets = stepInterpolatedEntities(interpMaps.bullets, dtSec, 11, 14, 11);
 }
 let spectatorReconnectTimer = null;
 function connectSpectatorSocket() {
