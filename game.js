@@ -121,6 +121,42 @@ let playerNickname = localStorage.getItem('tflanks_nick') || '';
 let autofireEnabled = false;
 let autospinEnabled = false;
 let autoPassiveMode = false;
+let showDebugStats = false;
+let smoothFps = 60;
+let spawnTimestampMs = performance.now();
+let netBytesInWindow = 0;
+let netBytesOutWindow = 0;
+let netLastResetMs = performance.now();
+let lastNetKbPerSec = 0;
+let radarHeaderHitbox = { x: 0, y: 0, w: 0, h: 0 };
+
+function recordNetBytesIn(data) {
+    const len = typeof data === 'string' ? data.length : (data && data.byteLength ? data.byteLength : 0);
+    netBytesInWindow += len;
+}
+function recordNetBytesOut(data) {
+    const len = typeof data === 'string' ? data.length : (data && data.byteLength ? data.byteLength : 0);
+    netBytesOutWindow += len;
+}
+function updateNetUsageMetric(nowMs) {
+    const elapsed = nowMs - netLastResetMs;
+    if (elapsed >= 1000) {
+        const totalBytes = netBytesInWindow + netBytesOutWindow;
+        lastNetKbPerSec = (totalBytes / 1024) / (elapsed / 1000);
+        netBytesInWindow = 0;
+        netBytesOutWindow = 0;
+        netLastResetMs = nowMs;
+    }
+}
+function handleRadarHeaderTapOrClick(clientX, clientY) {
+    if (inMenu || isGameOver) return false;
+    const hb = radarHeaderHitbox;
+    if (hb.w > 0 && hb.h > 0 && clientX >= hb.x && clientX <= hb.x + hb.w && clientY >= hb.y && clientY <= hb.y + hb.h) {
+        showDebugStats = !showDebugStats;
+        return true;
+    }
+    return false;
+}
 const TOP_STACK_MAX = 5;
 const TOP_STACK_TOP_Y = 14;
 const TOP_STACK_PILL_H = 25;
@@ -1702,6 +1738,11 @@ clearTimeout(spectatorReconnectTimer);
 spectatorReconnectTimer = null;
 }
 const ws = new WebSocket(ONLINE_SERVER_URL);
+const _origWsSend = ws.send.bind(ws);
+ws.send = function(data) {
+    recordNetBytesOut(data);
+    return _origWsSend(data);
+};
 onlineSocket = ws;
 ws.addEventListener('open', () => {
 if (onlineSocket !== ws) return;
@@ -1713,6 +1754,7 @@ sendJoinPayload(ws, playerNickname || 'Tank', modeId);
 });
 ws.addEventListener('message', (ev) => {
 if (onlineSocket !== ws) return;
+recordNetBytesIn(ev.data);
 let data;
 try { data = JSON.parse(ev.data); } catch { return; }
 if (!data || !data.type) return;
@@ -3113,6 +3155,50 @@ ctx.strokeStyle = '#2a2a2a';
 ctx.strokeText(playersText, rightEdge, playersBaselineY);
 ctx.fillStyle = '#ffffff';
 ctx.fillText(playersText, rightEdge, playersBaselineY);
+
+let headerTopY = brandBaselineY - 22;
+if (showDebugStats) {
+    const activeShapesArr = useOnlineRender ? onlineShapes : shapes;
+    const activeBulletsArr = useOnlineRender ? onlineBullets : bullets;
+    const activeBotsArr = useOnlineRender ? onlineBots : worldBots;
+    const activePlayersArr = useOnlineRender ? onlinePlayers : [player];
+    const objectCount = (activeShapesArr?.length || 0) + (activeBulletsArr?.length || 0) + (activeBotsArr?.length || 0) + (activePlayersArr?.length || 0);
+    const curSrvStatus = (typeof selectedServer !== 'undefined' && selectedServer) ? serverStatuses.get(selectedServer.id) : null;
+    const isSandboxLocal = typeof isLocalSandboxActive === 'function' && isLocalSandboxActive();
+    const pingText = isSandboxLocal
+        ? 'Sandbox'
+        : (curSrvStatus && typeof curSrvStatus.pingMs === 'number' ? `${curSrvStatus.pingMs} ms` : (onlineConnected ? 'local' : '--'));
+    const serverNameText = isSandboxLocal ? 'Sandbox' : ((typeof selectedServer !== 'undefined' && selectedServer && selectedServer.name) ? selectedServer.name : 'Localhost');
+    const timeAliveText = `${Math.max(0, (performance.now() - spawnTimestampMs) / 1000).toFixed(1)}s`;
+    const netText = `${lastNetKbPerSec.toFixed(2)} kb/s`;
+
+    const debugLines = [
+        `Server: ${serverNameText}`,
+        `Time Alive: ${timeAliveText}`,
+        `Objects: ${objectCount}`,
+        `Network: ${netText}`,
+        `Ping: ${pingText}`,
+        `FPS: ${Math.round(smoothFps)}`
+    ];
+    ctx.font = '700 12.5px "Ubuntu", sans-serif';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#2a2a2a';
+    ctx.fillStyle = '#ffffff';
+    let curY = brandBaselineY - 20;
+    const lineStep = 15.5;
+    for (const line of debugLines) {
+        ctx.strokeText(line, rightEdge, curY);
+        ctx.fillText(line, rightEdge, curY);
+        curY -= lineStep;
+    }
+    headerTopY = curY;
+}
+radarHeaderHitbox = {
+    x: x - 20,
+    y: headerTopY,
+    w: size + 24,
+    h: y - headerTopY
+};
 ctx.restore();
 }
 function updateAndDrawToasts(ctx, dtSec = 1 / 60) {
@@ -3924,6 +4010,7 @@ score = 0;
 smoothProgress = 0;
 isGameOver = false;
 menuTriggeredOnDeath = false;
+spawnTimestampMs = performance.now();
 }
 rebuildWorldShapes();
 const joysticks = {
@@ -3937,7 +4024,7 @@ const rect = canvas.getBoundingClientRect();
 for (let touch of e.changedTouches) {
 const tapX = touch.clientX - rect.left;
 const tapY = touch.clientY - rect.top;
-if (handleSandboxUiTapOrClick(tapX, tapY) || handleClassCardTapOrClick(tapX, tapY) || handleUpgradeTapOrClick(tapX, tapY, true)) {
+if (handleRadarHeaderTapOrClick(tapX, tapY) || handleSandboxUiTapOrClick(tapX, tapY) || handleClassCardTapOrClick(tapX, tapY) || handleUpgradeTapOrClick(tapX, tapY, true)) {
 e.preventDefault();
 return;
 }
@@ -4089,6 +4176,8 @@ pushToast(autospinEnabled ? 'Autospin enabled.' : 'Autospin disabled.');
 } else if (e.code === 'KeyV' && !e.repeat) {
 autoPassiveMode = !autoPassiveMode;
 pushToast(autoPassiveMode ? 'Passive mode enabled.' : 'Passive mode disabled.');
+} else if (e.code === 'KeyL' && !e.repeat) {
+showDebugStats = !showDebugStats;
 } else if (e.code === 'Escape') {
 if (isCustomRoomMode()) {
 leaveCustomRoomToMenu(true);
@@ -4119,7 +4208,7 @@ player.angle = Math.atan2(e.clientY - height / 2, e.clientX - width / 2);
 });
 canvas.addEventListener('mousedown', (e) => {
 if (e.button !== 0 || inMenu || isGameOver) return;
-if (handleSandboxUiTapOrClick(e.clientX, e.clientY) || handleClassCardTapOrClick(e.clientX, e.clientY) || handleUpgradeTapOrClick(e.clientX, e.clientY)) return;
+if (handleRadarHeaderTapOrClick(e.clientX, e.clientY) || handleSandboxUiTapOrClick(e.clientX, e.clientY) || handleClassCardTapOrClick(e.clientX, e.clientY) || handleUpgradeTapOrClick(e.clientX, e.clientY)) return;
 mouseDown = true;
 });
 window.addEventListener('mouseup', (e) => {
@@ -5796,6 +5885,11 @@ function loop(nowMs = performance.now()) {
 const rawDtSec = (nowMs - lastFrameTimeMs) / 1000;
 lastFrameTimeMs = nowMs;
 const dtSec = Math.max(0.001, Math.min(0.05, rawDtSec || 1 / 60));
+if (rawDtSec > 0.001) {
+    const instFps = 1 / rawDtSec;
+    smoothFps = smoothFps * 0.9 + Math.min(240, instFps) * 0.1;
+}
+updateNetUsageMetric(nowMs);
 update(dtSec);
 draw(dtSec);
 syncClassPickerDom(nowMs);
