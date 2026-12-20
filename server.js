@@ -3739,8 +3739,8 @@ function serializeRoomWorld(room) {
 
   const publicShapes = room.shapes.map(s => [
     s.id,
-    Math.round(s.x),
-    Math.round(s.y),
+    Math.round(s.x * 10) / 10,
+    Math.round(s.y * 10) / 10,
     s.sides,
     Math.round(s.radius),
     Math.round(s.hp * 10) / 10,
@@ -3751,8 +3751,8 @@ function serializeRoomWorld(room) {
 
   const publicBullets = room.bullets.map(b => [
     b.id,
-    Math.round(b.x),
-    Math.round(b.y),
+    Math.round(b.x * 10) / 10,
+    Math.round(b.y * 10) / 10,
     Math.round(b.radius * 10) / 10,
     b.ownerId,
     b.team || 0
@@ -3783,7 +3783,7 @@ setInterval(() => {
     }
   }
   serverTickCounter++;
-  const sendAliveTick = (serverTickCounter % 3 !== 0);
+  const sendAliveTick = (serverTickCounter % 2 === 0);
   const sendMenuTick = (serverTickCounter % 5 === 0);
 
   const roomSnapshots = new Map();
