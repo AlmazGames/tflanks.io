@@ -2098,7 +2098,7 @@ return buildEvolutionCardDefs(curDef.evolutions);
 if (level >= TWIN_EVOLUTION_LEVEL && (selectedTankClass === 'twin' || selectedTankClass === 'flank_guard' || selectedTankClass === 'sniper' || selectedTankClass === 'heavy' || selectedTankClass === 'machine_gun' || selectedTankClass === 'auto_tank') && !tier30ChoiceDismissed) {
 return buildEvolutionCardDefs(curDef.evolutions);
 }
-if (level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater' || selectedTankClass === 'sprayer' || selectedTankClass === 'auto_3' || selectedTankClass === 'warden' || selectedTankClass === 'trio' || selectedTankClass === 'twin_auto') && !tier45ChoiceDismissed) {
+if (level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater' || selectedTankClass === 'sprayer' || selectedTankClass === 'auto_3' || selectedTankClass === 'warden' || selectedTankClass === 'trio' || selectedTankClass === 'twin_auto' || selectedTankClass === 'triple_shot') && !tier45ChoiceDismissed) {
 return buildEvolutionCardDefs(curDef.evolutions);
 }
 return null;
