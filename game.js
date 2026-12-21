@@ -6308,6 +6308,36 @@ drawBotGun(0 - (bBs ? bBs.wingRearRecoil[w] : bRecoil), -10.5, 42, 21, 3);
 ctx.restore();
 }
 drawBotGun(0 - bRecoil, -10.5, 43, 21, 3);
+} else if (botClass === 'triple_shot') {
+const spread = 0.65;
+for (const a of [-spread, spread]) {
+ctx.save();
+ctx.rotate(a);
+drawBotGun(0 - bRecoil, -9.5, 43, 19, 2.5);
+ctx.restore();
+}
+drawBotGun(0 - bRecoil, -9.5, 43, 19, 2.5);
+} else if (botClass === 'twin_auto' || botClass === 'overwatch') {
+drawBotGun(0 - (bBs ? bBs.twinRecoilTop : bRecoil), -18.5, 44, 18.5, 2.5);
+drawBotGun(0 - (bBs ? bBs.twinRecoilBot : bRecoil), 0, 44, 18.5, 2.5);
+} else if (botClass === 'trio' || botClass === 'trio_auto') {
+const tRec = (bBs && Array.isArray(bBs.trioRecoils) && bBs.trioRecoils.length === 3) ? bBs.trioRecoils : [bRecoil, bRecoil, bRecoil];
+drawBotGun(0 - tRec[0], -18.5, 42, 16, 2.5);
+drawBotGun(0 - tRec[1], 2.5, 42, 16, 2.5);
+drawBotGun(0 - tRec[2], -8.5, 49, 17, 2.5);
+} else if (botClass === 'rearplet') {
+const tRec = (bBs && Array.isArray(bBs.trioRecoils) && bBs.trioRecoils.length === 3) ? bBs.trioRecoils : [bRecoil, bRecoil, bRecoil];
+drawBotGun(0 - tRec[0], -18.5, 42, 16, 2.5);
+drawBotGun(0 - tRec[1], 2.5, 42, 16, 2.5);
+drawBotGun(0 - tRec[2], -8.5, 49, 17, 2.5);
+ctx.save();
+ctx.rotate(Math.PI);
+drawBotGun(0 - (bBs ? bBs.flankRecoilBack : bBackRecoil), -9.5, 39, 19, 3);
+ctx.restore();
+} else if (botClass === 'penta_shot') {
+drawPentaShotBarrels(ctx, bRecoil, 1.0, 5, 30);
+} else if (botClass === 'spread_shot') {
+drawSpreadShotBarrels(ctx, bRecoil, 1.0, 5, 30);
 } else if (botClass === 'auto_3' || botClass === 'heavy_3' || botClass === 'auto_5') {
 // Multi-turret class has no front gun; turrets drawn under the body below
 } else {
@@ -6527,6 +6557,36 @@ drawNetGun(0 - (opBs ? opBs.wingRearRecoil[w] : opRecoil), -10.5, 42, 21, 3);
 ctx.restore();
 }
 drawNetGun(0 - opRecoil, -10.5, 43, 21, 3);
+} else if (opClass === 'triple_shot') {
+const spread = 0.65;
+for (const a of [-spread, spread]) {
+ctx.save();
+ctx.rotate(a);
+drawNetGun(0 - opRecoil, -9.5, 43, 19, 2.5);
+ctx.restore();
+}
+drawNetGun(0 - opRecoil, -9.5, 43, 19, 2.5);
+} else if (opClass === 'twin_auto' || opClass === 'overwatch') {
+drawNetGun(0 - (opBs ? opBs.twinRecoilTop : opRecoil), -18.5, 44, 18.5, 2.5);
+drawNetGun(0 - (opBs ? opBs.twinRecoilBot : opRecoil), 0, 44, 18.5, 2.5);
+} else if (opClass === 'trio' || opClass === 'trio_auto') {
+const tRec = (opBs && Array.isArray(opBs.trioRecoils) && opBs.trioRecoils.length === 3) ? opBs.trioRecoils : [opRecoil, opRecoil, opRecoil];
+drawNetGun(0 - tRec[0], -18.5, 42, 16, 2.5);
+drawNetGun(0 - tRec[1], 2.5, 42, 16, 2.5);
+drawNetGun(0 - tRec[2], -8.5, 49, 17, 2.5);
+} else if (opClass === 'rearplet') {
+const tRec = (opBs && Array.isArray(opBs.trioRecoils) && opBs.trioRecoils.length === 3) ? opBs.trioRecoils : [opRecoil, opRecoil, opRecoil];
+drawNetGun(0 - tRec[0], -18.5, 42, 16, 2.5);
+drawNetGun(0 - tRec[1], 2.5, 42, 16, 2.5);
+drawNetGun(0 - tRec[2], -8.5, 49, 17, 2.5);
+ctx.save();
+ctx.rotate(Math.PI);
+drawNetGun(0 - (opBs ? opBs.flankRecoilBack : opRecoil), -9.5, 39, 19, 3);
+ctx.restore();
+} else if (opClass === 'penta_shot') {
+drawPentaShotBarrels(ctx, opRecoil, 1.0, 5, 30);
+} else if (opClass === 'spread_shot') {
+drawSpreadShotBarrels(ctx, opRecoil, 1.0, 5, 30);
 } else if (opClass === 'auto_3' || opClass === 'heavy_3' || opClass === 'auto_5') {
 // Multi-turret class has no front gun; turrets drawn under the body below
 } else {
