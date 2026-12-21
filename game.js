@@ -96,7 +96,7 @@ name: 'Free For All',
 sub: 'Классический спокойный мир',
 bg: '#e05a5b',
 border: '#963839',
-worldSize: 2400,
+worldSize: 4800,
 shapeCount: 65,
 ramMult: 1.0,
 regenMult: 1.0
@@ -1368,7 +1368,7 @@ let onlineWorldSize = null;
 let targetOnlineWorldSize = null;
 let lastInputSendTime = 0;
 let lastFrameTimeMs = performance.now();
-const DEFAULT_WORLD_SIZE = 2400;
+const DEFAULT_WORLD_SIZE = 4800;
 const spectatorCam = {
 x: DEFAULT_WORLD_SIZE / 2,
 y: DEFAULT_WORLD_SIZE / 2,
