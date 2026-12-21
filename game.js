@@ -5134,14 +5134,14 @@ if (s.y > getWorldSize() - s.radius) { s.y = getWorldSize() - s.radius; s.vy *= 
 }
 }
 function update(dtSec = 1 / 60) {
+if (inMenu === true) {
+return;
+}
 if (!onlineConnected) {
 updateLeaderboardBots();
 }
 updateSmoothStatLevels();
 updateClassCardsAnimation();
-if (inMenu === true) {
-return;
-}
 if (sandboxPickerOpen || onlineWaitingState) {
 if (!isOnlineMatchActive()) updateAmbientShapes();
 else stepOnlineInterpolation(dtSec);
@@ -6040,28 +6040,13 @@ player.hp = Math.min(player.maxHp, player.hp + getEffectiveRegenPerTick() * acti
 }
 }
 function draw(dtSec = 1 / 60) {
-ctx.save();
-ctx.scale(dpr, dpr);
 ctx.fillStyle = '#dcdcdc';
-ctx.fillRect(0, 0, width, height);
+ctx.fillRect(0, 0, canvas.width, canvas.height);
 if (inMenu === true) {
-const gridSize = 45;
-ctx.strokeStyle = 'rgba(0, 0, 0, 0.05)';
-ctx.lineWidth = 2;
-ctx.beginPath();
-for (let x = 0; x <= width; x += gridSize) {
-ctx.moveTo(x, 0);
-ctx.lineTo(x, height);
-}
-for (let y = 0; y <= height; y += gridSize) {
-ctx.moveTo(0, y);
-ctx.lineTo(width, y);
-}
-ctx.stroke();
-updateAndDrawToasts(ctx, dtSec);
-ctx.restore();
 return;
 }
+ctx.save();
+ctx.scale(dpr, dpr);
 function getActiveArenaWorldSize() {
 if (inMenu) {
 if (onlineConnected && typeof onlineWorldSize === 'number' && Number.isFinite(onlineWorldSize) && onlineWorldSize > 0) {
