@@ -14,7 +14,7 @@ const STATIC_FILES = {
   '/game.js': { file: 'game.js', contentType: 'application/javascript; charset=utf-8' }
 };
 const BASE_WORLD_SIZE = 4800;
-const MAX_WORLD_SIZE = 8000;
+const MAX_WORLD_SIZE = 4800;
 const BASE_SHAPE_COUNT = 65;
 const CUSTOM_WORLD_SIZE = 600;
 const CUSTOM_SHAPE_COUNT = 12;
@@ -2150,49 +2150,9 @@ function updateRoomWorldSizeAndShapes(room) {
     return;
   }
 
-  // Прилив-отлив в FFA и Sandbox
-  let alivePlayersCount = 0;
-  for (const p of room.players.values()) {
-    if (p.alive === true) alivePlayersCount++;
-  }
-
-  const targetWorldSize = Math.min(
-    MAX_WORLD_SIZE,
-    BASE_WORLD_SIZE + Math.max(0, alivePlayersCount - 1) * 400
-  );
-
-  if (room.worldSize < targetWorldSize) {
-    room.worldSize = Math.min(targetWorldSize, room.worldSize + 2);
-  } else if (room.worldSize > targetWorldSize) {
-    room.worldSize = Math.max(targetWorldSize, room.worldSize - 2);
-  }
-
-  const targetShapeCount = Math.round(BASE_SHAPE_COUNT * ((room.worldSize / BASE_WORLD_SIZE) ** 2));
-
-  if (room.shapes.length < targetShapeCount) {
-    room.shapes.push(createShapeForWorld(room.worldSize, null, false, room));
-  } else if (room.shapes.length > targetShapeCount) {
-    let removeIdx = -1;
-    let bestSides = Infinity;
-    for (let i = room.shapes.length - 1; i >= 0; i--) {
-      const s = room.shapes[i];
-      if ((s.totalDamageTaken || 0) <= 0 && s.sides < bestSides) {
-        bestSides = s.sides;
-        removeIdx = i;
-        if (bestSides === 3) break;
-      }
-    }
-    if (removeIdx === -1) {
-      for (let i = room.shapes.length - 1; i >= 0; i--) {
-        if (room.shapes[i].sides < bestSides) {
-          bestSides = room.shapes[i].sides;
-          removeIdx = i;
-        }
-      }
-    }
-    if (removeIdx !== -1) {
-      room.shapes.splice(removeIdx, 1);
-    }
+  room.worldSize = 4800;
+  while (room.shapes.length < 65) {
+    room.shapes.push(createShapeForWorld(4800, null, false, room));
   }
 }
 
