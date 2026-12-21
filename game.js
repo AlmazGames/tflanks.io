@@ -1709,6 +1709,9 @@ function isOnlineMatchActive() {
 const modeId = GAME_MODES[currentModeIndex]?.id;
 return (modeId === 'ffa' || modeId === '2tdm' || isCustomRoomMode()) && Boolean(ONLINE_SERVER_URL);
 }
+function isOnlineFfaActive() {
+  return isOnlineMatchActive();
+}
 let selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
 function syncClientFromServerState(data) {
 onlineSelfId = data.selfId;
