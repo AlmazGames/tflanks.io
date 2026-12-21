@@ -4,7 +4,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 8080;
-const DEV_SECRET_CODE = String(process.env.DEV_SECRET_CODE || 'tflanks_dev_2026').trim();
+const DEV_SECRET_CODE = String(process.env.DEV_SECRET_CODE || '').trim();
 const INDEX_PATH = path.join(__dirname, 'index.html');
 const STATIC_FILES = {
   '/': { file: 'index.html', contentType: 'text/html; charset=utf-8' },
@@ -13,8 +13,8 @@ const STATIC_FILES = {
   '/tanks.js': { file: 'tanks.js', contentType: 'application/javascript; charset=utf-8' },
   '/game.js': { file: 'game.js', contentType: 'application/javascript; charset=utf-8' }
 };
-const BASE_WORLD_SIZE = 2400;
-const MAX_WORLD_SIZE = 6000;
+const BASE_WORLD_SIZE = 4800;
+const MAX_WORLD_SIZE = 8000;
 const BASE_SHAPE_COUNT = 65;
 const CUSTOM_WORLD_SIZE = 600;
 const CUSTOM_SHAPE_COUNT = 12;
