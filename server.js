@@ -4135,7 +4135,7 @@ function serializeRoomWorld(room) {
 let serverTickCounter = 0;
 
 setInterval(() => {
-  if (wss.clients.size === 0) return;
+  if (wss.clients.size === 0 || getActivePlayersCount() === 0) return;
   const tickStart = performance.now();
   stepPhysics();
   const serverTickMs = Math.max(1, Math.round((performance.now() - tickStart) * 10) / 10);
@@ -4149,7 +4149,6 @@ setInterval(() => {
   }
   serverTickCounter++;
   const sendAliveTick = (serverTickCounter % 2 === 0);
-  const sendMenuTick = (serverTickCounter % 5 === 0);
 
   const roomSnapshots = new Map();
   for (const room of rooms.values()) {
@@ -4168,7 +4167,7 @@ setInterval(() => {
     for (const p of room.players.values()) {
       if (p.ws.readyState !== 1) continue;
       if (p.alive && !sendAliveTick) continue;
-      if (!p.alive && !sendMenuTick) continue;
+      if (!p.alive) continue;
 
       const isRoomOwner = isCustomRoom ? (room.ownerId === p.id) : false;
       const selfSnapshot = {
@@ -4259,42 +4258,6 @@ setInterval(() => {
     }
   }
 
-  if (sendMenuTick) {
-    const ffaSnap = roomSnapshots.get('ffa') || serializeRoomWorld(ffaRoom);
-    let spectateTarget = { x: ffaRoom.worldSize / 2, y: ffaRoom.worldSize / 2, score: -1 };
-    for (const fp of ffaSnap.players) {
-      if ((fp.score || 0) > spectateTarget.score) {
-        spectateTarget = fp;
-      }
-    }
-    for (const fb of ffaSnap.bots) {
-      if ((fb.score || 0) > spectateTarget.score) {
-        spectateTarget = fb;
-      }
-    }
-    const menuHalfW = 1150;
-    const menuHalfH = 720;
-    const menuShapes = ffaSnap.shapes.filter(obj => Math.abs(obj[1] - spectateTarget.x) <= menuHalfW && Math.abs(obj[2] - spectateTarget.y) <= menuHalfH);
-    const menuBullets = ffaSnap.bullets.filter(obj => Math.abs(obj[1] - spectateTarget.x) <= menuHalfW && Math.abs(obj[2] - spectateTarget.y) <= menuHalfH);
-    const serverObjCount = ffaRoom.shapes.length + ffaRoom.bullets.length + ffaRoom.bots.length + ffaRoom.players.size;
-    for (const p of players.values()) {
-      if (!p.alive && !p.roomId && p.ws && p.ws.readyState === 1) {
-        try {
-          p.ws.send(JSON.stringify({
-            type: 'state',
-            selfId: p.id,
-            worldSize: ffaSnap.worldSize,
-            players: ffaSnap.players,
-            bots: ffaSnap.bots,
-            shapes: menuShapes,
-            bullets: menuBullets,
-            serverObjCount,
-            serverTickMs
-          }));
-        } catch {}
-      }
-    }
-  }
 }, 1000 / TICK_RATE);
 
 server.listen(PORT, () => {
