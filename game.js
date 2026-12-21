@@ -1706,9 +1706,6 @@ if (show) connectingOverlayEl.classList.add('visible');
 else connectingOverlayEl.classList.remove('visible');
 }
 function isOnlineMatchActive() {
-return GAME_MODES[currentModeIndex]?.id === 'ffa' && Boolean(ONLINE_SERVER_URL);
-}
-function isOnlineMatchActive() {
 const modeId = GAME_MODES[currentModeIndex]?.id;
 return (modeId === 'ffa' || modeId === '2tdm' || isCustomRoomMode()) && Boolean(ONLINE_SERVER_URL);
 }
@@ -2144,7 +2141,9 @@ const joinNick = nick || 'Tank';
 if (onlineSocket && onlineSocket.readyState === WebSocket.OPEN) {
 onlineConnected = true;
 inMenu = false;
-menuOverlay.classList.add('hidden');
+isGameOver = false;
+player.alive = true;
+if (menuOverlay) menuOverlay.classList.add('hidden');
 updateCustomGamesButtonVisibility();
 onlineWaitingState = false;
 setConnectingOverlay(false);
@@ -2155,7 +2154,9 @@ return;
 if (onlineSocket && onlineSocket.readyState === WebSocket.CONNECTING) {
 const pendingWs = onlineSocket;
 inMenu = false;
-menuOverlay.classList.add('hidden');
+isGameOver = false;
+player.alive = true;
+if (menuOverlay) menuOverlay.classList.add('hidden');
 updateCustomGamesButtonVisibility();
 onlineWaitingState = true;
 setConnectingOverlay(true);
@@ -2174,7 +2175,9 @@ return;
 clearInterpolationBuffers();
 onlineConnected = false;
 inMenu = false;
-menuOverlay.classList.add('hidden');
+isGameOver = false;
+player.alive = true;
+if (menuOverlay) menuOverlay.classList.add('hidden');
 onlineWaitingState = true;
 setConnectingOverlay(true);
 connectSpectatorSocket();
@@ -2277,13 +2280,14 @@ spectatorCam.y = prevCamY;
 }
 spectatorCam.zoom = prevCamZoom;
 spectatorCam.handoverBlend = 0;
+inMenu = false;
+isGameOver = false;
 player.alive = true;
 player.hp = player.maxHp || 100;
+if (menuOverlay) menuOverlay.classList.add('hidden');
 if (isOnlineMatchActive()) {
 connectOnlineFfa(playerNickname);
 } else {
-inMenu = false;
-menuOverlay.classList.add('hidden');
 updateCustomGamesButtonVisibility();
 onlineWaitingState = false;
 setConnectingOverlay(false);
@@ -5135,7 +5139,7 @@ updateLeaderboardBots();
 }
 updateSmoothStatLevels();
 updateClassCardsAnimation();
-if (inMenu) {
+if (inMenu === true) {
 return;
 }
 if (sandboxPickerOpen || onlineWaitingState) {
@@ -6040,7 +6044,7 @@ ctx.save();
 ctx.scale(dpr, dpr);
 ctx.fillStyle = '#dcdcdc';
 ctx.fillRect(0, 0, width, height);
-if (inMenu) {
+if (inMenu === true) {
 const gridSize = 45;
 ctx.strokeStyle = 'rgba(0, 0, 0, 0.05)';
 ctx.lineWidth = 2;
