@@ -93,7 +93,7 @@ const GAME_MODES = [
 {
 id: 'ffa',
 name: 'Free For All',
-sub: 'Классический спокойный мир',
+sub: '',
 bg: '#e05a5b',
 border: '#963839',
 worldSize: 4800,
@@ -104,9 +104,9 @@ regenMult: 1.0
 {
 id: '2tdm',
 name: '2 TDM',
-sub: 'Командный бой: Синие против Красных',
-bg: '#4a90e2',
-border: '#2c5d99',
+sub: '',
+bg: '#52c973',
+border: '#328a4b',
 worldSize: 4800,
 shapeCount: 65,
 ramMult: 1.0,
@@ -115,7 +115,7 @@ regenMult: 1.0
 {
 id: 'sandbox',
 name: 'Sandbox',
-sub: 'Малая арена и выбор любого танка',
+sub: '',
 bg: '#f2c94c',
 border: '#9e7d19',
 worldSize: 1350,
@@ -421,7 +421,8 @@ sendWsMessage({ type: 'dev_cmd', cmd });
 function updateModeUI() {
 const mode = GAME_MODES[currentModeIndex];
 modeNameEl.textContent = mode.name;
-modeSubEl.textContent = mode.sub;
+modeSubEl.textContent = mode.sub || '';
+modeSubEl.style.display = mode.sub ? '' : 'none';
 gamemodeBox.style.background = mode.bg;
 gamemodeBox.style.borderColor = mode.border || '#9e3d3e';
 }
@@ -1704,7 +1705,7 @@ if (!connectingOverlayEl) return;
 if (show) connectingOverlayEl.classList.add('visible');
 else connectingOverlayEl.classList.remove('visible');
 }
-function isOnlineFfaActive() {
+function isOnlineMatchActive() {
 return GAME_MODES[currentModeIndex]?.id === 'ffa' && Boolean(ONLINE_SERVER_URL);
 }
 function isOnlineMatchActive() {
@@ -2275,7 +2276,7 @@ spectatorCam.x = prevCamX;
 spectatorCam.y = prevCamY;
 }
 spectatorCam.zoom = prevCamZoom;
-spectatorCam.handoverBlend = isLocalSandboxStart ? 0 : 1.0;
+spectatorCam.handoverBlend = 0;
 player.alive = true;
 player.hp = player.maxHp || 100;
 if (isOnlineMatchActive()) {
@@ -2763,7 +2764,7 @@ function drawHealthBar(ctx, x, y, width, height, hp, maxHp, color) {
 if (hp >= maxHp - 0.1 || hp <= 0.05) return;
 const ratio = Math.max(0, Math.min(1, hp / maxHp));
 const r = height / 2;
-const barColor = color === '#86e374' ? '#00b2e1' : color;
+const barColor = color;
 ctx.save();
 ctx.beginPath();
 ctx.roundRect(x - width / 2, y, width, height, r);
@@ -3040,7 +3041,7 @@ bot.wanderAngle = toEnemy + bot.orbitDir * 1.25;
 bot.combatTarget = null;
 let bestShape = null;
 let bestScore = Infinity;
-const activeRenderShapes = (isOnlineFfaActive() && onlineConnected) ? onlineShapes : shapes;
+const activeRenderShapes = (isOnlineMatchActive() && onlineConnected) ? onlineShapes : shapes;
 for (const s of activeRenderShapes) {
 if (s.dying) continue;
 const d = Math.hypot(s.x - bot.x, s.y - bot.y);
@@ -5135,16 +5136,10 @@ updateLeaderboardBots();
 updateSmoothStatLevels();
 updateClassCardsAnimation();
 if (inMenu) {
-if (onlineConnected) {
-stepOnlineInterpolation(dtSec);
-} else {
-updateAmbientShapes();
-}
-updateSpectatorCamera(dtSec);
 return;
 }
 if (sandboxPickerOpen || onlineWaitingState) {
-if (!isOnlineFfaActive()) updateAmbientShapes();
+if (!isOnlineMatchActive()) updateAmbientShapes();
 else stepOnlineInterpolation(dtSec);
 return;
 }
@@ -5160,7 +5155,7 @@ spectatorCam.handoverBlend = 0;
 if (isGameOver) {
 player.deathAlpha = Math.max(0, player.deathAlpha - 0.022);
 player.displayHp += (0 - player.displayHp) * 0.25;
-if (!isOnlineFfaActive()) updateAmbientShapes();
+if (!isOnlineMatchActive()) updateAmbientShapes();
 else stepOnlineInterpolation(dtSec);
 if (!menuTriggeredOnDeath && player.deathAlpha <= 0.2) {
 menuTriggeredOnDeath = true;
@@ -6045,6 +6040,24 @@ ctx.save();
 ctx.scale(dpr, dpr);
 ctx.fillStyle = '#dcdcdc';
 ctx.fillRect(0, 0, width, height);
+if (inMenu) {
+const gridSize = 45;
+ctx.strokeStyle = 'rgba(0, 0, 0, 0.05)';
+ctx.lineWidth = 2;
+ctx.beginPath();
+for (let x = 0; x <= width; x += gridSize) {
+ctx.moveTo(x, 0);
+ctx.lineTo(x, height);
+}
+for (let y = 0; y <= height; y += gridSize) {
+ctx.moveTo(0, y);
+ctx.lineTo(width, y);
+}
+ctx.stroke();
+updateAndDrawToasts(ctx, dtSec);
+ctx.restore();
+return;
+}
 function getActiveArenaWorldSize() {
 if (inMenu) {
 if (onlineConnected && typeof onlineWorldSize === 'number' && Number.isFinite(onlineWorldSize) && onlineWorldSize > 0) {
@@ -6173,7 +6186,8 @@ ctx.restore();
 drawActiveTankBodyAndBarrels(ctx, player.x, player.y, player.angle, selectedTankClass, player.color, player.recoilOffset, flankRecoilBack);
 }
 if (!isGameOver) {
-drawHealthBar(ctx, player.x, player.y + player.radius + 14, 52, 9, player.displayHp, player.maxHp, '#86e374');
+const selfHpColor = GAME_MODES[currentModeIndex]?.id === '2tdm' ? (player.color || '#00b2e1') : '#86e374';
+drawHealthBar(ctx, player.x, player.y + player.radius + 14, 52, 9, player.displayHp, player.maxHp, selfHpColor);
 drawPlayerChatBubbles(ctx, 'self_' + (onlineSelfId || 'player'), player.x, player.y, player.radius, false, player.chatMessages, true, lastFrameTimeMs, dtSec);
 }
 }
@@ -6411,7 +6425,8 @@ ctx.textAlign = 'center';
 ctx.textBaseline = 'bottom';
 drawStyledNickText(ctx, bot.name, 0, -bRadius - 10, 3.5, true);
 ctx.restore();
-drawHealthBar(ctx, bot.x, bot.y + bRadius + 14, 52, 9, bot.displayHp ?? bot.hp, bot.maxHp, '#fc7677');
+const botHpColor = GAME_MODES[currentModeIndex]?.id === '2tdm' ? bColor : '#fc7677';
+drawHealthBar(ctx, bot.x, bot.y + bRadius + 14, 52, 9, bot.displayHp ?? bot.hp, bot.maxHp, botHpColor);
 drawPlayerChatBubbles(ctx, 'bot_' + bot.id, bot.x, bot.y, bRadius, true, bot.chatMessages, false, lastFrameTimeMs, dtSec);
 }
 const renderNetBullets = useOnlineRender ? onlineBullets : botBullets;
@@ -6660,7 +6675,8 @@ ctx.textAlign = 'center';
 ctx.textBaseline = 'bottom';
 drawStyledNickText(ctx, op.name || 'Tank', 0, -opRadius - 10, 3.5, false, Boolean(op.isDev));
 ctx.restore();
-drawHealthBar(ctx, op.x, op.y + opRadius + 14, 52, 9, op.hp, op.maxHp || 100, '#fc7677');
+const opHpColor = GAME_MODES[currentModeIndex]?.id === '2tdm' ? opColor : '#fc7677';
+drawHealthBar(ctx, op.x, op.y + opRadius + 14, 52, 9, op.hp, op.maxHp || 100, opHpColor);
 drawPlayerChatBubbles(ctx, 'player_' + op.id, op.x, op.y, opRadius, true, op.chatMessages, false, lastFrameTimeMs, dtSec);
 }
 }
