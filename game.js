@@ -102,6 +102,17 @@ ramMult: 1.0,
 regenMult: 1.0
 },
 {
+id: '2tdm',
+name: '2 TDM',
+sub: 'Командный бой: Синие против Красных',
+bg: '#4a90e2',
+border: '#2c5d99',
+worldSize: 4800,
+shapeCount: 65,
+ramMult: 1.0,
+regenMult: 1.0
+},
+{
 id: 'sandbox',
 name: 'Sandbox',
 sub: 'Малая арена и выбор любого танка',
@@ -1342,7 +1353,7 @@ if (st && st.online === true) {
 total += Math.max(0, Number(st.players) || 0);
 }
 }
-const isPlayingOnline = !inMenu && !isGameOver && player.alive !== false && (isOnlineFfaActive() || isCustomRoomMode()) && onlineConnected;
+const isPlayingOnline = !inMenu && !isGameOver && player.alive !== false && isOnlineMatchActive() && onlineConnected;
 if (isPlayingOnline && total < 1) {
 total = 1;
 }
@@ -1696,6 +1707,10 @@ else connectingOverlayEl.classList.remove('visible');
 function isOnlineFfaActive() {
 return GAME_MODES[currentModeIndex]?.id === 'ffa' && Boolean(ONLINE_SERVER_URL);
 }
+function isOnlineMatchActive() {
+const modeId = GAME_MODES[currentModeIndex]?.id;
+return (modeId === 'ffa' || modeId === '2tdm' || isCustomRoomMode()) && Boolean(ONLINE_SERVER_URL);
+}
 let selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
 function syncClientFromServerState(data) {
 onlineSelfId = data.selfId;
@@ -1709,6 +1724,7 @@ player.x = data.self.x;
 player.y = data.self.y;
 }
 if (typeof data.self.alive === 'boolean') player.alive = data.self.alive;
+if (typeof data.self.color === 'string' && data.self.color) player.color = data.self.color;
 player.chatMessages = Array.isArray(data.self.chatMessages) ? data.self.chatMessages : [];
 player.hp = data.self.hp;
 player.maxHp = data.self.maxHp;
@@ -1912,7 +1928,7 @@ if (onlineShapes.length === 0) onlineShapes = rawShapes;
 if (onlineBullets.length === 0) onlineBullets = rawBullets;
 }
 function stepOnlineInterpolation(dtSec) {
-const onlineLive = (inMenu || isOnlineFfaActive()) && onlineConnected;
+const onlineLive = (inMenu || isOnlineMatchActive()) && onlineConnected;
 if (!onlineLive) return;
 if (typeof targetOnlineWorldSize === 'number' && Number.isFinite(targetOnlineWorldSize) && targetOnlineWorldSize > 0) {
 if (typeof onlineWorldSize !== 'number' || !Number.isFinite(onlineWorldSize) || onlineWorldSize <= 0) {
@@ -1956,7 +1972,7 @@ onlineSocket = ws;
 ws.addEventListener('open', () => {
 if (onlineSocket !== ws) return;
 onlineConnected = true;
-if (!inMenu && (isOnlineFfaActive() || isCustomRoomMode())) {
+if (!inMenu && isOnlineMatchActive()) {
 const modeId = GAME_MODES[currentModeIndex]?.id || 'ffa';
 sendJoinPayload(ws, playerNickname || 'Tank', modeId);
 }
@@ -1974,7 +1990,7 @@ if (typeof data.worldSize === 'number' && Number.isFinite(data.worldSize) && dat
 onlineWorldSize = data.worldSize;
 targetOnlineWorldSize = data.worldSize;
 }
-if (!inMenu && (isOnlineFfaActive() || isCustomRoomMode())) {
+if (!inMenu && isOnlineMatchActive()) {
 const modeId = GAME_MODES[currentModeIndex]?.id || 'ffa';
 sendJoinPayload(ws, playerNickname || 'Tank', modeId);
 }
@@ -2035,7 +2051,7 @@ closeRoomSettingsPopover();
 if (inMenu && data.self && Number(data.self.respawnLevel) > 1) {
 setRespawnHintLevel(data.self.respawnLevel);
 }
-if (!inMenu && (isOnlineFfaActive() || isCustomRoomMode()) && isSelfAlive) {
+if (!inMenu && isOnlineMatchActive() && isSelfAlive) {
 onlineWaitingState = false;
 setConnectingOverlay(false);
 }
@@ -2087,14 +2103,14 @@ menuTriggeredOnDeath = false;
 });
 ws.addEventListener('close', () => {
 onlineConnected = false;
-if (!inMenu && isOnlineFfaActive()) {
+if (!inMenu && isOnlineMatchActive()) {
 onlineWaitingState = true;
 setConnectingOverlay(true);
 }
 if (!spectatorReconnectTimer) {
 spectatorReconnectTimer = setTimeout(() => {
 spectatorReconnectTimer = null;
-if (inMenu || isOnlineFfaActive()) {
+if (inMenu || isOnlineMatchActive()) {
 connectSpectatorSocket();
 }
 }, 1500);
@@ -2102,7 +2118,7 @@ connectSpectatorSocket();
 });
 ws.addEventListener('error', () => {
 onlineConnected = false;
-if (!inMenu && isOnlineFfaActive()) {
+if (!inMenu && isOnlineMatchActive()) {
 onlineWaitingState = true;
 setConnectingOverlay(true);
 }
@@ -2145,7 +2161,7 @@ setConnectingOverlay(true);
 pendingWs.addEventListener('open', () => {
 if (onlineSocket !== pendingWs || pendingWs.readyState !== WebSocket.OPEN) return;
 onlineConnected = true;
-if (!inMenu && isOnlineFfaActive()) {
+if (!inMenu && isOnlineMatchActive()) {
 sendJoinPayload(pendingWs, joinNick, modeId);
 refreshHudOnJoin();
 onlineWaitingState = false;
@@ -2214,7 +2230,7 @@ autospinEnabled = false;
 autoPassiveMode = false;
 toasts.length = 0;
 selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
-const isLocalSandboxStart = !isOnlineFfaActive() && !isCustomRoomMode() && GAME_MODES[currentModeIndex]?.id === 'sandbox';
+const isLocalSandboxStart = !isOnlineMatchActive() && !isCustomRoomMode() && GAME_MODES[currentModeIndex]?.id === 'sandbox';
 if (isLocalSandboxStart) {
 localSandboxActive = true;
 customRoomState.active = false;
@@ -2240,7 +2256,7 @@ player.recoilVx = 0;
 player.recoilVy = 0;
 spectatorCam.x = player.x;
 spectatorCam.y = player.y;
-} else if (!isOnlineFfaActive()) {
+} else if (!isOnlineMatchActive()) {
 localSandboxActive = false;
 clearInterpolationBuffers();
 rebuildWorldShapes();
@@ -2262,7 +2278,7 @@ spectatorCam.zoom = prevCamZoom;
 spectatorCam.handoverBlend = isLocalSandboxStart ? 0 : 1.0;
 player.alive = true;
 player.hp = player.maxHp || 100;
-if (isOnlineFfaActive()) {
+if (isOnlineMatchActive()) {
 connectOnlineFfa(playerNickname);
 } else {
 inMenu = false;
@@ -3335,7 +3351,7 @@ botBullets.splice(i, 1);
 }
 }
 function updateLeaderboardBots() {
-if (isOnlineFfaActive()) return;
+if (isOnlineMatchActive()) return;
 updateWorldBotsAndBullets();
 }
 function formatCompactScore(val) {
@@ -3385,24 +3401,25 @@ return snapped;
 }
 function drawLeaderboard(ctx) {
 if (inMenu) return;
+const is2TdmMode = GAME_MODES[currentModeIndex]?.id === '2tdm';
 const playerEntry = {
 id: 'player',
 name: playerNickname || 'Tank',
 score: Math.max(0, Math.floor(score)),
-color: '#00b2e1',
+color: is2TdmMode ? (player.color || '#00b2e1') : '#00b2e1',
 tankClass: selectedTankClass,
 isPlayer: true,
 isDev: Boolean(isDevAuthenticated),
 angle: 0
 };
 const isSandbox = GAME_MODES[currentModeIndex]?.id === 'sandbox';
-const sourceBots = (isOnlineFfaActive() && onlineConnected) ? onlineBots : worldBots;
-const sourceOtherPlayers = (isOnlineFfaActive() && onlineConnected)
+const sourceBots = (isOnlineMatchActive() && onlineConnected) ? onlineBots : worldBots;
+const sourceOtherPlayers = (isOnlineMatchActive() && onlineConnected)
 ? onlinePlayers.filter(p => p.id !== onlineSelfId && p.hp > 0).map(p => ({
 id: p.id,
 name: p.name || 'Tank',
 score: Math.max(0, Math.floor(p.score || 0)),
-color: '#fc7677',
+color: is2TdmMode ? (p.team === 'blue' ? '#00b2e1' : '#fc7677') : '#fc7677',
 tankClass: p.tankClass || 'tank',
 isPlayer: false,
 isDev: Boolean(p.isDev),
@@ -3418,7 +3435,7 @@ playerEntry,
 id: b.id,
 name: b.name,
 score: Math.max(0, Math.floor(b.score || 0)),
-color: '#fc7677',
+color: is2TdmMode ? (b.team === 'blue' ? '#00b2e1' : '#fc7677') : '#fc7677',
 tankClass: b.tankClass || 'tank',
 isPlayer: false,
 angle: 0
@@ -3695,11 +3712,24 @@ rx: x + innerPad + normX * innerSize,
 ry: y + innerPad + normY * innerSize
 };
 }
-function drawEnemyRadarDot(wx, wy) {
+const is2TdmRadar = GAME_MODES[currentModeIndex]?.id === '2tdm';
+if (is2TdmRadar) {
+const baseRatio = Math.min(0.2, 380 / radarWorldSize);
+const basePx = innerSize * baseRatio;
+ctx.fillStyle = 'rgba(0, 178, 225, 0.28)';
+ctx.fillRect(x + innerPad, y + innerPad, basePx, innerSize);
+ctx.fillStyle = 'rgba(252, 118, 119, 0.28)';
+ctx.fillRect(x + innerPad + innerSize - basePx, y + innerPad, basePx, innerSize);
+}
+function drawEnemyRadarDot(wx, wy, team = null) {
 const { rx, ry } = toRadarCoords(wx, wy);
 ctx.beginPath();
 ctx.arc(rx, ry, 2.25, 0, Math.PI * 2);
+if (is2TdmRadar && (team === 'blue' || team === 'red')) {
+ctx.fillStyle = team === 'blue' ? '#00b2e1' : '#fc7677';
+} else {
 ctx.fillStyle = '#111111';
+}
 ctx.fill();
 }
 function drawSelfRadarArrow(wx, wy, angle) {
@@ -3719,23 +3749,23 @@ ctx.fillStyle = '#222222';
 ctx.fill();
 ctx.restore();
 }
-const useOnlineRender = (inMenu || isOnlineFfaActive() || isCustomRoomMode()) && onlineConnected;
-if (GAME_MODES[currentModeIndex]?.id === 'ffa' || isCustomRoomMode()) {
-const radarBots = (isOnlineFfaActive() && onlineConnected) ? onlineBots : worldBots;
+const useOnlineRender = (inMenu || isOnlineMatchActive()) && onlineConnected;
+if (GAME_MODES[currentModeIndex]?.id === 'ffa' || GAME_MODES[currentModeIndex]?.id === '2tdm' || isCustomRoomMode()) {
+const radarBots = (isOnlineMatchActive() && onlineConnected) ? onlineBots : worldBots;
 for (const bot of radarBots) {
 if (!bot || bot.respawnTimer > 0 || (typeof bot.hp === 'number' && bot.hp <= 0)) continue;
-drawEnemyRadarDot(bot.x, bot.y);
+drawEnemyRadarDot(bot.x, bot.y, bot.team);
 }
 if (useOnlineRender) {
 for (const op of onlinePlayers) {
 if (!op || op.id === onlineSelfId || op.hp <= 0 || op.alive === false) continue;
-drawEnemyRadarDot(op.x, op.y);
+drawEnemyRadarDot(op.x, op.y, op.team);
 }
 }
 } else if (isLocalSandboxActive()) {
 for (const bot of worldBots) {
 if (!bot || bot.respawnTimer > 0 || (typeof bot.hp === 'number' && bot.hp <= 0)) continue;
-drawEnemyRadarDot(bot.x, bot.y);
+drawEnemyRadarDot(bot.x, bot.y, bot.team);
 }
 }
 if (!isGameOver && !inMenu && player.alive !== false) {
@@ -4010,7 +4040,7 @@ ctx.fillText(lvlLabel, centerX, levelBarY + levelBarH / 2 + 0.5);
 ctx.restore();
 }
 function getWorldSize() {
-if ((isOnlineFfaActive() || isCustomRoomMode()) && typeof onlineWorldSize === 'number' && Number.isFinite(onlineWorldSize) && onlineWorldSize > 0) {
+if (isOnlineMatchActive() && typeof onlineWorldSize === 'number' && Number.isFinite(onlineWorldSize) && onlineWorldSize > 0) {
 return onlineWorldSize;
 }
 if (isCustomRoomMode()) {
@@ -4139,7 +4169,7 @@ player.maxHp = newMaxHp;
 player.hp = Math.min(player.maxHp, player.hp + diff);
 }
 player.reloadTime = getEffectiveReloadTime();
-if ((isOnlineFfaActive() || isCustomRoomMode()) && onlineConnected && onlineSocket && onlineSocket.readyState === 1) {
+if (isOnlineMatchActive() && onlineConnected && onlineSocket && onlineSocket.readyState === 1) {
 onlineSocket.send(JSON.stringify({ type: 'upgrade_stat', statId }));
 }
 return true;
@@ -5139,7 +5169,7 @@ openMainMenu();
 return;
 }
 const activeMode = GAME_MODES[currentModeIndex];
-if ((isOnlineFfaActive() || isCustomRoomMode()) && onlineConnected) {
+if (isOnlineMatchActive() && onlineConnected) {
 checkLevelUpPoints();
 updateTankScale();
 let netMoveX = joysticks.move.dx;
@@ -6076,10 +6106,21 @@ ctx.rect(0, 0, arenaWorldSize, arenaWorldSize);
 ctx.fillStyle = 'rgba(26, 26, 26, 0.24)';
 ctx.fill('evenodd');
 ctx.restore();
+if (GAME_MODES[currentModeIndex]?.id === '2tdm') {
+const baseW = 380;
+ctx.fillStyle = 'rgba(0, 178, 225, 0.16)';
+ctx.fillRect(0, 0, baseW, arenaWorldSize);
+ctx.fillStyle = 'rgba(0, 178, 225, 0.42)';
+ctx.fillRect(baseW - 3, 0, 3, arenaWorldSize);
+ctx.fillStyle = 'rgba(252, 118, 119, 0.16)';
+ctx.fillRect(arenaWorldSize - baseW, 0, baseW, arenaWorldSize);
+ctx.fillStyle = 'rgba(252, 118, 119, 0.42)';
+ctx.fillRect(arenaWorldSize - baseW, 0, 3, arenaWorldSize);
+}
 ctx.strokeStyle = 'rgba(24, 24, 24, 0.45)';
 ctx.lineWidth = 10;
 ctx.strokeRect(0, 0, arenaWorldSize, arenaWorldSize);
-const useOnlineRender = (inMenu || isOnlineFfaActive()) && onlineConnected;
+const useOnlineRender = (inMenu || isOnlineMatchActive()) && onlineConnected;
 const renderShapes = useOnlineRender ? onlineShapes : shapes;
 for (const s of renderShapes) {
 const softColor = blendHexColor(s.color, '#ffffff', s.glowIntensity || 0);
@@ -6137,7 +6178,7 @@ drawPlayerChatBubbles(ctx, 'self_' + (onlineSelfId || 'player'), player.x, playe
 }
 }
 }
-if (inMenu || GAME_MODES[currentModeIndex]?.id === 'ffa') {
+if (inMenu || GAME_MODES[currentModeIndex]?.id === 'ffa' || GAME_MODES[currentModeIndex]?.id === '2tdm') {
 const renderBots = useOnlineRender ? onlineBots : worldBots;
 for (const bot of renderBots) {
 if (bot.respawnTimer > 0) continue;
@@ -6147,7 +6188,7 @@ const bRadius = bot.radius || 26;
 const bRecoil = bot.recoilOffset || 0;
 const bBackRecoil = bot.backRecoilOffset || 0;
 const bAngle = bot.angle || 0;
-const bColor = bot.color || '#fc7677';
+const bColor = (GAME_MODES[currentModeIndex]?.id === '2tdm' && (bot.team === 'blue' || bot.team === 'red')) ? (bot.team === 'blue' ? '#00b2e1' : '#fc7677') : (bot.color || '#fc7677');
 ctx.save();
 ctx.translate(bot.x, bot.y);
 const barrelColor = '#999999';
@@ -6377,7 +6418,7 @@ const renderNetBullets = useOnlineRender ? onlineBullets : botBullets;
 for (const bb of renderNetBullets) {
 const lifeRatio = Math.max(0, (bb.life ?? 20) / Math.max(1, bb.maxLife ?? 35));
 const fadeFactor = Math.max(0, Math.min(1, Math.pow(lifeRatio, 2.2) * 1.35));
-const bCol = (bb.ownerId && bb.ownerId === onlineSelfId) ? '#00b2e1' : '#fc7677';
+const bCol = (GAME_MODES[currentModeIndex]?.id === '2tdm' && (bb.team === 'blue' || bb.team === 'red')) ? (bb.team === 'blue' ? '#00b2e1' : '#fc7677') : ((bb.ownerId && bb.ownerId === onlineSelfId) ? (player.color || '#00b2e1') : '#fc7677');
 ctx.save();
 ctx.globalAlpha = fadeFactor;
 ctx.beginPath();
@@ -6389,14 +6430,14 @@ ctx.strokeStyle = darkenColor(bCol, 28);
 ctx.stroke();
 ctx.restore();
 }
-if ((isOnlineFfaActive() || isCustomRoomMode()) && onlineConnected) {
+if (isOnlineMatchActive() && onlineConnected) {
 for (const op of onlinePlayers) {
 if (!op || op.id === onlineSelfId || op.hp <= 0 || op.alive === false) continue;
 const opClass = op.tankClass || 'tank';
 const opRadius = op.radius || 26;
 const opRecoil = op.recoil || 0;
 const opAngle = op.angle || 0;
-const opColor = '#fc7677';
+const opColor = (GAME_MODES[currentModeIndex]?.id === '2tdm' && (op.team === 'blue' || op.team === 'red')) ? (op.team === 'blue' ? '#00b2e1' : '#fc7677') : '#fc7677';
 ctx.save();
 ctx.translate(op.x, op.y);
 const barrelColor = '#999999';
