@@ -20,11 +20,18 @@ const CUSTOM_WORLD_SIZE = 600;
 const CUSTOM_SHAPE_COUNT = 12;
 const MAX_CUSTOM_ROOMS = 3;
 const MAX_SERVER_PLAYERS = Math.max(1, parseInt(process.env.MAX_SERVER_PLAYERS || '10', 10));
+const TDM_BASE_WIDTH = 380;
+
+function getTeamColor(team) {
+  return team === 'blue' ? '#00b2e1' : '#fc7677';
+}
 
 function getActivePlayersCount() {
   let count = 0;
-  for (const p of players.values()) {
-    if (p.alive === true) count++;
+  for (const room of rooms.values()) {
+    for (const p of room.players.values()) {
+      if (p.alive === true) count++;
+    }
   }
   return count;
 }
@@ -334,6 +341,57 @@ let nextBulletId = 1;
 let nextPlayerId = 1;
 let nextCustomRoomId = 1;
 
+function findTdmBaseSpawnPoint(room, team, radius = 26) {
+  const ws = Math.max(800, room.worldSize || BASE_WORLD_SIZE);
+  const minX = team === 'blue' ? 70 : ws - 340;
+  const maxX = team === 'blue' ? 340 : ws - 70;
+  const minY = 120;
+  const maxY = Math.max(minY + 60, ws - 120);
+
+  let bestPoint = {
+    x: minX + Math.random() * (maxX - minX),
+    y: minY + Math.random() * (maxY - minY)
+  };
+  let bestMinDist = -Infinity;
+
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const x = minX + Math.random() * (maxX - minX);
+    const y = minY + Math.random() * (maxY - minY);
+    let safe = true;
+    let minHazardDist = Infinity;
+
+    for (let i = 0; i < room.shapes.length; i++) {
+      const s = room.shapes[i];
+      const d = Math.hypot(x - s.x, y - s.y) - (radius + s.radius + 20);
+      if (d < minHazardDist) minHazardDist = d;
+      if (d < 0) safe = false;
+    }
+
+    for (const p of room.players.values()) {
+      if (!p.alive || p.hp <= 0) continue;
+      const d = Math.hypot(x - p.x, y - p.y) - (radius + p.radius + 24);
+      if (d < minHazardDist) minHazardDist = d;
+      if (d < 0) safe = false;
+    }
+
+    for (let i = 0; i < room.bots.length; i++) {
+      const b = room.bots[i];
+      if (!b || b.respawnTimer > 0 || b.hp <= 0) continue;
+      const d = Math.hypot(x - b.x, y - b.y) - (radius + b.radius + 24);
+      if (d < minHazardDist) minHazardDist = d;
+      if (d < 0) safe = false;
+    }
+
+    if (safe) return { x, y };
+    if (minHazardDist > bestMinDist) {
+      bestMinDist = minHazardDist;
+      bestPoint = { x, y };
+    }
+  }
+
+  return bestPoint;
+}
+
 function findSafeSpawnPointInRoom(room, entityRadius = 26) {
   const ws = Math.max(240, room.worldSize);
   const edgePad = Math.min(180, Math.max(48, Math.floor(ws * 0.14)));
@@ -570,9 +628,10 @@ function initPlayerBarrelState(p) {
   p.recoil = 0;
 }
 
-function createBotForRoom(room, cfg, idx) {
+function createBotForRoom(room, cfg, idx, team = null) {
   const ang = (idx / BOT_CONFIGS.length) * Math.PI * 2;
-  const spawn = findSafeSpawnPointInRoom(room, 26);
+  const isTdm = room && room.type === '2tdm' && (team === 'blue' || team === 'red');
+  const spawn = isTdm ? findTdmBaseSpawnPoint(room, team, 26) : findSafeSpawnPointInRoom(room, 26);
   const bot = {
     id: cfg.id,
     name: cfg.name,
@@ -582,6 +641,7 @@ function createBotForRoom(room, cfg, idx) {
     statWeights: cfg.statWeights || { reload: 8, bulletDamage: 8, bulletPenetration: 8, bulletSpeed: 7, movementSpeed: 6, maxHealth: 5, healthRegen: 4, bodyDamage: 0 },
     style: cfg.style || 'strafer',
     tankClass: 'tank',
+    team: isTdm ? team : null,
     x: spawn.x,
     y: spawn.y,
     vx: 0,
@@ -589,8 +649,8 @@ function createBotForRoom(room, cfg, idx) {
     recoilVx: 0,
     recoilVy: 0,
     radius: 26,
-    angle: ang,
-    color: '#fc7677',
+    angle: isTdm ? (team === 'blue' ? 0 : Math.PI) : ang,
+    color: isTdm ? getTeamColor(team) : '#fc7677',
     speed: cfg.baseSpeed,
     aimJitter: cfg.aimJitter,
     hp: 100,
@@ -679,8 +739,29 @@ function createCustomRoomObject(id, rawName, rawMaxPlayers, rawPassword, ownerId
   return customRoom;
 }
 
+function createTdmRoom() {
+  const tdmRoom = {
+    id: '2tdm',
+    type: '2tdm',
+    name: '2 TDM',
+    worldSize: BASE_WORLD_SIZE,
+    players: new Map(),
+    bots: [],
+    shapes: [],
+    bullets: []
+  };
+  tdmRoom.shapes = Array.from({ length: BASE_SHAPE_COUNT }, () => createShapeForWorld(tdmRoom.worldSize));
+  BOT_CONFIGS.forEach((cfg, idx) => {
+    const team = idx < 2 ? 'blue' : 'red';
+    tdmRoom.bots.push(createBotForRoom(tdmRoom, cfg, idx, team));
+  });
+  return tdmRoom;
+}
+
 const ffaRoom = createFfaRoom();
 rooms.set('ffa', ffaRoom);
+const tdmRoom = createTdmRoom();
+rooms.set('2tdm', tdmRoom);
 
 // Совместимые ссылки на основной мир ('ffa')
 const shapes = ffaRoom.shapes;
@@ -778,9 +859,14 @@ function killPlayerInRoom(room, p) {
   if (p.alive === false) return;
   const finalScore = Math.floor(p.score);
   const isFfa = room && room.type === 'ffa';
+  const isTdm = room && room.type === '2tdm';
   const isCustom = room && room.type === 'custom';
-  p.lastDeathScore = isFfa ? finalScore : 0;
-  const respawnScore = isFfa ? Math.floor(finalScore * 0.5) : 0;
+  if (isTdm) {
+    p.lastTdmDeathScore = finalScore;
+  } else {
+    p.lastDeathScore = isFfa ? finalScore : 0;
+  }
+  const respawnScore = (isFfa || isTdm) ? Math.floor(finalScore * 0.5) : 0;
   const respawnLevel = getLevelFromScore(respawnScore);
   p.hp = 0;
   p.alive = false;
@@ -1095,6 +1181,7 @@ function spawnPlayerClassBullet(room, p, angle, speedMult, radius, life, damageM
     hitCooldowns: new Map(),
     life: rangeLife,
     maxLife: rangeLife,
+    team: p.team || null,
     color: p.color
   });
 }
@@ -1202,6 +1289,7 @@ function firePlayerRocketRearBarrel(room, p, idx, baseAngle = p.angle, ownerType
     hitCooldowns: new Map(),
     life: rangeLife,
     maxLife: rangeLife,
+    team: p.team || null,
     color: p.color
   });
 
@@ -2176,6 +2264,7 @@ function updateAutoTurret(room, ent, ownerType) {
 
   for (const other of room.players.values()) {
     if (!other || !other.alive || other.hp <= 0 || other.id === ent.id) continue;
+    if (room.type === '2tdm' && ent.team && other.team === ent.team) continue;
     const d = Math.hypot(other.x - ent.x, other.y - ent.y);
     if (d < bestEnemyDist) {
       bestEnemyDist = d;
@@ -2186,6 +2275,7 @@ function updateAutoTurret(room, ent, ownerType) {
   for (let k = 0; k < room.bots.length; k++) {
     const bot = room.bots[k];
     if (!bot || bot.respawnTimer > 0 || bot.hp <= 0 || bot.id === ent.id) continue;
+    if (room.type === '2tdm' && ent.team && bot.team === ent.team) continue;
     const d = Math.hypot(bot.x - ent.x, bot.y - ent.y);
     if (d < bestEnemyDist) {
       bestEnemyDist = d;
@@ -2255,6 +2345,7 @@ function spawnAuto3Bullet(room, ent, tx, ty, angle, ownerType) {
     hitCooldowns: new Map(),
     life: rangeLife,
     maxLife: rangeLife,
+    team: ent.team || null,
     color: ent.color
   });
 }
@@ -2387,6 +2478,7 @@ function spawnHeavy3Bullet(room, ent, tx, ty, angle, ownerType) {
     hitCooldowns: new Map(),
     life: rangeLife,
     maxLife: rangeLife,
+    team: ent.team || null,
     color: ent.color
   });
 }
@@ -2614,6 +2706,7 @@ function spawnRearAutoBullet(room, ent, tx, ty, angle, ownerType) {
     hitCooldowns: new Map(),
     life: rangeLife,
     maxLife: rangeLife,
+    team: ent.team || null,
     color: ent.color
   });
 }
@@ -2736,6 +2829,7 @@ function stepRoomPhysics(room) {
   updateRoomWorldSizeAndShapes(room);
   const ws = room.worldSize;
   const isCustom = room.type === 'custom';
+  const isTdm = room.type === '2tdm';
 
   for (const p of room.players.values()) {
     if (!p.alive) continue;
@@ -2784,8 +2878,29 @@ function stepRoomPhysics(room) {
     updateRearAutoTurrets(room, p, 'player');
     updatePlayerBarrelSprings(p);
 
+    let inOwnBase = false;
+    if (isTdm && p.team) {
+      const inBlueBase = p.x <= TDM_BASE_WIDTH;
+      const inRedBase = p.x >= ws - TDM_BASE_WIDTH;
+      if ((p.team === 'blue' && inBlueBase) || (p.team === 'red' && inRedBase)) {
+        inOwnBase = true;
+      } else if ((p.team === 'blue' && inRedBase) || (p.team === 'red' && inBlueBase)) {
+        const pushDir = p.team === 'blue' ? -1 : 1;
+        p.recoilVx += pushDir * 0.85;
+        p.vx += pushDir * 0.55;
+        if (!(p.isDev === true && p.devGodMode === true)) {
+          p.hp -= 1.8;
+          if (p.hp <= 0) {
+            killPlayerInRoom(room, p);
+            continue;
+          }
+        }
+      }
+    }
+
     if (p.hp < p.maxHp) {
-      const regen = 0.04 * STEP_SCALE * (1 + (p.stats.healthRegen || 0) * 0.15);
+      const baseRegenMult = inOwnBase ? 3.5 : 1.0;
+      const regen = 0.04 * STEP_SCALE * (1 + (p.stats.healthRegen || 0) * 0.15) * baseRegenMult;
       p.hp = Math.min(p.maxHp, p.hp + regen);
     }
   }
@@ -2804,7 +2919,7 @@ function stepRoomPhysics(room) {
     if (bot.respawnTimer > 0) {
       bot.respawnTimer = Math.max(0, bot.respawnTimer - STEP_SCALE);
       if (bot.respawnTimer <= 0) {
-        const spawn = findSafeSpawnPointInRoom(room, 26);
+        const spawn = (isTdm && bot.team) ? findTdmBaseSpawnPoint(room, bot.team, 26) : findSafeSpawnPointInRoom(room, 26);
         bot.x = spawn.x;
         bot.y = spawn.y;
         bot.vx = 0; bot.vy = 0; bot.recoilVx = 0; bot.recoilVy = 0;
@@ -2847,6 +2962,7 @@ function stepRoomPhysics(room) {
 
     for (const p of room.players.values()) {
       if (!p.alive || p.hp <= 0) continue;
+      if (isTdm && bot.team && p.team === bot.team) continue;
       const d = Math.hypot(p.x - bot.x, p.y - bot.y);
       const bonus = (bot.aggroTargetId === p.id && bot.aggroTimer > 0) ? 260 : 0;
       if (d < bestEnemyDist + bonus) {
@@ -2866,6 +2982,7 @@ function stepRoomPhysics(room) {
       if (k === i) continue;
       const otherBot = room.bots[k];
       if (!otherBot || otherBot.respawnTimer > 0 || otherBot.hp <= 0) continue;
+      if (isTdm && bot.team && otherBot.team === bot.team) continue;
       const d = Math.hypot(otherBot.x - bot.x, otherBot.y - bot.y);
       const bonus = (bot.aggroTargetId === otherBot.id && bot.aggroTimer > 0) ? 240 : 0;
       if (d < bestEnemyDist + bonus) {
@@ -2975,8 +3092,28 @@ function stepRoomPhysics(room) {
     updateRearAutoTurrets(room, bot, 'bot');
     updatePlayerBarrelSprings(bot);
 
+    let botInOwnBase = false;
+    if (isTdm && bot.team) {
+      const inBlueBase = bot.x <= TDM_BASE_WIDTH;
+      const inRedBase = bot.x >= ws - TDM_BASE_WIDTH;
+      if ((bot.team === 'blue' && inBlueBase) || (bot.team === 'red' && inRedBase)) {
+        botInOwnBase = true;
+      } else if ((bot.team === 'blue' && inRedBase) || (bot.team === 'red' && inBlueBase)) {
+        const pushDir = bot.team === 'blue' ? -1 : 1;
+        bot.recoilVx += pushDir * 0.85;
+        bot.vx += pushDir * 0.55;
+        bot.hp -= 1.8;
+        if (bot.hp <= 0) {
+          bot.hp = 0;
+          bot.respawnTimer = Math.round(240 * STEP_SCALE);
+          continue;
+        }
+      }
+    }
+
     if (bot.hp < bot.maxHp) {
-      const regen = 0.035 * STEP_SCALE * (1 + (bot.stats.healthRegen || 0) * 0.15);
+      const baseRegenMult = botInOwnBase ? 3.5 : 1.0;
+      const regen = 0.035 * STEP_SCALE * (1 + (bot.stats.healthRegen || 0) * 0.15) * baseRegenMult;
       bot.hp = Math.min(bot.maxHp, bot.hp + regen);
     }
   }
@@ -2999,19 +3136,21 @@ function stepRoomPhysics(room) {
         a.y -= ny * overlap;
         b.x += nx * overlap;
         b.y += ny * overlap;
-        a.hp = Math.max(0, a.hp - 0.18 * STEP_SCALE);
-        b.hp = Math.max(0, b.hp - 0.18 * STEP_SCALE);
-        a.aggroTargetId = b.id;
-        a.aggroTimer = Math.round(180 * STEP_SCALE);
-        b.aggroTargetId = a.id;
-        b.aggroTimer = Math.round(180 * STEP_SCALE);
-        if (a.hp <= 0) {
-          b.score += Math.max(80, Math.round(a.score * 0.25));
-          a.respawnTimer = Math.round(240 * STEP_SCALE);
-        }
-        if (b.hp <= 0) {
-          a.score += Math.max(80, Math.round(b.score * 0.25));
-          b.respawnTimer = Math.round(240 * STEP_SCALE);
+        if (!(isTdm && a.team && a.team === b.team)) {
+          a.hp = Math.max(0, a.hp - 0.18 * STEP_SCALE);
+          b.hp = Math.max(0, b.hp - 0.18 * STEP_SCALE);
+          a.aggroTargetId = b.id;
+          a.aggroTimer = Math.round(180 * STEP_SCALE);
+          b.aggroTargetId = a.id;
+          b.aggroTimer = Math.round(180 * STEP_SCALE);
+          if (a.hp <= 0) {
+            b.score += Math.max(80, Math.round(a.score * 0.25));
+            a.respawnTimer = Math.round(240 * STEP_SCALE);
+          }
+          if (b.hp <= 0) {
+            a.score += Math.max(80, Math.round(b.score * 0.25));
+            b.respawnTimer = Math.round(240 * STEP_SCALE);
+          }
         }
       }
     }
@@ -3195,6 +3334,8 @@ function stepRoomPhysics(room) {
         bot.recoilVx -= nx * overlap * 0.035;
         bot.recoilVy -= ny * overlap * 0.035;
 
+        if (isTdm && p.team && p.team === bot.team) continue;
+
         const botBodyMult = 1 + (bot.stats.bodyDamage || 0) * 0.14;
         const spdBonus = 0.85 + Math.min(1.1, Math.hypot(p.vx + p.recoilVx, p.vy + p.recoilVy) * 0.5);
         bot.hp -= 0.72 * bodyDmgMult * spdBonus * STEP_SCALE;
@@ -3237,6 +3378,8 @@ function stepRoomPhysics(room) {
         other.recoilVx -= nx * 0.45;
         other.recoilVy -= ny * 0.45;
 
+        if (isTdm && p.team && p.team === other.team) continue;
+
         const otherBodyMult = 1 + (other.stats.bodyDamage || 0) * 0.14;
         if (other.isDev === true && other.devGodMode === true) {
           other.hp = other.maxHp;
@@ -3272,6 +3415,12 @@ function stepRoomPhysics(room) {
     if (b.life <= 0 || b.damage <= 0.4) {
       room.bullets.splice(i, 1);
       continue;
+    }
+    if (isTdm && b.team) {
+      if ((b.team === 'red' && b.x <= TDM_BASE_WIDTH) || (b.team === 'blue' && b.x >= ws - TDM_BASE_WIDTH)) {
+        room.bullets.splice(i, 1);
+        continue;
+      }
     }
 
     let removed = false;
@@ -3317,6 +3466,7 @@ function stepRoomPhysics(room) {
     for (const bot of room.bots) {
       if (bot.respawnTimer > 0 || bot.hp <= 0) continue;
       if (b.ownerType === 'bot' && b.ownerId === bot.id) continue;
+      if (isTdm && b.team && bot.team === b.team) continue;
       const botKey = 'bot_' + bot.id;
       if (b.hitCooldowns && b.hitCooldowns.has(botKey)) continue;
       if (Math.hypot(b.x - bot.x, b.y - bot.y) < b.radius + bot.radius) {
@@ -3354,6 +3504,7 @@ function stepRoomPhysics(room) {
 
     for (const p of room.players.values()) {
       if (!p.alive || p.hp <= 0 || (b.ownerType === 'player' && b.ownerId === p.id)) continue;
+      if (isTdm && b.team && p.team === b.team) continue;
       const pKey = 'p_' + p.id;
       if (b.hitCooldowns && b.hitCooldowns.has(pKey)) continue;
       if (Math.hypot(b.x - p.x, b.y - p.y) < b.radius + p.radius) {
@@ -3398,6 +3549,7 @@ function stepRoomPhysics(room) {
 
 function stepPhysics() {
   for (const room of rooms.values()) {
+    if (room.type === '2tdm' && room.players.size === 0) continue;
     stepRoomPhysics(room);
   }
   worldSize = ffaRoom.worldSize;
@@ -3448,7 +3600,21 @@ function spawnPlayerIntoRoom(player, room, nick, mode) {
   room.players.set(player.id, player);
 
   let startLvl = 1;
-  if (mode === 'ffa') {
+  if (mode === '2tdm') {
+    if (!player.tdmTeam) {
+      player.tdmTeam = Math.random() < 0.5 ? 'blue' : 'red';
+    }
+    player.team = player.tdmTeam;
+    player.color = getTeamColor(player.tdmTeam);
+    const startScore = Math.floor((player.lastTdmDeathScore || 0) * 0.5);
+    player.lastTdmDeathScore = 0;
+    player.score = startScore;
+    startLvl = getLevelFromScore(startScore);
+    player.lastEarnedLevel = startLvl;
+    player.upgradePoints = Math.max(0, startLvl - 1);
+  } else if (mode === 'ffa') {
+    player.team = null;
+    player.color = '#00b2e1';
     const startScore = Math.floor((player.lastDeathScore || 0) * 0.5);
     player.lastDeathScore = 0;
     player.score = startScore;
@@ -3456,6 +3622,8 @@ function spawnPlayerIntoRoom(player, room, nick, mode) {
     player.lastEarnedLevel = startLvl;
     player.upgradePoints = Math.max(0, startLvl - 1);
   } else {
+    player.team = null;
+    player.color = '#00b2e1';
     player.lastDeathScore = 0;
     player.score = 0;
     player.lastEarnedLevel = 1;
@@ -3465,7 +3633,9 @@ function spawnPlayerIntoRoom(player, room, nick, mode) {
   player.tankClass = 'tank';
   player.autoPassive = false;
   player.radius = Math.round(26 * (1 + (Math.min(45, Math.max(1, startLvl)) - 1) * 0.01) * 100) / 100;
-  const spawn = findSafeSpawnPointInRoom(room, player.radius);
+  const spawn = (mode === '2tdm' && player.tdmTeam)
+    ? findTdmBaseSpawnPoint(room, player.tdmTeam, player.radius)
+    : findSafeSpawnPointInRoom(room, player.radius);
   player.x = spawn.x;
   player.y = spawn.y;
   player.vx = 0;
@@ -3548,6 +3718,9 @@ wss.on('connection', (ws) => {
     maxHp: 100,
     score: 0,
     lastDeathScore: 0,
+    tdmTeam: null,
+    lastTdmDeathScore: 0,
+    team: null,
     lastEarnedLevel: 1,
     upgradePoints: 0,
     tankClass: 'tank',
@@ -3702,13 +3875,15 @@ wss.on('connection', (ws) => {
       }
       player.lastJoinTime = now;
 
-      const requestedMode = msg.mode === 'sandbox' ? 'sandbox' : 'ffa';
+      const requestedMode = msg.mode === 'sandbox' ? 'sandbox' : (msg.mode === '2tdm' ? '2tdm' : 'ffa');
       if (requestedMode === 'sandbox') {
         const existingSandboxRoom = (player.roomId && rooms.get(player.roomId)?.type === 'sandbox')
           ? rooms.get(player.roomId)
           : createSandboxRoom('sandbox_' + player.id);
         rooms.set(existingSandboxRoom.id, existingSandboxRoom);
         spawnPlayerIntoRoom(player, existingSandboxRoom, msg.nick, 'sandbox');
+      } else if (requestedMode === '2tdm') {
+        spawnPlayerIntoRoom(player, tdmRoom, msg.nick, '2tdm');
       } else {
         spawnPlayerIntoRoom(player, ffaRoom, msg.nick, 'ffa');
       }
@@ -3882,7 +4057,8 @@ function serializeRoomWorld(room) {
     recoilVy: Math.round(p.recoilVy * 1000) / 1000,
     angle: Math.round(p.angle * 100) / 100,
     radius: p.radius,
-    color: p.color || '#fc7677',
+    ...(room.type === '2tdm' ? { team: p.team || p.tdmTeam || null } : {}),
+    color: room.type === '2tdm' ? getTeamColor(p.team || p.tdmTeam) : (p.color || '#fc7677'),
     hp: Math.round(p.hp * 10) / 10,
     maxHp: Math.round(p.maxHp * 10) / 10,
     score: Math.floor(p.score),
@@ -3909,7 +4085,8 @@ function serializeRoomWorld(room) {
     y: Math.round(b.y * 10) / 10,
     angle: Math.round(b.angle * 100) / 100,
     radius: b.radius,
-    color: b.color,
+    ...(room.type === '2tdm' ? { team: b.team || null } : {}),
+    color: room.type === '2tdm' ? getTeamColor(b.team) : b.color,
     hp: Math.round(b.hp * 10) / 10,
     maxHp: Math.round(b.maxHp * 10) / 10,
     score: Math.floor(b.score),
@@ -4005,7 +4182,8 @@ setInterval(() => {
         recoilVy: Math.round(p.recoilVy * 1000) / 1000,
         angle: Math.round(p.angle * 100) / 100,
         radius: p.radius,
-        color: '#00b2e1',
+        ...(room.type === '2tdm' ? { team: p.team || p.tdmTeam || null } : {}),
+        color: room.type === '2tdm' ? getTeamColor(p.team || p.tdmTeam) : '#00b2e1',
         hp: Math.round(p.hp * 10) / 10,
         maxHp: Math.round(p.maxHp * 10) / 10,
         score: Math.floor(p.score),
@@ -4019,8 +4197,12 @@ setInterval(() => {
         ...(hasActiveBarrelRecoil(p) ? { barrelState: buildBarrelStateSnapshot(p) } : {}),
         upgradePoints: p.upgradePoints,
         stats: p.stats,
-        respawnScore: room.type === 'ffa' ? Math.floor((p.lastDeathScore || 0) * 0.5) : 0,
-        respawnLevel: room.type === 'ffa' ? getLevelFromScore(Math.floor((p.lastDeathScore || 0) * 0.5)) : 1,
+        respawnScore: room.type === '2tdm'
+          ? Math.floor((p.lastTdmDeathScore || 0) * 0.5)
+          : (room.type === 'ffa' ? Math.floor((p.lastDeathScore || 0) * 0.5) : 0),
+        respawnLevel: room.type === '2tdm'
+          ? getLevelFromScore(Math.floor((p.lastTdmDeathScore || 0) * 0.5))
+          : (room.type === 'ffa' ? getLevelFromScore(Math.floor((p.lastDeathScore || 0) * 0.5)) : 1),
         alive: p.alive,
         isDev: Boolean(p.isDev),
     devGodMode: Boolean(p.devGodMode),
