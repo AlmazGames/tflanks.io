@@ -20,7 +20,7 @@ const CUSTOM_WORLD_SIZE = 600;
 const CUSTOM_SHAPE_COUNT = 12;
 const MAX_CUSTOM_ROOMS = 3;
 const MAX_SERVER_PLAYERS = Math.max(1, parseInt(process.env.MAX_SERVER_PLAYERS || '10', 10));
-const TDM_BASE_WIDTH = 560;
+const TDM_BASE_WIDTH = 680;
 
 function getTeamColor(team) {
   return team === 'blue' ? '#00b2e1' : '#fc7677';
@@ -743,7 +743,7 @@ function createCustomRoomObject(id, rawName, rawMaxPlayers, rawPassword, ownerId
 function createDefenderForTdm(room, team, idx, yRatio) {
   const ws = room.worldSize;
   const isBlue = team === 'blue';
-  const anchorX = isBlue ? TDM_BASE_WIDTH + 95 : ws - TDM_BASE_WIDTH - 95;
+  const anchorX = isBlue ? TDM_BASE_WIDTH - 135 : ws - TDM_BASE_WIDTH + 135;
   const anchorY = ws * yRatio;
   const def = {
     id: `def_${team}_${idx}`,
@@ -2992,13 +2992,13 @@ function stepRoomPhysics(room) {
       bot.vy = 0;
       bot.recoilVx = 0;
       bot.recoilVy = 0;
-      bot.angle = normalizeAngle(bot.angle + 0.022 * STEP_SCALE);
+      bot.angle = normalizeAngle(bot.angle + 0.006 * STEP_SCALE);
 
       let enemyNear = false;
       for (const p of room.players.values()) {
         if (!p.alive || p.hp <= 0) continue;
         if (bot.team && p.team === bot.team) continue;
-        if (Math.hypot(p.x - bot.x, p.y - bot.y) < 900) {
+        if (Math.hypot(p.x - bot.anchorX, p.y - bot.anchorY) < 1050) {
           enemyNear = true;
           break;
         }
@@ -3006,9 +3006,9 @@ function stepRoomPhysics(room) {
       if (!enemyNear) {
         for (let k = 0; k < room.bots.length; k++) {
           const ob = room.bots[k];
-          if (!ob || ob.respawnTimer > 0 || ob.hp <= 0 || ob.id === bot.id) continue;
+          if (!ob || ob.isDefender || ob.respawnTimer > 0 || ob.hp <= 0 || ob.id === bot.id) continue;
           if (bot.team && ob.team === bot.team) continue;
-          if (Math.hypot(ob.x - bot.x, ob.y - bot.y) < 900) {
+          if (Math.hypot(ob.x - bot.anchorX, ob.y - bot.anchorY) < 1050) {
             enemyNear = true;
             break;
           }
@@ -3016,13 +3016,21 @@ function stepRoomPhysics(room) {
       }
 
       if (bot.reload > 0) bot.reload = Math.max(0, bot.reload - STEP_SCALE);
+      let activeDrones = 0;
       if (enemyNear && bot.reload <= 0) {
-        const rangeLife = Math.max(4, Math.round(52 * STEP_SCALE));
-        const bSpeed = 3.45 * SPEED_MULT * 1.25 * 1.02;
-        const bDamage = 34;
-        const bPen = 2.5;
-        const muzzleDist = 56;
+        for (let bi = 0; bi < room.bullets.length; bi++) {
+          const bl = room.bullets[bi];
+          if (bl.isDrone && bl.ownerId === bot.id) activeDrones++;
+        }
+      }
+      if (enemyNear && bot.reload <= 0 && activeDrones < 12) {
+        const rangeLife = 450;
+        const bSpeed = 6.5;
+        const bDamage = 28;
+        const bPen = 2.2;
+        const muzzleDist = 68 * (bot.radius / 26);
         for (let k = 0; k < 4; k++) {
+          if (activeDrones >= 12) break;
           const dir = bot.angle + (k * Math.PI) / 2;
           const cosD = Math.cos(dir);
           const sinD = Math.sin(dir);
@@ -3030,6 +3038,9 @@ function stepRoomPhysics(room) {
             id: 'b_' + (nextBulletId++),
             ownerId: bot.id,
             ownerType: 'bot',
+            isDrone: true,
+            homeX: bot.anchorX,
+            homeY: bot.anchorY,
             x: bot.x + cosD * muzzleDist,
             y: bot.y + sinD * muzzleDist,
             vx: cosD * bSpeed,
@@ -3045,9 +3056,10 @@ function stepRoomPhysics(room) {
             team: bot.team || null,
             color: bot.color
           });
+          activeDrones++;
         }
         kickBarrel(bot, 'recoilOffset', 'recoilVel', 5.5, 2.8, 1.25);
-        bot.reload = Math.round(14 * STEP_SCALE);
+        bot.reload = 22;
       }
       updatePlayerBarrelSprings(bot);
       continue;
@@ -3551,10 +3563,74 @@ function stepRoomPhysics(room) {
 
   for (let i = room.bullets.length - 1; i >= 0; i--) {
     const b = room.bullets[i];
-    b.x += b.vx;
-    b.y += b.vy;
-    b.vx *= Math.pow(0.978, STEP_SCALE);
-    b.vy *= Math.pow(0.978, STEP_SCALE);
+    if (b.isDrone) {
+      let target = null;
+      let bestDist = Infinity;
+      for (const p of room.players.values()) {
+        if (!p.alive || p.hp <= 0) continue;
+        if (b.team && p.team === b.team) continue;
+        if (Math.hypot(p.x - b.homeX, p.y - b.homeY) > 1150) continue;
+        const d = Math.hypot(p.x - b.x, p.y - b.y);
+        if (d < bestDist) {
+          bestDist = d;
+          target = p;
+        }
+      }
+      for (let k = 0; k < room.bots.length; k++) {
+        const ob = room.bots[k];
+        if (!ob || ob.isDefender || ob.respawnTimer > 0 || ob.hp <= 0) continue;
+        if (b.team && ob.team === b.team) continue;
+        if (Math.hypot(ob.x - b.homeX, ob.y - b.homeY) > 1150) continue;
+        const d = Math.hypot(ob.x - b.x, ob.y - b.y);
+        if (d < bestDist) {
+          bestDist = d;
+          target = ob;
+        }
+      }
+      if (target) {
+        const dx = target.x - b.x;
+        const dy = target.y - b.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const targetSpeed = 7.2;
+        let dvx = (dx / dist) * targetSpeed;
+        let dvy = (dy / dist) * targetSpeed;
+        for (let j = 0; j < room.bullets.length; j++) {
+          if (j === i) continue;
+          const other = room.bullets[j];
+          if (!other.isDrone || other.ownerId !== b.ownerId) continue;
+          const sx = b.x - other.x;
+          const sy = b.y - other.y;
+          const sd = Math.hypot(sx, sy);
+          if (sd > 0 && sd < 38) {
+            const push = (38 - sd) / 38 * 1.4;
+            dvx += (sx / sd) * push;
+            dvy += (sy / sd) * push;
+          }
+        }
+        b.vx += (dvx - b.vx) * 0.22;
+        b.vy += (dvy - b.vy) * 0.22;
+      } else {
+        const hdx = b.homeX - b.x;
+        const hdy = b.homeY - b.y;
+        const hdist = Math.hypot(hdx, hdy);
+        if (hdist < 48) {
+          room.bullets.splice(i, 1);
+          continue;
+        }
+        const returnSpeed = 8.0;
+        const rvx = (hdx / (hdist || 1)) * returnSpeed;
+        const rvy = (hdy / (hdist || 1)) * returnSpeed;
+        b.vx += (rvx - b.vx) * 0.25;
+        b.vy += (rvy - b.vy) * 0.25;
+      }
+      b.x += b.vx;
+      b.y += b.vy;
+    } else {
+      b.x += b.vx;
+      b.y += b.vy;
+      b.vx *= Math.pow(0.978, STEP_SCALE);
+      b.vy *= Math.pow(0.978, STEP_SCALE);
+    }
     b.life -= STEP_SCALE;
     if (b.life <= 0 || b.damage <= 0.4) {
       room.bullets.splice(i, 1);
@@ -4265,7 +4341,8 @@ function serializeRoomWorld(room) {
     b.ownerId,
     b.team || 0,
     Math.max(0, Math.round(b.life)),
-    Math.max(1, Math.round(b.maxLife || 35))
+    Math.max(1, Math.round(b.maxLife || 35)),
+    b.isDrone ? 1 : 0
   ]);
 
   return {
