@@ -14,6 +14,26 @@ function darkenColor(hex, percent = 28) {
     return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
 }
 
+function drawDirectorSpawner(ctx, recoilOffset = 0, scaleMult = 1.0, strokeWidth = 5, outlineDarken = 30) {
+const barrelColor = '#999999';
+const barrelStroke = darkenColor(barrelColor, outlineDarken);
+const recoil = (Number(recoilOffset) || 0) * scaleMult;
+ctx.save();
+ctx.beginPath();
+ctx.moveTo(0 - recoil, -11.5 * scaleMult);
+ctx.lineTo(42 * scaleMult - recoil, -19.5 * scaleMult);
+ctx.lineTo(42 * scaleMult - recoil, 19.5 * scaleMult);
+ctx.lineTo(0 - recoil, 11.5 * scaleMult);
+ctx.closePath();
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = barrelStroke;
+ctx.lineJoin = 'round';
+ctx.stroke();
+ctx.restore();
+}
+
 function drawTaperedBarrel(ctx, xStart, length, widthBase, widthTip, cornerRadius, fillColor, strokeColor, lineWidth = 5) {
 const halfBase = widthBase * 0.5;
 const halfTip = widthTip * 0.5;
@@ -389,7 +409,7 @@ const TANK_CLASSES = {
 tank: {
 id: 'tank', label: 'Tank', tier: 1, zoom: 1.0, reloadMult: 1.0,
 card: { cardBg: '#d8d8d8', cardBorder: '#666666', barBg: 'rgba(64, 64, 64, 0.78)' },
-evolutions: ['twin', 'sniper', 'heavy', 'flank_guard', 'machine_gun', 'auto_tank'],
+evolutions: ['twin', 'sniper', 'heavy', 'flank_guard', 'machine_gun', 'auto_tank', 'director'],
 drawBarrels: (ctx, { drawGun }) => drawGun(0 - player.recoilOffset, -11, 44, 22, 3),
 drawPreview: (ctx, { drawBarrel }) => drawBarrel(0, -4.5, 22, 9, 1.5),
 drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => drawMiniBarrel(0, -radius * 0.5, radius * 1.65, radius * 1.0, 1.5),
@@ -1829,6 +1849,25 @@ player.rearAutoRecoilVels = [0, 0];
 player.rearAutoReloads = [0, 0];
 }
 },
+director: {
+id: 'director', label: 'Director', tier: 15, zoom: 1.0, reloadMult: 1.35,
+card: { cardBg: '#c9b3f5', cardBorder: '#7c5fc4', barBg: 'rgba(98, 72, 160, 0.76)' },
+evolutions: [],
+drawBarrels: (ctx) => {
+const gs = (player.radius > 0 ? player.radius : 26) / 26;
+drawDirectorSpawner(ctx, player.recoilOffset, gs, 5, 30);
+},
+drawPreview: (ctx) => {
+drawDirectorSpawner(ctx, 0, 0.52, 2.1, 30);
+},
+drawMiniIcon: (ctx, radius) => {
+drawDirectorSpawner(ctx, 0, (radius / 26) * 0.85, 1.85, 30);
+},
+shoot: () => {
+if (typeof spawnSandboxDirectorDrone === 'function') spawnSandboxDirectorDrone();
+},
+resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
+},
 defender: {
 id: 'defender', label: 'Defender', tier: 45, hiddenFromTree: true, zoom: 1.0, reloadMult: 1.0,
 card: { cardBg: '#888888', cardBorder: '#444444', barBg: 'rgba(64, 64, 64, 0.78)' },
@@ -2633,6 +2672,11 @@ ctx.lineJoin = 'round';
 ctx.stroke();
 ctx.restore();
 }
+ctx.restore();
+} else if (classId === 'director') {
+ctx.save();
+ctx.rotate(angle);
+drawDirectorSpawner(ctx, recoilOff, gs, barrelLw, 30);
 ctx.restore();
 } else {
 ctx.save();
