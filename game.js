@@ -5371,7 +5371,6 @@ break;
 }
 }
 }
-}
 
 function update(dtSec = 1 / 60) {
 if (inMenu === true) {
