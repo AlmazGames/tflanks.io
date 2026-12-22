@@ -1655,7 +1655,9 @@ map.set(raw.id, entry);
 const nextMaxHp = (typeof raw.maxHp === 'number' && raw.maxHp > 0) ? raw.maxHp : (entry.maxHp || 100);
 const hasNextHp = typeof raw.hp === 'number' && Number.isFinite(raw.hp);
 const resolvedHp = hasNextHp ? raw.hp : nextMaxHp;
-Object.assign(entry, raw, { hp: resolvedHp, maxHp: nextMaxHp });
+const resolvedTeam = (raw.team !== undefined && raw.team !== null && raw.team !== '') ? raw.team : entry.team;
+const resolvedColor = (raw.color !== undefined && raw.color !== null && raw.color !== '') ? raw.color : entry.color;
+Object.assign(entry, raw, { hp: resolvedHp, maxHp: nextMaxHp, team: resolvedTeam, color: resolvedColor });
 entry.targetX = raw.x;
 entry.targetY = raw.y;
 if (typeof raw.angle === 'number') entry.targetAngle = raw.angle;
@@ -3739,12 +3741,15 @@ ctx.fillRect(x + innerPad, y + innerPad, basePx, innerSize);
 ctx.fillStyle = 'rgba(252, 118, 119, 0.28)';
 ctx.fillRect(x + innerPad + innerSize - basePx, y + innerPad, basePx, innerSize);
 }
-function drawEnemyRadarDot(wx, wy, team = null) {
+function drawEnemyRadarDot(wx, wy, ent = null) {
 const { rx, ry } = toRadarCoords(wx, wy);
 ctx.beginPath();
 ctx.arc(rx, ry, 2.25, 0, Math.PI * 2);
-if (is2TdmRadar && (team === 'blue' || team === 'red')) {
-ctx.fillStyle = team === 'blue' ? '#00b2e1' : '#fc7677';
+if (is2TdmRadar) {
+const isBlue = ent && (ent.team === 'blue' || ent.color === '#00b2e1' || ent === 'blue');
+const isRed = ent && (ent.team === 'red' || ent.color === '#fc7677' || ent === 'red');
+const dotColor = isBlue ? '#00b2e1' : (isRed ? '#fc7677' : '#fc7677');
+ctx.fillStyle = dotColor;
 } else {
 ctx.fillStyle = '#111111';
 }
@@ -3772,18 +3777,18 @@ if (GAME_MODES[currentModeIndex]?.id === 'ffa' || GAME_MODES[currentModeIndex]?.
 const radarBots = (isOnlineMatchActive() && onlineConnected) ? onlineBots : worldBots;
 for (const bot of radarBots) {
 if (!bot || bot.respawnTimer > 0 || (typeof bot.hp === 'number' && bot.hp <= 0)) continue;
-drawEnemyRadarDot(bot.x, bot.y, bot.team);
+drawEnemyRadarDot(bot.x, bot.y, bot);
 }
 if (useOnlineRender) {
 for (const op of onlinePlayers) {
 if (!op || op.id === onlineSelfId || op.hp <= 0 || op.alive === false) continue;
-drawEnemyRadarDot(op.x, op.y, op.team);
+drawEnemyRadarDot(op.x, op.y, op);
 }
 }
 } else if (isLocalSandboxActive()) {
 for (const bot of worldBots) {
 if (!bot || bot.respawnTimer > 0 || (typeof bot.hp === 'number' && bot.hp <= 0)) continue;
-drawEnemyRadarDot(bot.x, bot.y, bot.team);
+drawEnemyRadarDot(bot.x, bot.y, bot);
 }
 }
 if (!isGameOver && !inMenu && player.alive !== false) {
@@ -6453,7 +6458,7 @@ const renderNetBullets = useOnlineRender ? onlineBullets : botBullets;
 for (const bb of renderNetBullets) {
 const lifeRatio = Math.max(0, (bb.life ?? 20) / Math.max(1, bb.maxLife ?? 35));
 const fadeFactor = Math.max(0, Math.min(1, Math.pow(lifeRatio, 2.2) * 1.35));
-const bCol = (GAME_MODES[currentModeIndex]?.id === '2tdm' && (bb.team === 'blue' || bb.team === 'red')) ? (bb.team === 'blue' ? '#00b2e1' : '#fc7677') : ((bb.ownerId && bb.ownerId === onlineSelfId) ? (player.color || '#00b2e1') : '#fc7677');
+const bCol = (GAME_MODES[currentModeIndex]?.id === '2tdm') ? ((bb.team === 'blue' || bb.color === '#00b2e1') ? '#00b2e1' : '#fc7677') : ((bb.ownerId && bb.ownerId === onlineSelfId) ? (player.color || '#00b2e1') : '#fc7677');
 ctx.save();
 ctx.globalAlpha = fadeFactor;
 if (bb.isDrone === true) {
