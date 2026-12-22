@@ -5201,7 +5201,7 @@ x: player.x + cosA * muzzleDist,
 y: player.y + sinA * muzzleDist,
 vx: cosA * 2.4,
 vy: sinA * 2.4,
-radius: 11.5,
+radius: 12.5,
 color: player.color || '#00b2e1',
 life: 999999,
 maxLife: 999999,
@@ -5310,6 +5310,64 @@ const pushAng = Math.atan2(s.y - d.y, s.x - d.x);
 d.vx -= Math.cos(pushAng) * 2.2;
 d.vy -= Math.sin(pushAng) * 2.2;
 if (s.hp <= 0) beginShapeDeath(s, 'player');
+}
+}
+}
+for (let i = 0; i < sandboxDirectorDrones.length; i++) {
+const d1 = sandboxDirectorDrones[i];
+if (!d1 || d1.life <= 0) continue;
+for (let j = i + 1; j < sandboxDirectorDrones.length; j++) {
+const d2 = sandboxDirectorDrones[j];
+if (!d2 || d2.life <= 0) continue;
+const dx = d2.x - d1.x;
+const dy = d2.y - d1.y;
+const dist = Math.hypot(dx, dy);
+const minDist = (d1.radius || 12.5) + (d2.radius || 12.5);
+if (dist < minDist && dist > 0.0001) {
+const nx = dx / dist;
+const ny = dy / dist;
+const overlap = (minDist - dist) * 0.5;
+d1.x -= nx * overlap;
+d1.y -= ny * overlap;
+d2.x += nx * overlap;
+d2.y += ny * overlap;
+d1.vx -= nx * 0.35;
+d1.vy -= ny * 0.35;
+d2.vx += nx * 0.35;
+d2.vy += ny * 0.35;
+}
+}
+}
+for (let i = sandboxDirectorDrones.length - 1; i >= 0; i--) {
+const d = sandboxDirectorDrones[i];
+if (!d || d.life <= 0) continue;
+for (let k = botBullets.length - 1; k >= 0; k--) {
+const bb = botBullets[k];
+if (!bb || bb.isDrone) continue;
+const dx = bb.x - d.x;
+const dy = bb.y - d.y;
+const dist = Math.hypot(dx, dy);
+const minDist = (d.radius || 12.5) + (bb.radius || 8);
+if (dist < minDist && dist > 0.0001) {
+const nx = dx / dist;
+const ny = dy / dist;
+const dDmg = (d.damage || 12) * 0.65;
+const bDmg = (bb.damage || 10) * 0.65;
+bb.damage -= dDmg;
+d.damage -= bDmg;
+d.vx -= nx * 1.4;
+d.vy -= ny * 1.4;
+bb.vx += nx * 1.4;
+bb.vy += ny * 1.4;
+if (bb.damage <= 0.35) {
+botBullets.splice(k, 1);
+}
+if (d.damage <= 0.35) {
+d.life = 0;
+sandboxDirectorDrones.splice(i, 1);
+break;
+}
+}
 }
 }
 }
@@ -6366,7 +6424,7 @@ ctx.restore();
 drawActiveTankBodyAndBarrels(ctx, player.x, player.y, player.angle, selectedTankClass, player.color, player.recoilOffset, flankRecoilBack);
 }
 if (!isGameOver) {
-const selfHpColor = GAME_MODES[currentModeIndex]?.id === '2tdm' ? (player.color || '#00b2e1') : '#86e374';
+const selfHpColor = player.color || '#00b2e1';
 drawHealthBar(ctx, player.x, player.y + player.radius + 14, 52, 9, player.displayHp, player.maxHp, selfHpColor);
 drawPlayerChatBubbles(ctx, 'self_' + (onlineSelfId || 'player'), player.x, player.y, player.radius, false, player.chatMessages, true, lastFrameTimeMs, dtSec);
 }
@@ -6453,10 +6511,10 @@ drawStreamlinerBarrels(ctx, bRecoil, 1.0, 5, 30);
 drawBotGun(0 - bRecoil, -19.0, 52, 38, 4.2);
 } else if (botClass === 'director') {
 ctx.beginPath();
-ctx.moveTo(0 - bRecoil, -11.5);
-ctx.lineTo(42 - bRecoil, -19.5);
-ctx.lineTo(42 - bRecoil, 19.5);
-ctx.lineTo(0 - bRecoil, 11.5);
+ctx.moveTo(0 - bRecoil, -10.5);
+ctx.lineTo(35.5 - bRecoil, -16.5);
+ctx.lineTo(35.5 - bRecoil, 16.5);
+ctx.lineTo(0 - bRecoil, 10.5);
 ctx.closePath();
 ctx.fillStyle = barrelColor;
 ctx.fill();
@@ -6720,10 +6778,10 @@ drawStreamlinerBarrels(ctx, opRecoil, 1.0, 5, 30);
 drawNetGun(0 - opRecoil, -19.0, 52, 38, 4.2);
 } else if (opClass === 'director') {
 ctx.beginPath();
-ctx.moveTo(0 - opRecoil, -11.5);
-ctx.lineTo(42 - opRecoil, -19.5);
-ctx.lineTo(42 - opRecoil, 19.5);
-ctx.lineTo(0 - opRecoil, 11.5);
+ctx.moveTo(0 - opRecoil, -10.5);
+ctx.lineTo(35.5 - opRecoil, -16.5);
+ctx.lineTo(35.5 - opRecoil, 16.5);
+ctx.lineTo(0 - opRecoil, 10.5);
 ctx.closePath();
 ctx.fillStyle = barrelColor;
 ctx.fill();
