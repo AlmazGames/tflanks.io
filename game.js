@@ -2196,9 +2196,22 @@ onlineWaitingState = true;
 setConnectingOverlay(true);
 connectSpectatorSocket();
 }
-let lastSentInputState = { moveX: 0, moveY: 0, angle: 0, shooting: false, autoPassive: false };
+let lastSentInputState = { moveX: 0, moveY: 0, angle: 0, shooting: false, autoPassive: false, repel: false, aimX: 0, aimY: 0 };
 function sendOnlineInput(moveX, moveY, angle, shooting) {
 if (!onlineConnected || !onlineSocket || onlineSocket.readyState !== 1) return;
+const repel = Boolean(rightMouseDown || keys['ShiftLeft']);
+const camZoom = (typeof getAntiCheatCamZoom === 'function') ? (getAntiCheatCamZoom() || 1) : 1;
+let aimWorldX;
+let aimWorldY;
+if (typeof lastMouseX === 'number' && typeof lastMouseY === 'number' && !joysticks.aim.active) {
+aimWorldX = player.x + (lastMouseX - width / 2) / camZoom;
+aimWorldY = player.y + (lastMouseY - height / 2) / camZoom;
+} else {
+aimWorldX = player.x + Math.cos(angle) * 280;
+aimWorldY = player.y + Math.sin(angle) * 280;
+}
+const aimX = Math.round(aimWorldX);
+const aimY = Math.round(aimWorldY);
 const now = performance.now();
 let angleDiff = Math.abs(angle - lastSentInputState.angle);
 if (angleDiff > Math.PI) angleDiff = Math.PI * 2 - angleDiff;
@@ -2206,7 +2219,10 @@ const buttonsChanged = (
 moveX !== lastSentInputState.moveX ||
 moveY !== lastSentInputState.moveY ||
 shooting !== lastSentInputState.shooting ||
-autoPassiveMode !== lastSentInputState.autoPassive
+autoPassiveMode !== lastSentInputState.autoPassive ||
+repel !== lastSentInputState.repel ||
+Math.abs(aimX - lastSentInputState.aimX) > 12 ||
+Math.abs(aimY - lastSentInputState.aimY) > 12
 );
 const angleChanged = angleDiff > 0.065;
 if (!buttonsChanged && !angleChanged && (now - lastInputSendTime < 90)) return;
@@ -2216,12 +2232,18 @@ lastSentInputState.moveY = moveY;
 lastSentInputState.angle = angle;
 lastSentInputState.shooting = shooting;
 lastSentInputState.autoPassive = autoPassiveMode;
+lastSentInputState.repel = repel;
+lastSentInputState.aimX = aimX;
+lastSentInputState.aimY = aimY;
 onlineSocket.send(JSON.stringify({
 type: 'input',
 moveX,
 moveY,
 angle,
 shooting,
+aimX,
+aimY,
+repel,
 autoPassive: autoPassiveMode
 }));
 }
@@ -4841,8 +4863,10 @@ canvas.addEventListener('touchend', endTouch);
 canvas.addEventListener('touchcancel', endTouch);
 const keys = {};
 let mouseDown = false;
+let rightMouseDown = false;
 let lastMouseX = null;
 let lastMouseY = null;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
 function aimAtLastCursor() {
 if (lastMouseX === null || lastMouseY === null) return;
 player.angle = Math.atan2(lastMouseY - height / 2, lastMouseX - width / 2);
@@ -4971,12 +4995,18 @@ player.angle = Math.atan2(e.clientY - height / 2, e.clientX - width / 2);
 }
 });
 canvas.addEventListener('mousedown', (e) => {
-if (e.button !== 0 || inMenu || isGameOver) return;
+if (inMenu || isGameOver) return;
+if (e.button === 2) {
+rightMouseDown = true;
+return;
+}
+if (e.button !== 0) return;
 if (handleRadarHeaderTapOrClick(e.clientX, e.clientY) || handleSandboxUiTapOrClick(e.clientX, e.clientY) || handleClassCardTapOrClick(e.clientX, e.clientY) || handleUpgradeTapOrClick(e.clientX, e.clientY)) return;
 mouseDown = true;
 });
 window.addEventListener('mouseup', (e) => {
 if (e.button === 0) mouseDown = false;
+if (e.button === 2) rightMouseDown = false;
 });
 function processDelayedTankShots() {
 for (let i = delayedTankShots.length - 1; i >= 0; i--) {
@@ -5151,6 +5181,140 @@ if (s.y < s.radius) { s.y = s.radius; s.vy *= -1; }
 if (s.y > getWorldSize() - s.radius) { s.y = getWorldSize() - s.radius; s.vy *= -1; }
 }
 }
+
+const sandboxDirectorDrones = [];
+function spawnSandboxDirectorDrone() {
+if (!isLocalSandboxActive()) return null;
+const activeCount = sandboxDirectorDrones.filter(d => d && d.isPlayerDrone === true && d.life > 0).length;
+if (activeCount >= 4) return null;
+const usedIndices = new Set(sandboxDirectorDrones.map(d => d.orbitIndex));
+let orbitIndex = 0;
+while (usedIndices.has(orbitIndex) && orbitIndex < 4) orbitIndex++;
+const cosA = Math.cos(player.angle);
+const sinA = Math.sin(player.angle);
+const muzzleDist = (player.radius || 26) + 18;
+const drone = {
+isDrone: true,
+isPlayerDrone: true,
+orbitIndex,
+x: player.x + cosA * muzzleDist,
+y: player.y + sinA * muzzleDist,
+vx: cosA * 2.4,
+vy: sinA * 2.4,
+radius: 11.5,
+color: player.color || '#00b2e1',
+life: 999999,
+maxLife: 999999,
+damage: Math.max(12, getEffectiveBulletDamage() * 1.15),
+hitCooldowns: new Map(),
+angle: player.angle
+};
+sandboxDirectorDrones.push(drone);
+return drone;
+}
+function updateSandboxDirectorDrones(dtSec = 1 / 60) {
+if (!isLocalSandboxActive() || selectedTankClass !== 'director') {
+sandboxDirectorDrones.length = 0;
+return;
+}
+let activeDrones = sandboxDirectorDrones.filter(d => d && d.isPlayerDrone === true && d.life > 0);
+sandboxDirectorDrones.length = 0;
+sandboxDirectorDrones.push(...activeDrones);
+if (sandboxDirectorDrones.length < 4) {
+if (Math.random() < 0.08) {
+spawnSandboxDirectorDrone();
+}
+}
+const repel = Boolean(rightMouseDown || keys['ShiftLeft']);
+const attacking = Boolean(mouseDown || autofireEnabled || (joysticks.aim.active && Math.hypot(joysticks.aim.dx, joysticks.aim.dy) > 0.15));
+const camZoom = (typeof getAntiCheatCamZoom === 'function') ? (getAntiCheatCamZoom() || 1) : 1;
+const aimX = (typeof lastMouseX === 'number' && typeof lastMouseY === 'number' && !joysticks.aim.active)
+? (player.x + (lastMouseX - width / 2) / camZoom)
+: (player.x + Math.cos(player.angle) * 280);
+const aimY = (typeof lastMouseX === 'number' && typeof lastMouseY === 'number' && !joysticks.aim.active)
+? (player.y + (lastMouseY - height / 2) / camZoom)
+: (player.y + Math.sin(player.angle) * 280);
+
+const nowSec = performance.now() * 0.0024;
+for (let i = 0; i < sandboxDirectorDrones.length; i++) {
+const d = sandboxDirectorDrones[i];
+const idx = typeof d.orbitIndex === 'number' ? d.orbitIndex : i;
+let targetX = player.x;
+let targetY = player.y;
+let speed = 3.6;
+
+if (repel) {
+const fanAngle = Math.atan2(aimY - player.y, aimX - player.x) + (idx - 1.5) * 0.45;
+targetX = player.x + Math.cos(fanAngle) * 340;
+targetY = player.y + Math.sin(fanAngle) * 340;
+speed = 4.2;
+} else if (attacking) {
+const jitterAng = (idx - 1.5) * 0.22;
+targetX = aimX + Math.cos(jitterAng) * 28;
+targetY = aimY + Math.sin(jitterAng) * 28;
+speed = 4.4;
+} else if (!autoPassiveMode) {
+let nearestShape = null;
+let bestDist = 360;
+for (const s of shapes) {
+if (!s || s.dying) continue;
+const dist = Math.hypot(s.x - player.x, s.y - player.y);
+if (dist < bestDist) {
+bestDist = dist;
+nearestShape = s;
+}
+}
+if (nearestShape) {
+targetX = nearestShape.x;
+targetY = nearestShape.y;
+speed = 3.9;
+} else {
+const orbitAngle = nowSec + (idx * Math.PI * 2) / 4;
+targetX = player.x + Math.cos(orbitAngle) * 95;
+targetY = player.y + Math.sin(orbitAngle) * 95;
+speed = 3.4;
+}
+} else {
+const orbitAngle = nowSec + (idx * Math.PI * 2) / 4;
+targetX = player.x + Math.cos(orbitAngle) * 95;
+targetY = player.y + Math.sin(orbitAngle) * 95;
+speed = 3.4;
+}
+
+const dx = targetX - d.x;
+const dy = targetY - d.y;
+const dist = Math.hypot(dx, dy) || 1;
+d.vx += (dx / dist) * 0.35;
+d.vy += (dy / dist) * 0.35;
+const curSpd = Math.hypot(d.vx, d.vy);
+if (curSpd > speed) {
+d.vx = (d.vx / curSpd) * speed;
+d.vy = (d.vy / curSpd) * speed;
+}
+d.vx *= 0.94;
+d.vy *= 0.94;
+d.x += d.vx;
+d.y += d.vy;
+if (curSpd > 0.15) {
+d.angle = Math.atan2(d.vy, d.vx);
+}
+
+for (const s of shapes) {
+if (!s || s.dying) continue;
+if (Math.hypot(d.x - s.x, d.y - s.y) < d.radius + s.radius) {
+const dmg = Math.max(8, getEffectiveBulletDamage() * 0.72);
+recordShapeDamage(s, 'player', dmg);
+s.hp = Math.max(0, s.hp - dmg);
+pulseShapeGlow(s, 0.35);
+const pushAng = Math.atan2(s.y - d.y, s.x - d.x);
+d.vx -= Math.cos(pushAng) * 2.2;
+d.vy -= Math.sin(pushAng) * 2.2;
+if (s.hp <= 0) beginShapeDeath(s, 'player');
+}
+}
+}
+}
+
 function update(dtSec = 1 / 60) {
 if (inMenu === true) {
 return;
@@ -6056,6 +6220,7 @@ if (Math.abs(player.hp - player.displayHp) < 0.05) player.displayHp = player.hp;
 if (!isRammingAny && player.hp < player.maxHp) {
 player.hp = Math.min(player.maxHp, player.hp + getEffectiveRegenPerTick() * activeMode.regenMult);
 }
+updateSandboxDirectorDrones(dtSec);
 }
 function draw(dtSec = 1 / 60) {
 ctx.fillStyle = '#dcdcdc';
@@ -6162,6 +6327,14 @@ drawHealthBar(ctx, s.x, barY, s.radius * 1.8, 8, drawHpVal, s.maxHp, s.color);
 ctx.restore();
 }
 if (!inMenu) {
+if (isLocalSandboxActive() && selectedTankClass === 'director') {
+for (const d of sandboxDirectorDrones) {
+if (!d || d.life <= 0) continue;
+ctx.save();
+drawRoundedPolygon(ctx, d.x, d.y, d.radius * 1.15, 3, d.angle || 0, 2.5, d.color || player.color || '#00b2e1', 4.5);
+ctx.restore();
+}
+}
 for (const b of bullets) {
 const lifeRatio = Math.max(0, b.life / Math.max(1, b.maxLife));
 const dmgRatio = b.initialDamage ? Math.max(0.25, Math.min(1, b.damage / b.initialDamage)) : 1;
@@ -6278,6 +6451,19 @@ ctx.restore();
 drawStreamlinerBarrels(ctx, bRecoil, 1.0, 5, 30);
 } else if (botClass === 'mega') {
 drawBotGun(0 - bRecoil, -19.0, 52, 38, 4.2);
+} else if (botClass === 'director') {
+ctx.beginPath();
+ctx.moveTo(0 - bRecoil, -11.5);
+ctx.lineTo(42 - bRecoil, -19.5);
+ctx.lineTo(42 - bRecoil, 19.5);
+ctx.lineTo(0 - bRecoil, 11.5);
+ctx.closePath();
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = 5;
+ctx.strokeStyle = barrelStroke;
+ctx.lineJoin = 'round';
+ctx.stroke();
 } else if (botClass === 'flank_guard') {
 drawBotGun(0 - bRecoil, -10.5, 43, 21, 3);
 drawBotGun(-39 + (bBs ? bBs.flankRecoilBack : bBackRecoil), -9.5, 39, 19, 3);
@@ -6532,6 +6718,19 @@ ctx.restore();
 drawStreamlinerBarrels(ctx, opRecoil, 1.0, 5, 30);
 } else if (opClass === 'mega') {
 drawNetGun(0 - opRecoil, -19.0, 52, 38, 4.2);
+} else if (opClass === 'director') {
+ctx.beginPath();
+ctx.moveTo(0 - opRecoil, -11.5);
+ctx.lineTo(42 - opRecoil, -19.5);
+ctx.lineTo(42 - opRecoil, 19.5);
+ctx.lineTo(0 - opRecoil, 11.5);
+ctx.closePath();
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = 5;
+ctx.strokeStyle = barrelStroke;
+ctx.lineJoin = 'round';
+ctx.stroke();
 } else if (opClass === 'flank_guard') {
 drawNetGun(0 - opRecoil, -10.5, 43, 21, 3);
 drawNetGun(-39 + (opBs ? opBs.flankRecoilBack : opRecoil), -9.5, 39, 19, 3);
