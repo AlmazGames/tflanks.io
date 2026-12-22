@@ -4670,3 +4670,87 @@ setInterval(() => {
 server.listen(PORT, () => {
   console.log(`Tflanks.io server listening on http://localhost:${PORT}`);
 });
+
+
+// --- ФИЗИЧЕСКИЕ ХИТБОКСЫ ДРОНОВ (РАСТАЛКИВАНИЕ РОЯ И ПЕРЕХВАТ ВРАЖЕСКИХ ПУЛЬ) ---
+const DRONE_HITBOX_RADIUS = 12.5;
+function stepRoomDronePhysics(room) {
+  if (!room || !Array.isArray(room.bullets) || room.bullets.length === 0) return;
+  const bs = room.bullets;
+  for (let i = 0; i < bs.length; i++) {
+    const b1 = bs[i];
+    if (!b1 || !b1.isDrone) continue;
+    if (!b1.radius || b1.radius < DRONE_HITBOX_RADIUS) b1.radius = DRONE_HITBOX_RADIUS;
+    for (let j = i + 1; j < bs.length; j++) {
+      const b2 = bs[j];
+      if (!b2 || !b2.isDrone) continue;
+      if (!b2.radius || b2.radius < DRONE_HITBOX_RADIUS) b2.radius = DRONE_HITBOX_RADIUS;
+      const dx = b2.x - b1.x;
+      const dy = b2.y - b1.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = b1.radius + b2.radius;
+      if (dist < minDist && dist > 0.0001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const overlap = (minDist - dist) * 0.5;
+        b1.x -= nx * overlap;
+        b1.y -= ny * overlap;
+        b2.x += nx * overlap;
+        b2.y += ny * overlap;
+        b1.vx = (b1.vx || 0) - nx * 0.35;
+        b1.vy = (b1.vy || 0) - ny * 0.35;
+        b2.vx = (b2.vx || 0) + nx * 0.35;
+        b2.vy = (b2.vy || 0) + ny * 0.35;
+      }
+    }
+  }
+  for (let i = bs.length - 1; i >= 0; i--) {
+    const drone = bs[i];
+    if (!drone || !drone.isDrone) continue;
+    for (let j = bs.length - 1; j >= 0; j--) {
+      if (i === j) continue;
+      const other = bs[j];
+      if (!other || other.isDrone) continue;
+      const sameOwner = other.ownerId && other.ownerId === drone.ownerId;
+      const sameTeam = room.type === '2tdm' && other.team && drone.team && other.team === drone.team;
+      if (sameOwner || sameTeam) continue;
+      const dx = other.x - drone.x;
+      const dy = other.y - drone.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = (drone.radius || DRONE_HITBOX_RADIUS) + (other.radius || 8);
+      if (dist < minDist && dist > 0.0001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const dPen = drone.penetration || 1;
+        const oPen = other.penetration || 1;
+        const dDmg = (drone.damage || 12) * dPen;
+        const oDmg = (other.damage || 10) * oPen;
+        drone.damage = (drone.damage || 12) - oDmg * 0.5;
+        other.damage = (other.damage || 10) - dDmg * 0.5;
+        drone.life = (drone.life || 1) - Math.max(1, Math.round(oDmg * 0.25));
+        other.life = (other.life || 1) - Math.max(1, Math.round(dDmg * 0.25));
+        drone.vx = (drone.vx || 0) - nx * 1.4;
+        drone.vy = (drone.vy || 0) - ny * 1.4;
+        other.vx = (other.vx || 0) + nx * 1.4;
+        other.vy = (other.vy || 0) + ny * 1.4;
+        if (other.damage <= 0.35 || other.life <= 0) {
+          bs.splice(j, 1);
+          if (j < i) i--;
+        }
+        if (drone.damage <= 0.35 || drone.life <= 0) {
+          bs.splice(i, 1);
+          break;
+        }
+      }
+    }
+  }
+}
+
+const _origStepRoomPhysics = typeof stepRoomPhysics === 'function' ? stepRoomPhysics : null;
+if (_origStepRoomPhysics) {
+  stepRoomPhysics = function(room, dt) {
+    const res = _origStepRoomPhysics.call(this, room, dt);
+    stepRoomDronePhysics(room);
+    return res;
+  };
+}
