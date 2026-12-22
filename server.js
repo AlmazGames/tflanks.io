@@ -3459,20 +3459,21 @@ function stepRoomPhysics(room) {
         }
         if (activeCount < 4) {
           const spawnCount = Math.min(4 - activeCount, Math.random() < 0.5 ? 1 : 2);
-          const homeX = isBlue ? 90 : ws - 90;
           const droneColor = getTeamColor(team);
           for (let dIdx = 0; dIdx < spawnCount; dIdx++) {
-            const offsetY = (Math.random() - 0.5) * 140;
-            const homeY = Math.max(90, Math.min(ws - 90, targetObj.y + offsetY));
+            const spawnX = team === 'blue'
+              ? 60 + Math.random() * (TDM_BASE_WIDTH - 120)
+              : (ws - TDM_BASE_WIDTH + 60) + Math.random() * (TDM_BASE_WIDTH - 120);
+            const spawnY = 100 + Math.random() * (ws - 200);
             room.bullets.push({
               id: 'b_' + (nextBulletId++),
               ownerId: 'base_' + team,
               ownerType: 'base',
               isDrone: true,
-              homeX,
-              homeY,
-              x: homeX,
-              y: homeY,
+              homeX: spawnX,
+              homeY: spawnY,
+              x: spawnX,
+              y: spawnY,
               vx: isBlue ? 3.5 : -3.5,
               vy: (Math.random() - 0.5) * 1.5,
               radius: 10.5,
