@@ -740,55 +740,6 @@ function createCustomRoomObject(id, rawName, rawMaxPlayers, rawPassword, ownerId
   return customRoom;
 }
 
-function createDefenderForTdm(room, team, idx, yRatio) {
-  const ws = room.worldSize;
-  const isBlue = team === 'blue';
-  const anchorX = isBlue ? TDM_BASE_WIDTH - 135 : ws - TDM_BASE_WIDTH + 135;
-  const anchorY = ws * yRatio;
-  const def = {
-    id: `def_${team}_${idx}`,
-    name: isBlue ? 'Blue Defender' : 'Red Defender',
-    isDefender: true,
-    tankClass: 'defender',
-    level: 120,
-    team,
-    color: isBlue ? '#00b2e1' : '#fc7677',
-    anchorX,
-    anchorY,
-    x: anchorX,
-    y: anchorY,
-    vx: 0,
-    vy: 0,
-    recoilVx: 0,
-    recoilVy: 0,
-    radius: 48,
-    angle: idx * (Math.PI / 3),
-    hp: 15000,
-    maxHp: 15000,
-    score: 0,
-    lastEarnedLevel: 120,
-    upgradePoints: 0,
-    stats: {
-      reload: 0,
-      bulletSpeed: 0,
-      bulletDamage: 0,
-      bulletPenetration: 0,
-      movementSpeed: 0,
-      bodyDamage: 0,
-      healthRegen: 0,
-      maxHealth: 0
-    },
-    reload: 0,
-    recoil: 0,
-    respawnTimer: 0,
-    aggroTargetId: null,
-    aggroTimer: 0,
-    shapeDamageCooldowns: new Map()
-  };
-  initPlayerBarrelState(def);
-  return def;
-}
-
 function createTdmRoom() {
   const tdmRoom = {
     id: '2tdm',
@@ -798,19 +749,13 @@ function createTdmRoom() {
     players: new Map(),
     bots: [],
     shapes: [],
-    bullets: []
+    bullets: [],
+    baseDroneCooldown: { blue: 0, red: 0 }
   };
   tdmRoom.shapes = Array.from({ length: BASE_SHAPE_COUNT }, () => createShapeForWorld(tdmRoom.worldSize));
   BOT_CONFIGS.forEach((cfg, idx) => {
     const team = idx < 2 ? 'blue' : 'red';
     tdmRoom.bots.push(createBotForRoom(tdmRoom, cfg, idx, team));
-  });
-  const yRatios = [0.22, 0.50, 0.78];
-  yRatios.forEach((yRatio, idx) => {
-    tdmRoom.bots.push(createDefenderForTdm(tdmRoom, 'blue', idx, yRatio));
-  });
-  yRatios.forEach((yRatio, idx) => {
-    tdmRoom.bots.push(createDefenderForTdm(tdmRoom, 'red', idx, yRatio));
   });
   return tdmRoom;
 }
@@ -2962,108 +2907,6 @@ function stepRoomPhysics(room) {
 
   for (let i = 0; i < room.bots.length; i++) {
     const bot = room.bots[i];
-    if (bot.isDefender) {
-      if (bot.shapeDamageCooldowns) {
-        for (const [sId, cd] of bot.shapeDamageCooldowns.entries()) {
-          if (cd <= STEP_SCALE) bot.shapeDamageCooldowns.delete(sId);
-          else bot.shapeDamageCooldowns.set(sId, cd - STEP_SCALE);
-        }
-      }
-      if (bot.respawnTimer > 0) {
-        bot.respawnTimer = Math.max(0, bot.respawnTimer - STEP_SCALE);
-        if (bot.respawnTimer <= 0) {
-          bot.x = bot.anchorX;
-          bot.y = bot.anchorY;
-          bot.vx = 0;
-          bot.vy = 0;
-          bot.recoilVx = 0;
-          bot.recoilVy = 0;
-          bot.hp = bot.maxHp;
-          bot.reload = 0;
-          initPlayerBarrelState(bot);
-        }
-        continue;
-      }
-      // Spring back to anchor point without knockback drift
-      const springK = 0.12;
-      bot.x += (bot.anchorX - bot.x) * springK;
-      bot.y += (bot.anchorY - bot.y) * springK;
-      bot.vx = 0;
-      bot.vy = 0;
-      bot.recoilVx = 0;
-      bot.recoilVy = 0;
-      bot.angle = normalizeAngle(bot.angle + 0.006 * STEP_SCALE);
-
-      let enemyNear = false;
-      for (const p of room.players.values()) {
-        if (!p.alive || p.hp <= 0) continue;
-        if (bot.team && p.team === bot.team) continue;
-        if (Math.hypot(p.x - bot.anchorX, p.y - bot.anchorY) < 1050) {
-          enemyNear = true;
-          break;
-        }
-      }
-      if (!enemyNear) {
-        for (let k = 0; k < room.bots.length; k++) {
-          const ob = room.bots[k];
-          if (!ob || ob.isDefender || ob.respawnTimer > 0 || ob.hp <= 0 || ob.id === bot.id) continue;
-          if (bot.team && ob.team === bot.team) continue;
-          if (Math.hypot(ob.x - bot.anchorX, ob.y - bot.anchorY) < 1050) {
-            enemyNear = true;
-            break;
-          }
-        }
-      }
-
-      if (bot.reload > 0) bot.reload = Math.max(0, bot.reload - STEP_SCALE);
-      let activeDrones = 0;
-      if (enemyNear && bot.reload <= 0) {
-        for (let bi = 0; bi < room.bullets.length; bi++) {
-          const bl = room.bullets[bi];
-          if (bl.isDrone && bl.ownerId === bot.id) activeDrones++;
-        }
-      }
-      if (enemyNear && bot.reload <= 0 && activeDrones < 12) {
-        const rangeLife = 450;
-        const bSpeed = 6.5;
-        const bDamage = 28;
-        const bPen = 2.2;
-        const muzzleDist = 68 * (bot.radius / 26);
-        for (let k = 0; k < 4; k++) {
-          if (activeDrones >= 12) break;
-          const dir = bot.angle + (k * Math.PI) / 2;
-          const cosD = Math.cos(dir);
-          const sinD = Math.sin(dir);
-          room.bullets.push({
-            id: 'b_' + (nextBulletId++),
-            ownerId: bot.id,
-            ownerType: 'bot',
-            isDrone: true,
-            homeX: bot.anchorX,
-            homeY: bot.anchorY,
-            x: bot.x + cosD * muzzleDist,
-            y: bot.y + sinD * muzzleDist,
-            vx: cosD * bSpeed,
-            vy: sinD * bSpeed,
-            radius: 13,
-            damage: bDamage,
-            initialDamage: bDamage,
-            penetration: bPen,
-            pierceHits: 0,
-            hitCooldowns: new Map(),
-            life: rangeLife,
-            maxLife: rangeLife,
-            team: bot.team || null,
-            color: bot.color
-          });
-          activeDrones++;
-        }
-        kickBarrel(bot, 'recoilOffset', 'recoilVel', 5.5, 2.8, 1.25);
-        bot.reload = 22;
-      }
-      updatePlayerBarrelSprings(bot);
-      continue;
-    }
     updateBotProgression(bot);
 
     if (bot.shapeDamageCooldowns) {
@@ -3408,7 +3251,7 @@ function stepRoomPhysics(room) {
           if (bot.hp <= 0) {
             absorbServerTankXpIntoShape(s, bot.score);
             bot.hp = 0;
-            bot.respawnTimer = bot.isDefender ? Math.round(30 * 60) : Math.round(240 * STEP_SCALE);
+            bot.respawnTimer = Math.round(240 * STEP_SCALE);
             break;
           }
         }
@@ -3505,7 +3348,7 @@ function stepRoomPhysics(room) {
 
         if (bot.hp <= 0) {
           p.score += Math.max(150, Math.round(bot.score * 0.35));
-          bot.respawnTimer = bot.isDefender ? Math.round(30 * 60) : Math.round(240 * STEP_SCALE);
+          bot.respawnTimer = Math.round(240 * STEP_SCALE);
         }
         if (!(p.isDev === true && p.devGodMode === true) && p.hp <= 0) {
           killPlayerInRoom(room, p);
@@ -3561,15 +3404,107 @@ function stepRoomPhysics(room) {
     }
   }
 
+  if (isTdm) {
+    if (!room.baseDroneCooldown) room.baseDroneCooldown = { blue: 0, red: 0 };
+    for (const team of ['blue', 'red']) {
+      if (room.baseDroneCooldown[team] > 0) {
+        room.baseDroneCooldown[team] = Math.max(0, room.baseDroneCooldown[team] - STEP_SCALE);
+        continue;
+      }
+      const isBlue = team === 'blue';
+      const baseBorderX = isBlue ? TDM_BASE_WIDTH : ws - TDM_BASE_WIDTH;
+      let targetObj = null;
+
+      // Цель №1 (приоритет): вражеский игрок или бот противоположной команды в пределах 920 px от границы базы
+      let bestDist = 920;
+      for (const p of room.players.values()) {
+        if (!p.alive || p.hp <= 0) continue;
+        if (p.team === team) continue;
+        const distFromBorder = isBlue ? (p.x - baseBorderX) : (baseBorderX - p.x);
+        if (distFromBorder <= 920 && Math.abs(distFromBorder) < bestDist) {
+          bestDist = Math.abs(distFromBorder);
+          targetObj = p;
+        }
+      }
+      if (!targetObj) {
+        for (let k = 0; k < room.bots.length; k++) {
+          const ob = room.bots[k];
+          if (!ob || ob.respawnTimer > 0 || ob.hp <= 0) continue;
+          if (ob.team === team) continue;
+          const distFromBorder = isBlue ? (ob.x - baseBorderX) : (baseBorderX - ob.x);
+          if (distFromBorder <= 920 && Math.abs(distFromBorder) < bestDist) {
+            bestDist = Math.abs(distFromBorder);
+            targetObj = ob;
+          }
+        }
+      }
+
+      // Цель №2 (очистка базы): любая фигура внутри базы или вплотную к ней
+      if (!targetObj) {
+        for (let si = 0; si < room.shapes.length; si++) {
+          const s = room.shapes[si];
+          const inBase = isBlue ? (s.x <= TDM_BASE_WIDTH + 90) : (s.x >= ws - TDM_BASE_WIDTH - 90);
+          if (inBase) {
+            targetObj = s;
+            break;
+          }
+        }
+      }
+
+      if (targetObj) {
+        let activeCount = 0;
+        for (let bi = 0; bi < room.bullets.length; bi++) {
+          const bl = room.bullets[bi];
+          if (bl.isDrone && bl.team === team) activeCount++;
+        }
+        if (activeCount < 4) {
+          const spawnCount = Math.min(4 - activeCount, Math.random() < 0.5 ? 1 : 2);
+          const homeX = isBlue ? 90 : ws - 90;
+          const droneColor = getTeamColor(team);
+          for (let dIdx = 0; dIdx < spawnCount; dIdx++) {
+            const offsetY = (Math.random() - 0.5) * 140;
+            const homeY = Math.max(90, Math.min(ws - 90, targetObj.y + offsetY));
+            room.bullets.push({
+              id: 'b_' + (nextBulletId++),
+              ownerId: 'base_' + team,
+              ownerType: 'base',
+              isDrone: true,
+              homeX,
+              homeY,
+              x: homeX,
+              y: homeY,
+              vx: isBlue ? 3.5 : -3.5,
+              vy: (Math.random() - 0.5) * 1.5,
+              radius: 10.5,
+              damage: 8.5,
+              initialDamage: 8.5,
+              penetration: 1.15,
+              pierceHits: 0,
+              hitCooldowns: new Map(),
+              life: 320,
+              maxLife: 320,
+              team,
+              color: droneColor
+            });
+          }
+        }
+      }
+      room.baseDroneCooldown[team] = 40;
+    }
+  }
+
   for (let i = room.bullets.length - 1; i >= 0; i--) {
     const b = room.bullets[i];
     if (b.isDrone) {
+      const isBlueDrone = b.team === 'blue';
+      const baseBorderX = isBlueDrone ? TDM_BASE_WIDTH : ws - TDM_BASE_WIDTH;
       let target = null;
       let bestDist = Infinity;
       for (const p of room.players.values()) {
         if (!p.alive || p.hp <= 0) continue;
         if (b.team && p.team === b.team) continue;
-        if (Math.hypot(p.x - b.homeX, p.y - b.homeY) > 1150) continue;
+        const distFromBorder = isBlueDrone ? (p.x - baseBorderX) : (baseBorderX - p.x);
+        if (distFromBorder > 950) continue;
         const d = Math.hypot(p.x - b.x, p.y - b.y);
         if (d < bestDist) {
           bestDist = d;
@@ -3578,20 +3513,33 @@ function stepRoomPhysics(room) {
       }
       for (let k = 0; k < room.bots.length; k++) {
         const ob = room.bots[k];
-        if (!ob || ob.isDefender || ob.respawnTimer > 0 || ob.hp <= 0) continue;
+        if (!ob || ob.respawnTimer > 0 || ob.hp <= 0) continue;
         if (b.team && ob.team === b.team) continue;
-        if (Math.hypot(ob.x - b.homeX, ob.y - b.homeY) > 1150) continue;
+        const distFromBorder = isBlueDrone ? (ob.x - baseBorderX) : (baseBorderX - ob.x);
+        if (distFromBorder > 950) continue;
         const d = Math.hypot(ob.x - b.x, ob.y - b.y);
         if (d < bestDist) {
           bestDist = d;
           target = ob;
         }
       }
+      if (!target) {
+        for (let si = 0; si < room.shapes.length; si++) {
+          const s = room.shapes[si];
+          const inBase = isBlueDrone ? (s.x <= TDM_BASE_WIDTH + 90) : (s.x >= ws - TDM_BASE_WIDTH - 90);
+          if (!inBase) continue;
+          const d = Math.hypot(s.x - b.x, s.y - b.y);
+          if (d < bestDist) {
+            bestDist = d;
+            target = s;
+          }
+        }
+      }
       if (target) {
         const dx = target.x - b.x;
         const dy = target.y - b.y;
         const dist = Math.hypot(dx, dy) || 1;
-        const targetSpeed = 7.2;
+        const targetSpeed = 6.4;
         let dvx = (dx / dist) * targetSpeed;
         let dvy = (dy / dist) * targetSpeed;
         for (let j = 0; j < room.bullets.length; j++) {
@@ -3601,8 +3549,8 @@ function stepRoomPhysics(room) {
           const sx = b.x - other.x;
           const sy = b.y - other.y;
           const sd = Math.hypot(sx, sy);
-          if (sd > 0 && sd < 38) {
-            const push = (38 - sd) / 38 * 1.4;
+          if (sd > 0 && sd < 34) {
+            const push = (34 - sd) / 34 * 1.2;
             dvx += (sx / sd) * push;
             dvy += (sy / sd) * push;
           }
@@ -3613,11 +3561,11 @@ function stepRoomPhysics(room) {
         const hdx = b.homeX - b.x;
         const hdy = b.homeY - b.y;
         const hdist = Math.hypot(hdx, hdy);
-        if (hdist < 48) {
+        if (hdist < 55) {
           room.bullets.splice(i, 1);
           continue;
         }
-        const returnSpeed = 8.0;
+        const returnSpeed = 6.4;
         const rvx = (hdx / (hdist || 1)) * returnSpeed;
         const rvy = (hdy / (hdist || 1)) * returnSpeed;
         b.vx += (rvx - b.vx) * 0.25;
@@ -3672,7 +3620,11 @@ function stepRoomPhysics(room) {
         if (b.hitCooldowns) b.hitCooldowns.set(sKey, 6 * STEP_SCALE);
 
         if (s.hp <= 0) {
-          room.shapes[j] = replaceDestroyedShape(room, ws, s, b.ownerId, b.ownerType);
+          if (b.isDrone) {
+            room.shapes[j] = createShapeForWorld(ws, null, false, room);
+          } else {
+            room.shapes[j] = replaceDestroyedShape(room, ws, s, b.ownerId, b.ownerType);
+          }
         }
         if (b.damage <= 0.35 || b.life <= 0) {
           room.bullets.splice(i, 1);
@@ -3711,7 +3663,7 @@ function stepRoomPhysics(room) {
             const ownerBot = room.bots.find(w => w.id === b.ownerId);
             if (ownerBot) ownerBot.score += Math.max(100, Math.round(bot.score * 0.3));
           }
-          bot.respawnTimer = bot.isDefender ? Math.round(30 * 60) : Math.round(240 * STEP_SCALE);
+          bot.respawnTimer = Math.round(240 * STEP_SCALE);
         }
         if (b.damage <= 0.4 || b.life <= 0) {
           room.bullets.splice(i, 1);
@@ -4317,7 +4269,6 @@ function serializeRoomWorld(room) {
     ...(b.tankClass === 'heavy_3' ? { heavy3Angles: (b.heavy3Angles || [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]).map(a => Math.round(a * 100) / 100) } : {}),
     ...(b.tankClass === 'auto_5' ? { auto5Angles: (b.auto5Angles || [0, 1, 2, 3, 4].map(i => (i * 2 * Math.PI) / 5)).map(a => Math.round(a * 100) / 100) } : {}),
     ...((b.tankClass === 'warden' || b.tankClass === 'goliath' || b.tankClass === 'overwatch') ? { rearAutoAngles: (b.rearAutoAngles || [b.angle + 2.45, b.angle - 2.45]).map(a => Math.round(a * 100) / 100) } : {}),
-    ...(b.isDefender ? { isDefender: true, level: 120 } : {}),
     ...(hasActiveBarrelRecoil(b) ? { barrelState: buildBarrelStateSnapshot(b) } : {})
   }));
 
@@ -4453,8 +4404,9 @@ setInterval(() => {
             x: ent.x,
             y: ent.y,
             score: ent.score,
-            level: ent.isDefender ? 120 : getLevelFromScore(ent.score || 0),
-            ...(ent.isDefender ? { isDefender: true } : {}),
+            level: getLevelFromScore(ent.score || 0),
+            ...(ent.team ? { team: ent.team } : {}),
+            ...(ent.color ? { color: ent.color } : {}),
             tankClass: ent.tankClass,
             alive: ent.alive !== undefined ? ent.alive : true
           };
