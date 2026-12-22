@@ -594,7 +594,7 @@ const CLASS_RELOAD_MULTS = {
   rearplet: 0.48,
   trio_auto: 0.48,
   overwatch: 0.68,
-  director: 1.35
+  director: 2.15
 };
 
 function initPlayerBarrelState(p) {
@@ -2962,7 +2962,7 @@ function stepRoomPhysics(room) {
           color: p.color
         });
         kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.8, 1.25);
-        p.reload = Math.max(24, Math.round(68 * (1 - (p.stats.reload || 0) * 0.045)));
+        p.reload = Math.max(48, Math.round(125 * (1 - (p.stats.reload || 0) * 0.045)));
       }
     } else if (p.input.shooting && p.reload <= 0) {
       firePlayerClass(room, p);
@@ -3803,7 +3803,19 @@ function stepRoomPhysics(room) {
       const s = room.shapes[j];
       const sKey = 'shape_' + s.id;
       if (b.hitCooldowns && b.hitCooldowns.has(sKey)) continue;
-      if (Math.hypot(b.x - s.x, b.y - s.y) < b.radius + s.radius) {
+      const sDx = b.x - s.x;
+      const sDy = b.y - s.y;
+      const sDist = Math.hypot(sDx, sDy);
+      if (sDist < b.radius + s.radius) {
+        if (b.isDrone === true && sDist > 0.0001) {
+          const nx = sDx / sDist;
+          const ny = sDy / sDist;
+          const overlap = (b.radius + s.radius) - sDist;
+          b.x += nx * (overlap + 1.5);
+          b.y += ny * (overlap + 1.5);
+          b.vx = nx * 4.8;
+          b.vy = ny * 4.8;
+        }
         const penFactor = Math.max(1, b.penetration || 1);
         const dealt = b.damage * Math.sqrt(penFactor) * (b.pierceHits > 0 ? 0.32 : 0.55) * STEP_SCALE;
         recordServerShapeDamage(s, b.ownerId, dealt);
@@ -3840,7 +3852,19 @@ function stepRoomPhysics(room) {
       if (isTdm && b.team && bot.team === b.team) continue;
       const botKey = 'bot_' + bot.id;
       if (b.hitCooldowns && b.hitCooldowns.has(botKey)) continue;
-      if (Math.hypot(b.x - bot.x, b.y - bot.y) < b.radius + bot.radius) {
+      const bDx = b.x - bot.x;
+      const bDy = b.y - bot.y;
+      const bDist = Math.hypot(bDx, bDy);
+      if (bDist < b.radius + bot.radius) {
+        if (b.isDrone === true && bDist > 0.0001) {
+          const nx = bDx / bDist;
+          const ny = bDy / bDist;
+          const overlap = (b.radius + bot.radius) - bDist;
+          b.x += nx * (overlap + 1.5);
+          b.y += ny * (overlap + 1.5);
+          b.vx = nx * 4.8;
+          b.vy = ny * 4.8;
+        }
         const dealt = b.damage * (b.penetration || 1) * (b.pierceHits > 0 ? 0.22 : 0.42) * STEP_SCALE;
         bot.hp -= dealt;
         bot.aggroTargetId = b.ownerId;
@@ -3878,7 +3902,19 @@ function stepRoomPhysics(room) {
       if (isTdm && b.team && p.team === b.team) continue;
       const pKey = 'p_' + p.id;
       if (b.hitCooldowns && b.hitCooldowns.has(pKey)) continue;
-      if (Math.hypot(b.x - p.x, b.y - p.y) < b.radius + p.radius) {
+      const pDx = b.x - p.x;
+      const pDy = b.y - p.y;
+      const pDist = Math.hypot(pDx, pDy);
+      if (pDist < b.radius + p.radius) {
+        if (b.isDrone === true && pDist > 0.0001) {
+          const nx = pDx / pDist;
+          const ny = pDy / pDist;
+          const overlap = (b.radius + p.radius) - pDist;
+          b.x += nx * (overlap + 1.5);
+          b.y += ny * (overlap + 1.5);
+          b.vx = nx * 4.8;
+          b.vy = ny * 4.8;
+        }
         const dealt = b.damage * (b.penetration || 1) * (b.pierceHits > 0 ? 0.22 : 0.42) * STEP_SCALE;
         if (p.isDev === true && p.devGodMode === true) {
           p.hp = p.maxHp;
