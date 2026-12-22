@@ -1828,6 +1828,71 @@ player.rearAutoRecoils = [0, 0];
 player.rearAutoRecoilVels = [0, 0];
 player.rearAutoReloads = [0, 0];
 }
+},
+defender: {
+id: 'defender', label: 'Defender', tier: 45, hiddenFromTree: true, zoom: 1.0, reloadMult: 1.0,
+card: { cardBg: '#888888', cardBorder: '#444444', barBg: 'rgba(64, 64, 64, 0.78)' },
+evolutions: [],
+drawBarrels: (ctx, { barrelColor, barrelStroke }) => {
+const gs = (player.radius > 0 ? player.radius : 26) / 26;
+for (let k = 0; k < 4; k++) {
+ctx.save();
+ctx.rotate((k * Math.PI) / 2);
+ctx.beginPath();
+ctx.moveTo(0, -16 * gs);
+ctx.lineTo(68 * gs, -9.5 * gs);
+ctx.lineTo(68 * gs, 9.5 * gs);
+ctx.lineTo(0, 16 * gs);
+ctx.closePath();
+ctx.fillStyle = barrelColor || '#999999';
+ctx.fill();
+ctx.lineWidth = 5;
+ctx.strokeStyle = barrelStroke || darkenColor('#999999', 30);
+ctx.lineJoin = 'round';
+ctx.stroke();
+ctx.restore();
+}
+},
+drawPreview: (ctx, { barrelColor, barrelStroke }) => {
+for (let k = 0; k < 4; k++) {
+ctx.save();
+ctx.rotate((k * Math.PI) / 2);
+ctx.beginPath();
+ctx.moveTo(0, -6.5);
+ctx.lineTo(24, -3.8);
+ctx.lineTo(24, 3.8);
+ctx.lineTo(0, 6.5);
+ctx.closePath();
+ctx.fillStyle = barrelColor || '#999999';
+ctx.fill();
+ctx.lineWidth = 2.1;
+ctx.strokeStyle = barrelStroke || darkenColor('#999999', 30);
+ctx.lineJoin = 'round';
+ctx.stroke();
+ctx.restore();
+}
+},
+drawMiniIcon: (ctx, radius, { barrelColor, barrelStroke }) => {
+for (let k = 0; k < 4; k++) {
+ctx.save();
+ctx.rotate((k * Math.PI) / 2);
+ctx.beginPath();
+ctx.moveTo(0, -radius * 0.62);
+ctx.lineTo(radius * 2.1, -radius * 0.36);
+ctx.lineTo(radius * 2.1, radius * 0.36);
+ctx.lineTo(0, radius * 0.62);
+ctx.closePath();
+ctx.fillStyle = barrelColor || '#999999';
+ctx.fill();
+ctx.lineWidth = 1.85;
+ctx.strokeStyle = barrelStroke || darkenColor('#999999', 30);
+ctx.lineJoin = 'round';
+ctx.stroke();
+ctx.restore();
+}
+},
+shoot: () => {},
+resetState: () => {}
 }
 };
 function getTankClassDef(classId) {
@@ -1866,7 +1931,7 @@ if (tier === 30) return '#6ee38a';
 if (tier === 45) return '#f14e54';
 return '#00b2e1';
 }
-const SANDBOX_TANK_OPTIONS = Object.values(TANK_CLASSES).map(cls => ({
+const SANDBOX_TANK_OPTIONS = Object.values(TANK_CLASSES).filter(cls => !cls.hiddenFromTree).map(cls => ({
 id: cls.id,
 name: cls.label,
 tier: cls.tier,
@@ -2548,6 +2613,27 @@ drawGun(0 - twinRecoilTop, -18.5, 44, 18.5, 2.5);
 drawGun(0 - twinRecoilBot, 0, 44, 18.5, 2.5);
 ctx.restore();
 drawRearAutoTurrets(ctx, angle, player.rearAutoAngles, player.rearAutoRecoils, player.radius, turretLw);
+} else if (classId === 'defender') {
+ctx.save();
+ctx.rotate(angle);
+for (let k = 0; k < 4; k++) {
+ctx.save();
+ctx.rotate((k * Math.PI) / 2);
+ctx.beginPath();
+ctx.moveTo(0, -16 * gs);
+ctx.lineTo(68 * gs, -9.5 * gs);
+ctx.lineTo(68 * gs, 9.5 * gs);
+ctx.lineTo(0, 16 * gs);
+ctx.closePath();
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = barrelLw;
+ctx.strokeStyle = barrelStroke;
+ctx.lineJoin = 'round';
+ctx.stroke();
+ctx.restore();
+}
+ctx.restore();
 } else {
 ctx.save();
 ctx.rotate(angle);
