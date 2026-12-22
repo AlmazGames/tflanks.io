@@ -1637,6 +1637,7 @@ maxHp: initMaxHp,
 renderX: raw.x,
 renderY: raw.y,
 renderAngle: typeof raw.angle === 'number' ? raw.angle : 0,
+renderMoveAngle: typeof raw.renderMoveAngle === 'number' ? raw.renderMoveAngle : (typeof raw.angle === 'number' ? raw.angle : 0),
 renderAutoTurretAngle: typeof raw.autoTurretAngle === 'number' ? raw.autoTurretAngle : (typeof raw.angle === 'number' ? raw.angle : 0),
 renderRadius: typeof raw.radius === 'number' ? raw.radius : 20,
 renderHp: initHp,
@@ -1680,6 +1681,12 @@ const angAlpha = getFrameAlpha(dtSec, angleRate);
 const hpAlpha = getFrameAlpha(dtSec, hpRate);
 const out = [];
 for (const entry of map.values()) {
+const moveDx = entry.targetX - entry.renderX;
+const moveDy = entry.targetY - entry.renderY;
+if (Math.hypot(moveDx, moveDy) > 0.25) {
+const targetMoveAngle = Math.atan2(moveDy, moveDx);
+entry.renderMoveAngle = lerpAngleShortest(entry.renderMoveAngle || 0, targetMoveAngle, angAlpha);
+}
 entry.renderX = lerpScalar(entry.renderX, entry.targetX, posAlpha, 0.03);
 entry.renderY = lerpScalar(entry.renderY, entry.targetY, posAlpha, 0.03);
 entry.renderAngle = lerpAngleShortest(entry.renderAngle, entry.targetAngle, angAlpha);
@@ -1903,7 +1910,8 @@ radius: item[3],
 ownerId: item[4],
 team: item[5] || 0,
 life: typeof item[6] === 'number' ? item[6] : 35,
-maxLife: typeof item[7] === 'number' && item[7] > 0 ? item[7] : 35
+maxLife: typeof item[7] === 'number' && item[7] > 0 ? item[7] : 35,
+isDrone: Boolean(item[8])
 };
 }
 return item;
@@ -3723,7 +3731,7 @@ ry: y + innerPad + normY * innerSize
 }
 const is2TdmRadar = GAME_MODES[currentModeIndex]?.id === '2tdm';
 if (is2TdmRadar) {
-const TDM_BASE_WIDTH = 560;
+const TDM_BASE_WIDTH = 680;
 const baseRatio = Math.min(0.2, TDM_BASE_WIDTH / radarWorldSize);
 const basePx = innerSize * baseRatio;
 ctx.fillStyle = 'rgba(0, 178, 225, 0.28)';
@@ -6114,7 +6122,7 @@ ctx.fillStyle = 'rgba(26, 26, 26, 0.24)';
 ctx.fill('evenodd');
 ctx.restore();
 if (GAME_MODES[currentModeIndex]?.id === '2tdm') {
-const baseW = 560;
+const baseW = 680;
 ctx.fillStyle = 'rgba(0, 178, 225, 0.16)';
 ctx.fillRect(0, 0, baseW, arenaWorldSize);
 ctx.fillStyle = 'rgba(0, 178, 225, 0.42)';
@@ -6448,6 +6456,9 @@ const fadeFactor = Math.max(0, Math.min(1, Math.pow(lifeRatio, 2.2) * 1.35));
 const bCol = (GAME_MODES[currentModeIndex]?.id === '2tdm' && (bb.team === 'blue' || bb.team === 'red')) ? (bb.team === 'blue' ? '#00b2e1' : '#fc7677') : ((bb.ownerId && bb.ownerId === onlineSelfId) ? (player.color || '#00b2e1') : '#fc7677');
 ctx.save();
 ctx.globalAlpha = fadeFactor;
+if (bb.isDrone === true) {
+drawRoundedPolygon(ctx, bb.x, bb.y, (bb.radius || 13) * 1.15, 3, bb.renderMoveAngle || 0, 2.5, bCol, 4.5);
+} else {
 ctx.beginPath();
 ctx.arc(bb.x, bb.y, bb.radius || 9, 0, Math.PI * 2);
 ctx.fillStyle = bCol;
@@ -6455,6 +6466,7 @@ ctx.fill();
 ctx.lineWidth = 4.5;
 ctx.strokeStyle = darkenColor(bCol, 28);
 ctx.stroke();
+}
 ctx.restore();
 }
 if (isOnlineMatchActive() && onlineConnected) {
