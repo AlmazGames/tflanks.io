@@ -1951,7 +1951,7 @@ onlineWorldSize = lerpScalar(onlineWorldSize, targetOnlineWorldSize, wsAlpha, 0.
 }
 }
 if (typeof selfTargetPos.x === 'number' && typeof selfTargetPos.y === 'number') {
-const interpAlpha = 1 - Math.exp(-dtSec * 14);
+const interpAlpha = 1 - Math.exp(-dtSec * 10);
 player.x = lerpScalar(player.x, selfTargetPos.x, interpAlpha, 0.03);
 player.y = lerpScalar(player.y, selfTargetPos.y, interpAlpha, 0.03);
 }
@@ -1959,10 +1959,10 @@ if (typeof selfTargetPos.hp === 'number') {
 const hpAlpha = 1 - Math.exp(-dtSec * 14);
 player.displayHp = lerpScalar(player.displayHp, selfTargetPos.hp, hpAlpha, 0.05);
 }
-onlinePlayers = stepInterpolatedEntities(interpMaps.players, dtSec, 11, 14, 11);
-onlineBots = stepInterpolatedEntities(interpMaps.bots, dtSec, 11, 14, 11);
-onlineShapes = stepInterpolatedEntities(interpMaps.shapes, dtSec, 11, 14, 11);
-onlineBullets = stepInterpolatedEntities(interpMaps.bullets, dtSec, 11, 14, 11);
+onlinePlayers = stepInterpolatedEntities(interpMaps.players, dtSec, 8.5, 8.5, 8.5);
+onlineBots = stepInterpolatedEntities(interpMaps.bots, dtSec, 8.5, 8.5, 8.5);
+onlineShapes = stepInterpolatedEntities(interpMaps.shapes, dtSec, 8.5, 8.5, 8.5);
+onlineBullets = stepInterpolatedEntities(interpMaps.bullets, dtSec, 8.5, 8.5, 8.5);
 }
 let spectatorReconnectTimer = null;
 function connectSpectatorSocket() {
@@ -2208,8 +2208,8 @@ moveY !== lastSentInputState.moveY ||
 shooting !== lastSentInputState.shooting ||
 autoPassiveMode !== lastSentInputState.autoPassive
 );
-const angleChanged = angleDiff > 0.025;
-if (!buttonsChanged && !angleChanged && (now - lastInputSendTime < 45)) return;
+const angleChanged = angleDiff > 0.065;
+if (!buttonsChanged && !angleChanged && (now - lastInputSendTime < 90)) return;
 lastInputSendTime = now;
 lastSentInputState.moveX = moveX;
 lastSentInputState.moveY = moveY;
