@@ -1596,6 +1596,48 @@ bots: new Map(),
 shapes: new Map(),
 bullets: new Map()
 };
+const dyingDroneEffects = [];
+function spawnDyingDroneEffect(drone) {
+if (!drone) return;
+const radius = typeof drone.radius === 'number' && drone.radius > 0 ? drone.radius : 12.5;
+const color = drone.color || player.color || '#00b2e1';
+const angle = typeof drone.angle === 'number' ? drone.angle : (typeof drone.renderMoveAngle === 'number' ? drone.renderMoveAngle : 0);
+const vx = typeof drone.vx === 'number' ? drone.vx : 0;
+const vy = typeof drone.vy === 'number' ? drone.vy : 0;
+dyingDroneEffects.push({
+x: drone.x,
+y: drone.y,
+vx,
+vy,
+radius,
+angle,
+color,
+alpha: 1.0,
+scale: 1.0
+});
+}
+function updateAndDrawDyingDroneEffects(ctx, dtSec = 1 / 60, shouldDraw = true) {
+const clampedDt = Math.max(0.001, Math.min(0.05, dtSec));
+for (let i = dyingDroneEffects.length - 1; i >= 0; i--) {
+const ef = dyingDroneEffects[i];
+ef.x += ef.vx * 0.45;
+ef.y += ef.vy * 0.45;
+ef.vx *= 0.92;
+ef.vy *= 0.92;
+ef.alpha -= clampedDt * 3.8;
+ef.scale += clampedDt * 0.65;
+if (ef.alpha <= 0) {
+dyingDroneEffects.splice(i, 1);
+continue;
+}
+if (shouldDraw && ctx) {
+ctx.save();
+ctx.globalAlpha = Math.max(0, ef.alpha);
+drawRoundedPolygon(ctx, ef.x, ef.y, ef.radius * ef.scale * 1.15, 3, ef.angle, 2.5, ef.color, 4.5);
+ctx.restore();
+}
+}
+}
 function clearInterpolationBuffers() {
 interpMaps.players.clear();
 interpMaps.bots.clear();
@@ -1673,6 +1715,18 @@ entry.renderY = entry.targetY;
 }
 for (const key of map.keys()) {
 if (!seenIds.has(key)) {
+const removed = map.get(key);
+if (removed && removed.isDrone === true) {
+spawnDyingDroneEffect({
+x: removed.renderX ?? removed.x,
+y: removed.renderY ?? removed.y,
+vx: removed.vx ?? ((removed.targetX ?? removed.x) - (removed.renderX ?? removed.x)) * 0.25,
+vy: removed.vy ?? ((removed.targetY ?? removed.y) - (removed.renderY ?? removed.y)) * 0.25,
+radius: removed.renderRadius ?? removed.radius ?? 12.5,
+angle: removed.renderMoveAngle ?? removed.angle ?? 0,
+color: removed.color || ((removed.team === 'blue') ? '#00b2e1' : '#fc7677')
+});
+}
 map.delete(key);
 }
 }
@@ -1687,7 +1741,8 @@ const moveDx = entry.targetX - entry.renderX;
 const moveDy = entry.targetY - entry.renderY;
 if (Math.hypot(moveDx, moveDy) > 0.25) {
 const targetMoveAngle = Math.atan2(moveDy, moveDx);
-entry.renderMoveAngle = lerpAngleShortest(entry.renderMoveAngle || 0, targetMoveAngle, angAlpha);
+const droneAngAlpha = entry.isDrone ? getFrameAlpha(dtSec, Math.min(8.5, angleRate * 0.45)) : angAlpha;
+entry.renderMoveAngle = lerpAngleShortest(entry.renderMoveAngle || 0, targetMoveAngle, droneAngAlpha);
 }
 entry.renderX = lerpScalar(entry.renderX, entry.targetX, posAlpha, 0.03);
 entry.renderY = lerpScalar(entry.renderY, entry.targetY, posAlpha, 0.03);
@@ -5183,6 +5238,9 @@ if (s.y > getWorldSize() - s.radius) { s.y = getWorldSize() - s.radius; s.vy *= 
 }
 
 const sandboxDirectorDrones = [];
+const SANDBOX_DIRECTOR_RELOAD_MULT = 2.15;
+const SANDBOX_DIRECTOR_SPAWN_PAUSE_FRAMES = 120;
+let sandboxDirectorSpawnCooldown = 0;
 function spawnSandboxDirectorDrone() {
 if (!isLocalSandboxActive()) return null;
 const activeCount = sandboxDirectorDrones.filter(d => d && d.isPlayerDrone === true && d.life > 0).length;
@@ -5214,15 +5272,26 @@ return drone;
 }
 function updateSandboxDirectorDrones(dtSec = 1 / 60) {
 if (!isLocalSandboxActive() || selectedTankClass !== 'director') {
+for (const d of sandboxDirectorDrones) {
+if (d && d.life > 0) spawnDyingDroneEffect(d);
+}
 sandboxDirectorDrones.length = 0;
+sandboxDirectorSpawnCooldown = 0;
 return;
 }
 let activeDrones = sandboxDirectorDrones.filter(d => d && d.isPlayerDrone === true && d.life > 0);
 sandboxDirectorDrones.length = 0;
 sandboxDirectorDrones.push(...activeDrones);
-if (sandboxDirectorDrones.length < 4) {
+if (sandboxDirectorSpawnCooldown > 0) {
+sandboxDirectorSpawnCooldown--;
+}
+if (sandboxDirectorDrones.length < 4 && sandboxDirectorSpawnCooldown <= 0) {
 if (Math.random() < 0.08) {
-spawnSandboxDirectorDrone();
+const spawned = spawnSandboxDirectorDrone();
+if (spawned) {
+const baseReloadFrames = Math.max(24, Math.round((player.reloadTime || 58) * SANDBOX_DIRECTOR_RELOAD_MULT));
+sandboxDirectorSpawnCooldown = Math.max(SANDBOX_DIRECTOR_SPAWN_PAUSE_FRAMES, baseReloadFrames);
+}
 }
 }
 const repel = Boolean(rightMouseDown || keys['ShiftLeft']);
@@ -5301,15 +5370,47 @@ d.angle = Math.atan2(d.vy, d.vx);
 
 for (const s of shapes) {
 if (!s || s.dying) continue;
-if (Math.hypot(d.x - s.x, d.y - s.y) < d.radius + s.radius) {
+const dxS = d.x - s.x;
+const dyS = d.y - s.y;
+const distS = Math.hypot(dxS, dyS);
+const minDistS = (d.radius || 12.5) + (s.radius || 20);
+if (distS < minDistS) {
+const nx = distS > 0.0001 ? dxS / distS : Math.cos(d.angle || 0);
+const ny = distS > 0.0001 ? dyS / distS : Math.sin(d.angle || 0);
+const overlap = minDistS - distS;
+d.x += nx * (overlap + 1.5);
+d.y += ny * (overlap + 1.5);
+d.vx = nx * 4.5;
+d.vy = ny * 4.5;
 const dmg = Math.max(8, getEffectiveBulletDamage() * 0.72);
 recordShapeDamage(s, 'player', dmg);
 s.hp = Math.max(0, s.hp - dmg);
 pulseShapeGlow(s, 0.35);
-const pushAng = Math.atan2(s.y - d.y, s.x - d.x);
-d.vx -= Math.cos(pushAng) * 2.2;
-d.vy -= Math.sin(pushAng) * 2.2;
 if (s.hp <= 0) beginShapeDeath(s, 'player');
+}
+}
+for (const bot of worldBots) {
+if (!bot || bot.respawnTimer > 0 || bot.hp <= 0) continue;
+const dxB = d.x - bot.x;
+const dyB = d.y - bot.y;
+const distB = Math.hypot(dxB, dyB);
+const minDistB = (d.radius || 12.5) + (bot.radius || 26);
+if (distB < minDistB) {
+const nx = distB > 0.0001 ? dxB / distB : Math.cos(d.angle || 0);
+const ny = distB > 0.0001 ? dyB / distB : Math.sin(d.angle || 0);
+const overlap = minDistB - distB;
+d.x += nx * (overlap + 1.5);
+d.y += ny * (overlap + 1.5);
+d.vx = nx * 4.5;
+d.vy = ny * 4.5;
+const dmgB = Math.max(8, getEffectiveBulletDamage() * 0.72);
+bot.hp = Math.max(0, bot.hp - dmgB);
+bot.aggroTargetId = 'player';
+bot.aggroTimer = 210;
+if (bot.hp <= 0) {
+addScore(Math.max(150, Math.round(bot.score * 0.35)));
+killBot(bot);
+}
 }
 }
 }
@@ -5364,8 +5465,10 @@ botBullets.splice(k, 1);
 }
 if (d.damage <= 0.35) {
 d.life = 0;
+spawnDyingDroneEffect(d);
 sandboxDirectorDrones.splice(i, 1);
 break;
+}
 }
 }
 }
@@ -5374,6 +5477,7 @@ break;
 
 function update(dtSec = 1 / 60) {
 if (inMenu === true) {
+updateAndDrawDyingDroneEffects(null, dtSec, false);
 return;
 }
 if (!onlineConnected) {
@@ -6392,6 +6496,7 @@ drawRoundedPolygon(ctx, d.x, d.y, d.radius * 1.15, 3, d.angle || 0, 2.5, d.color
 ctx.restore();
 }
 }
+updateAndDrawDyingDroneEffects(ctx, dtSec, true);
 for (const b of bullets) {
 const lifeRatio = Math.max(0, b.life / Math.max(1, b.maxLife));
 const dmgRatio = b.initialDamage ? Math.max(0.25, Math.min(1, b.damage / b.initialDamage)) : 1;
