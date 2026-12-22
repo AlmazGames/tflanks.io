@@ -3440,7 +3440,7 @@ const entries = isSandbox
 : [
 playerEntry,
 ...sourceOtherPlayers,
-...sourceBots.map(b => ({
+...sourceBots.filter(b => b && !b.isDefender && b.tankClass !== 'defender').map(b => ({
 id: b.id,
 name: b.name,
 score: Math.max(0, Math.floor(b.score || 0)),
@@ -3723,7 +3723,8 @@ ry: y + innerPad + normY * innerSize
 }
 const is2TdmRadar = GAME_MODES[currentModeIndex]?.id === '2tdm';
 if (is2TdmRadar) {
-const baseRatio = Math.min(0.2, 380 / radarWorldSize);
+const TDM_BASE_WIDTH = 560;
+const baseRatio = Math.min(0.2, TDM_BASE_WIDTH / radarWorldSize);
 const basePx = innerSize * baseRatio;
 ctx.fillStyle = 'rgba(0, 178, 225, 0.28)';
 ctx.fillRect(x + innerPad, y + innerPad, basePx, innerSize);
@@ -6113,7 +6114,7 @@ ctx.fillStyle = 'rgba(26, 26, 26, 0.24)';
 ctx.fill('evenodd');
 ctx.restore();
 if (GAME_MODES[currentModeIndex]?.id === '2tdm') {
-const baseW = 380;
+const baseW = 560;
 ctx.fillStyle = 'rgba(0, 178, 225, 0.16)';
 ctx.fillRect(0, 0, baseW, arenaWorldSize);
 ctx.fillStyle = 'rgba(0, 178, 225, 0.42)';
@@ -6216,7 +6217,25 @@ ctx.rotate(bAngle);
 const botScale = bRadius / 26;
 ctx.scale(botScale, botScale);
 const bBs = bot.barrelState || null;
-if (botClass === 'twin') {
+if (botClass === 'defender') {
+for (let k = 0; k < 4; k++) {
+ctx.save();
+ctx.rotate((k * Math.PI) / 2);
+ctx.beginPath();
+ctx.moveTo(0, -16);
+ctx.lineTo(68, -9.5);
+ctx.lineTo(68, 9.5);
+ctx.lineTo(0, 16);
+ctx.closePath();
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = 5;
+ctx.strokeStyle = barrelStroke;
+ctx.lineJoin = 'round';
+ctx.stroke();
+ctx.restore();
+}
+} else if (botClass === 'twin') {
 drawBotGun(0 - (bBs ? bBs.twinRecoilTop : bRecoil), -18.5, 44, 18.5, 2.5);
 drawBotGun(0 - (bBs ? bBs.twinRecoilBot : bRecoil), 0, 44, 18.5, 2.5);
 } else if (botClass === 'sniper') {
