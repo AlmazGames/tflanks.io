@@ -469,6 +469,42 @@ function findSafeSpawnPointInRoom(room, entityRadius = 26) {
 }
 
 // Дерево маршрутов эволюции и профили прокачки характеристик для ботов
+const BOT_NICK_POOL = ['iaj', 'Vexor', 'Kiro', 'Neko', 'Zorg', 'Mita', 'Lex', 'Rex', 'Nova', 'Blaze', 'Koda', 'Riven', 'Sora', 'Axel', 'Taro', 'Jinx', 'Mako', 'Nyx', 'Valk', 'Zed', 'Orion', 'Kairo', 'Luma', 'Pyro', 'Frost', 'Volt', 'Echo', 'Dax', 'Raze', 'Haze', 'Kira', 'Zane', 'Flint', 'Spike', 'Dash', 'Buster'];
+
+const BOT_EVOLUTION_PATHS = [
+  { 15: 'twin', 30: 'crossfire', 45: 'star' },
+  { 15: 'twin', 30: 'triple_shot', 45: 'penta_shot' },
+  { 15: 'twin', 30: 'triple_shot', 45: 'spread_shot' },
+  { 15: 'twin', 30: 'trio', 45: 'rearplet' },
+  { 15: 'twin', 30: 'twin_auto', 45: 'trio_auto' },
+  { 15: 'flank_guard', 30: 'jet', 45: 'rocket' },
+  { 15: 'flank_guard', 30: 'jet', 45: 'hornet' },
+  { 15: 'heavy', 30: 'big', 45: 'mega' },
+  { 15: 'sniper', 30: 'longshot', 45: 'deadeye' },
+  { 15: 'machine_gun', 30: 'sprayer', 45: 'streamliner' },
+  { 15: 'auto_tank', 30: 'auto_3', 45: 'auto_5' },
+  { 15: 'auto_tank', 30: 'warden', 45: 'overwatch' }
+];
+
+function pickUniqueBotNick(room) {
+  const used = new Set();
+  if (room && Array.isArray(room.bots)) {
+    for (const b of room.bots) {
+      if (b && b.respawnTimer <= 0 && b.hp > 0 && typeof b.name === 'string') {
+        used.add(b.name.replace(/^\[bot\]\s*/, ''));
+      }
+    }
+  }
+  const available = BOT_NICK_POOL.filter(n => !used.has(n));
+  const pool = available.length > 0 ? available : BOT_NICK_POOL;
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  return '[bot] ' + chosen;
+}
+
+function pickRandomBotEvolutionPath() {
+  return BOT_EVOLUTION_PATHS[Math.floor(Math.random() * BOT_EVOLUTION_PATHS.length)];
+}
+
 const BOT_CONFIGS = [
   {
     id: 'bot_0',
@@ -633,11 +669,12 @@ function createBotForRoom(room, cfg, idx, team = null) {
   const ang = (idx / BOT_CONFIGS.length) * Math.PI * 2;
   const isTdm = room && room.type === '2tdm' && (team === 'blue' || team === 'red');
   const spawn = isTdm ? findTdmBaseSpawnPoint(room, team, 26) : findSafeSpawnPointInRoom(room, 26);
+  const randomPath = pickRandomBotEvolutionPath();
   const bot = {
     id: cfg.id,
-    name: cfg.name,
-    preferredClass: cfg.preferredClass,
-    evolutionPath: cfg.evolutionPath || { 15: cfg.preferredClass },
+    name: pickUniqueBotNick(room),
+    preferredClass: randomPath[15] || cfg.preferredClass,
+    evolutionPath: randomPath,
     statBuild: cfg.statBuild || ['reload', 'bulletDamage', 'bulletPenetration', 'bulletSpeed', 'movementSpeed', 'maxHealth', 'healthRegen', 'bodyDamage'],
     statWeights: cfg.statWeights || { reload: 8, bulletDamage: 8, bulletPenetration: 8, bulletSpeed: 7, movementSpeed: 6, maxHealth: 5, healthRegen: 4, bodyDamage: 0 },
     style: cfg.style || 'strafer',
@@ -2929,6 +2966,9 @@ function stepRoomPhysics(room) {
         bot.upgradePoints = Math.max(0, respawnLvl - 1);
         for (const k of Object.keys(bot.stats)) bot.stats[k] = 0;
         bot.tankClass = 'tank';
+        bot.name = pickUniqueBotNick(room);
+        bot.evolutionPath = pickRandomBotEvolutionPath();
+        bot.preferredClass = bot.evolutionPath[15] || bot.preferredClass;
         initPlayerBarrelState(bot);
         updateBotProgression(bot);
         bot.hp = bot.maxHp;
