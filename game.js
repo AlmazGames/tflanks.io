@@ -2103,7 +2103,7 @@ const rawNextRoomId = (typeof srcMeta.roomId === 'string' && srcMeta.roomId)
 ? srcMeta.roomId
 : (typeof data.roomId === 'string' && data.roomId ? data.roomId : null);
 const nextRoomId = isSelfDead ? null : rawNextRoomId;
-if (nextRoomId && nextRoomId !== 'ffa' && isSelfAlive) {
+if (nextRoomId && nextRoomId.startsWith('custom_') && isSelfAlive) {
 localSandboxActive = false;
 if (typeof data.worldSize === 'number' && Number.isFinite(data.worldSize) && data.worldSize > 0) {
 onlineWorldSize = data.worldSize;
@@ -2120,6 +2120,20 @@ customRoomState.roomPassword = srcMeta.roomPassword ?? data.roomPassword;
 syncRoomSettingsInputsFromState();
 if (!customRoomState.active || prevRoomId !== nextRoomId || inMenu) {
 enterCustomRoomSession();
+}
+} else if (nextRoomId && nextRoomId.startsWith('sandbox_')) {
+customRoomState.active = false;
+customRoomState.roomId = null;
+customRoomState.isRoomOwner = false;
+closeRoomSettingsPopover();
+const sandboxIdx = GAME_MODES.findIndex(m => m.id === 'sandbox');
+if (sandboxIdx !== -1 && currentModeIndex !== sandboxIdx) {
+currentModeIndex = sandboxIdx;
+if (typeof updateModeUI === 'function') updateModeUI();
+}
+if (typeof data.worldSize === 'number' && Number.isFinite(data.worldSize) && data.worldSize > 0) {
+onlineWorldSize = data.worldSize;
+targetOnlineWorldSize = data.worldSize;
 }
 } else {
 customRoomState.roomId = null;
@@ -3751,7 +3765,7 @@ ctx.restore();
 function drawUpgradeBars(ctx) {
 upgradeHitboxes.length = 0;
 if (inMenu || isGameOver) return;
-const showAlwaysInSandbox = isLocalSandboxActive() || isCustomRoomMode();
+const showAlwaysInSandbox = GAME_MODES[currentModeIndex]?.id === 'sandbox' || isLocalSandboxActive() || isCustomRoomMode();
 if (!showAlwaysInSandbox && upgradeSlideProgress <= 0.005) return;
 const allStats = STAT_ORDER_1_TO_8
 .map(id => STAT_DEFS.find(s => s.id === id))
@@ -3777,7 +3791,7 @@ ctx.restore();
 drawUpgradeColumn(ctx, allStats, leftX, baseY, showAlwaysInSandbox, colAlpha);
 }
 function handleUpgradeTapOrClick(clientX, clientY, isTouch = false) {
-if (inMenu || isGameOver || !(isCustomRoomMode() || isLocalSandboxActive() || upgradePoints > 0)) return false;
+if (inMenu || isGameOver || !(GAME_MODES[currentModeIndex]?.id === 'sandbox' || isCustomRoomMode() || isLocalSandboxActive() || upgradePoints > 0)) return false;
 const padX = isTouch ? 6 : 0;
 const padY = isTouch ? 4 : 0;
 for (let i = upgradeHitboxes.length - 1; i >= 0; i--) {
@@ -4227,7 +4241,7 @@ const cur = statSmoothLevel[st.id] || 0;
 const next = cur + (target - cur) * 0.12;
 statSmoothLevel[st.id] = Math.abs(target - next) < 0.002 ? target : next;
 }
-const wantVisible = (!inMenu && !isGameOver && (isCustomRoomMode() || isLocalSandboxActive() || upgradePoints > 0)) ? 1 : 0;
+const wantVisible = (!inMenu && !isGameOver && (GAME_MODES[currentModeIndex]?.id === 'sandbox' || isCustomRoomMode() || isLocalSandboxActive() || upgradePoints > 0)) ? 1 : 0;
 const nextSlide = upgradeSlideProgress + (wantVisible - upgradeSlideProgress) * 0.14;
 upgradeSlideProgress = Math.abs(wantVisible - nextSlide) < 0.002 ? wantVisible : nextSlide;
 }
