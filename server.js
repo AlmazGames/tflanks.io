@@ -4549,13 +4549,16 @@ wss.on('connection', (ws) => {
       }
       player.lastJoinTime = now;
 
-      const requestedMode = msg.mode === 'sandbox' ? 'sandbox' : (msg.mode === '2tdm' ? '2tdm' : 'ffa');
+      const rawMode = String(msg.mode || 'ffa').toLowerCase();
+      const requestedMode = rawMode === 'sandbox' ? 'sandbox' : (rawMode === '2tdm' ? '2tdm' : 'ffa');
       if (requestedMode === 'sandbox') {
-        const existingSandboxRoom = (player.roomId && rooms.get(player.roomId)?.type === 'sandbox')
-          ? rooms.get(player.roomId)
-          : createSandboxRoom('sandbox_' + player.id);
-        rooms.set(existingSandboxRoom.id, existingSandboxRoom);
-        spawnPlayerIntoRoom(player, existingSandboxRoom, msg.nick, 'sandbox');
+        const sbRoomId = 'sandbox_' + player.id;
+        let sbRoom = rooms.get(sbRoomId);
+        if (!sbRoom) {
+          sbRoom = createSandboxRoom(sbRoomId);
+          rooms.set(sbRoomId, sbRoom);
+        }
+        spawnPlayerIntoRoom(player, sbRoom, msg.nick, 'sandbox');
       } else if (requestedMode === '2tdm') {
         spawnPlayerIntoRoom(player, tdmRoom, msg.nick, '2tdm');
       } else {
