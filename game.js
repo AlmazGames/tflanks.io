@@ -120,7 +120,7 @@ sub: '',
 bg: '#f2c94c',
 border: '#9e7d19',
 worldSize: 1350,
-shapeCount: 24,
+shapeCount: 12,
 ramMult: 0.0,
 regenMult: 2.0
 }
@@ -1777,10 +1777,11 @@ else connectingOverlayEl.classList.remove('visible');
 }
 function isOnlineMatchActive() {
 const modeId = GAME_MODES[currentModeIndex]?.id;
-return (modeId === 'ffa' || modeId === '2tdm' || isCustomRoomMode()) && Boolean(ONLINE_SERVER_URL);
+return (modeId === 'ffa' || modeId === '2tdm' || modeId === 'sandbox' || isCustomRoomMode()) && Boolean(ONLINE_SERVER_URL);
 }
 function isOnlineFfaActive() {
-  return isOnlineMatchActive();
+const modeId = GAME_MODES[currentModeIndex]?.id;
+return (modeId === 'ffa' || modeId === '2tdm' || modeId === 'sandbox') && Boolean(ONLINE_SERVER_URL);
 }
 let selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
 function syncClientFromServerState(data) {
@@ -2346,7 +2347,7 @@ onlineWorldSize = 1350;
 targetOnlineWorldSize = 1350;
 clearInterpolationBuffers();
 shapes.length = 0;
-for (let i = 0; i < 24; i++) spawnShape();
+for (let i = 0; i < 12; i++) spawnShape();
 bullets.length = 0;
 botBullets.length = 0;
 delayedTankShots.length = 0;
@@ -3626,7 +3627,8 @@ function canSpendStatPointNow(statId) {
 if (inMenu || isGameOver || player.alive !== true) return false;
 if (!Object.prototype.hasOwnProperty.call(statLevels, statId)) return false;
 if ((statLevels[statId] || 0) >= MAX_STAT_LEVEL) return false;
-if (isCustomRoomMode() || isLocalSandboxActive()) return true;
+const isOnlineSandbox = GAME_MODES[currentModeIndex]?.id === 'sandbox' && onlineConnected;
+if (isCustomRoomMode() || isLocalSandboxActive() || isOnlineSandbox) return true;
 return upgradePoints > 0;
 }
 const statHotkeyHoldTimers = {};
@@ -4264,7 +4266,8 @@ return 100 + lvl * 12;
 }
 function spendUpgradePoint(statId) {
 if (inMenu || isGameOver) return false;
-const freeCustomUpgrade = isCustomRoomMode();
+const isOnlineSandbox = GAME_MODES[currentModeIndex]?.id === 'sandbox' && onlineConnected;
+const freeCustomUpgrade = isCustomRoomMode() || isOnlineSandbox;
 if (!freeCustomUpgrade && upgradePoints <= 0) return false;
 const cur = statLevels[statId] || 0;
 if (cur >= MAX_STAT_LEVEL) return false;
@@ -4316,8 +4319,9 @@ if (inMenu || isGameOver || player.alive !== true) return false;
 if (isDevAuthenticated) return true;
 const isCustom = isCustomRoomMode();
 const isSandboxMode = isLocalSandboxActive();
-if (!isCustom && !isSandboxMode) return false;
-if (!isCustom && isFfaModeSelected()) return false;
+const isOnlineSandbox = GAME_MODES[currentModeIndex]?.id === 'sandbox' && onlineConnected;
+if (!isCustom && !isSandboxMode && !isOnlineSandbox) return false;
+if (!isCustom && !isOnlineSandbox && isFfaModeSelected()) return false;
 return true;
 }
 function advanceOfflineSandboxOneLevel() {
@@ -4354,7 +4358,8 @@ if (!progressed) stopLevelUpHoldTimer();
 return progressed;
 }
 const wsOpen = Boolean(onlineSocket && onlineSocket.readyState === WebSocket.OPEN);
-if (wsOpen && (isCustomRoomMode() || isDevAuthenticated)) {
+const isOnlineSandbox = GAME_MODES[currentModeIndex]?.id === 'sandbox' && onlineConnected;
+if (wsOpen && (isCustomRoomMode() || isOnlineSandbox || isDevAuthenticated)) {
 onlineSocket.send(JSON.stringify({ type: 'level_up' }));
 return true;
 }
@@ -5007,12 +5012,17 @@ triggerLevelUpStep();
 autospinEnabled = !autospinEnabled;
 if (!autospinEnabled && !joysticks.aim.active) aimAtLastCursor();
 pushToast(autospinEnabled ? 'Autospin enabled.' : 'Autospin disabled.');
-} else if (e.code === 'KeyM' && !e.repeat && isLocalSandboxActive()) {
+} else if (e.code === 'KeyM' && !e.repeat) {
+const isOnlineSandbox = GAME_MODES[currentModeIndex]?.id === 'sandbox' && onlineConnected;
+if (isOnlineSandbox && onlineSocket && onlineSocket.readyState === WebSocket.OPEN) {
+onlineSocket.send(JSON.stringify({ type: 'sandbox_spawn_3d' }));
+} else if (isLocalSandboxActive()) {
 const offsetAngle = Math.random() * Math.PI * 2;
 const spawnX = Math.max(40, Math.min(getWorldSize() - 40, player.x + Math.cos(offsetAngle) * 110));
 const spawnY = Math.max(40, Math.min(getWorldSize() - 40, player.y + Math.sin(offsetAngle) * 110));
 spawnSandbox3DShape(4, spawnX, spawnY, false);
 pushToast('🎲 Заспавнен тестовый 3D Куб!');
+}
 } else if (e.code === 'KeyV' && !e.repeat) {
 autoPassiveMode = !autoPassiveMode;
 pushToast(autoPassiveMode ? 'Passive mode enabled.' : 'Passive mode disabled.');
