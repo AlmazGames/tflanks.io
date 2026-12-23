@@ -41,7 +41,6 @@ window.visualViewport.addEventListener('resize', resize);
 }
 resize();
 // --- НАСТРОЙКИ РЕЖИМА И МЕНЮ ---
-}
 for (const [k, st] of chatVisualSlots.entries()) {
 if (!chatSeenMessageTimes.has(k) && st.alpha < 0.02) {
 chatVisualSlots.delete(k);
