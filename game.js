@@ -1620,12 +1620,12 @@ function updateAndDrawDyingDroneEffects(ctx, dtSec = 1 / 60, shouldDraw = true) 
 const clampedDt = Math.max(0.001, Math.min(0.05, dtSec));
 for (let i = dyingDroneEffects.length - 1; i >= 0; i--) {
 const ef = dyingDroneEffects[i];
-ef.x += ef.vx * 0.45;
-ef.y += ef.vy * 0.45;
-ef.vx *= 0.92;
-ef.vy *= 0.92;
-ef.alpha -= clampedDt * 3.8;
-ef.scale += clampedDt * 0.65;
+ef.x += ef.vx * 0.35;
+ef.y += ef.vy * 0.35;
+ef.vx *= 0.9;
+ef.vy *= 0.9;
+ef.alpha -= clampedDt * 4.2;
+ef.scale = 1.0;
 if (ef.alpha <= 0) {
 dyingDroneEffects.splice(i, 1);
 continue;
@@ -1633,7 +1633,7 @@ continue;
 if (shouldDraw && ctx) {
 ctx.save();
 ctx.globalAlpha = Math.max(0, ef.alpha);
-drawRoundedPolygon(ctx, ef.x, ef.y, ef.radius * ef.scale * 1.15, 3, ef.angle, 2.5, ef.color, 4.5);
+drawRoundedPolygon(ctx, ef.x, ef.y, ef.radius * 1.15, 3, ef.angle, 2.5, ef.color, 4.5);
 ctx.restore();
 }
 }
@@ -1717,6 +1717,11 @@ for (const key of map.keys()) {
 if (!seenIds.has(key)) {
 const removed = map.get(key);
 if (removed && removed.isDrone === true) {
+const is2TdmMode = GAME_MODES[currentModeIndex]?.id === '2tdm';
+const isSelfDrone = removed.ownerId === onlineSelfId || removed.isPlayerDrone === true;
+const droneDeathColor = isSelfDrone
+? (player.color || '#00b2e1')
+: (is2TdmMode ? ((removed.team === 'blue') ? '#00b2e1' : '#fc7677') : (removed.color || '#fc7677'));
 spawnDyingDroneEffect({
 x: removed.renderX ?? removed.x,
 y: removed.renderY ?? removed.y,
@@ -1724,7 +1729,7 @@ vx: removed.vx ?? ((removed.targetX ?? removed.x) - (removed.renderX ?? removed.
 vy: removed.vy ?? ((removed.targetY ?? removed.y) - (removed.renderY ?? removed.y)) * 0.25,
 radius: removed.renderRadius ?? removed.radius ?? 12.5,
 angle: removed.renderMoveAngle ?? removed.angle ?? 0,
-color: removed.color || ((removed.team === 'blue') ? '#00b2e1' : '#fc7677')
+color: droneDeathColor
 });
 }
 map.delete(key);
@@ -5263,7 +5268,8 @@ radius: 12.5,
 color: player.color || '#00b2e1',
 life: 999999,
 maxLife: 999999,
-damage: Math.max(12, getEffectiveBulletDamage() * 1.15),
+damage: Math.max(4, getEffectiveBulletDamage() * 0.36),
+droneHp: Math.max(18, getEffectiveBulletDamage() * 1.15),
 hitCooldowns: new Map(),
 angle: player.angle
 };
@@ -5382,11 +5388,17 @@ d.x += nx * (overlap + 1.5);
 d.y += ny * (overlap + 1.5);
 d.vx = nx * 4.5;
 d.vy = ny * 4.5;
-const dmg = Math.max(8, getEffectiveBulletDamage() * 0.72);
+const dmg = Math.max(4, getEffectiveBulletDamage() * 0.36);
 recordShapeDamage(s, 'player', dmg);
 s.hp = Math.max(0, s.hp - dmg);
+d.droneHp = (typeof d.droneHp === 'number' ? d.droneHp : 18) - Math.max(3, (s.mass || 4) * 0.45);
 pulseShapeGlow(s, 0.35);
 if (s.hp <= 0) beginShapeDeath(s, 'player');
+if (d.droneHp <= 0) {
+d.life = 0;
+spawnDyingDroneEffect({ ...d, color: player.color || '#00b2e1' });
+break;
+}
 }
 }
 for (const bot of worldBots) {
@@ -5403,13 +5415,19 @@ d.x += nx * (overlap + 1.5);
 d.y += ny * (overlap + 1.5);
 d.vx = nx * 4.5;
 d.vy = ny * 4.5;
-const dmgB = Math.max(8, getEffectiveBulletDamage() * 0.72);
+const dmgB = Math.max(4, getEffectiveBulletDamage() * 0.36);
 bot.hp = Math.max(0, bot.hp - dmgB);
+d.droneHp = (typeof d.droneHp === 'number' ? d.droneHp : 18) - Math.max(4, dmgB * 0.8);
 bot.aggroTargetId = 'player';
 bot.aggroTimer = 210;
 if (bot.hp <= 0) {
 addScore(Math.max(150, Math.round(bot.score * 0.35)));
 killBot(bot);
+}
+if (d.droneHp <= 0) {
+d.life = 0;
+spawnDyingDroneEffect({ ...d, color: player.color || '#00b2e1' });
+break;
 }
 }
 }
@@ -5452,10 +5470,10 @@ const minDist = (d.radius || 12.5) + (bb.radius || 8);
 if (dist < minDist && dist > 0.0001) {
 const nx = dx / dist;
 const ny = dy / dist;
-const dDmg = (d.damage || 12) * 0.65;
+const dDmg = (d.damage || 6) * 0.65;
 const bDmg = (bb.damage || 10) * 0.65;
 bb.damage -= dDmg;
-d.damage -= bDmg;
+d.droneHp = (typeof d.droneHp === 'number' ? d.droneHp : 18) - bDmg;
 d.vx -= nx * 1.4;
 d.vy -= ny * 1.4;
 bb.vx += nx * 1.4;
@@ -5463,9 +5481,9 @@ bb.vy += ny * 1.4;
 if (bb.damage <= 0.35) {
 botBullets.splice(k, 1);
 }
-if (d.damage <= 0.35) {
+if (d.droneHp <= 0) {
 d.life = 0;
-spawnDyingDroneEffect(d);
+spawnDyingDroneEffect({ ...d, color: player.color || '#00b2e1' });
 sandboxDirectorDrones.splice(i, 1);
 break;
 }
