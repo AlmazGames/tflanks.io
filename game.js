@@ -1095,6 +1095,15 @@ repel,
 autoPassive: autoPassiveMode
 }));
 }
+function parseHex(hex) {
+if (typeof hex !== 'string') return { r: 0, g: 0, b: 0 };
+const clean = hex.replace('#', '').trim();
+if (clean.length === 3) {
+const r = parseInt(clean[0] + clean[0], 16);
+const g = parseInt(clean[1] + clean[1], 16);
+const b = parseInt(clean[2] + clean[2], 16);
+return { r, g, b };
+}
 const num = parseInt(clean, 16);
 return {
 r: (num >> 16) & 0xff,
@@ -2123,11 +2132,8 @@ function updateLeaderboardBots() {
 if (isOnlineMatchActive()) return;
 updateWorldBotsAndBullets();
 }
-const prevStep = idx >= 2 ? (levelThresholds[idx - 1] - levelThresholds[idx - 2]) : 500;
-const step = Math.round(prevStep * 1.24 + 140 + idx * 28);
-levelThresholds.push(prev + step);
-}
-}
+const statLevels = {
+reload: 0,
 bulletSpeed: 0,
 bulletDamage: 0,
 bulletPenetration: 0,
