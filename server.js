@@ -594,7 +594,9 @@ const CLASS_RELOAD_MULTS = {
   rearplet: 0.48,
   trio_auto: 0.48,
   overwatch: 0.68,
-  director: 2.15
+  director: 2.15,
+  overseer: 1.85,
+  overguard: 1.0
 };
 
 function initPlayerBarrelState(p) {
@@ -662,6 +664,12 @@ function initPlayerBarrelState(p) {
   p.rearAutoReloads = [0, 14];
   p.rearAutoRecoils = [0, 0];
   p.rearAutoRecoilVels = [0, 0];
+  p.droneSpawnerToggle = 0;
+  p.droneRecoilA = 0;
+  p.droneRecoilAVel = 0;
+  p.droneRecoilB = 0;
+  p.droneRecoilBVel = 0;
+  p.overguardDroneReload = 0;
   p.pendingShots = [];
   p.recoil = 0;
 }
@@ -999,6 +1007,8 @@ function updatePlayerBarrelSprings(p) {
   [p.starStraightRecoil, p.starStraightRecoilVel] = stepBarrelSpring(p.starStraightRecoil, p.starStraightRecoilVel, 5.2);
   [p.starDiagRecoil, p.starDiagRecoilVel] = stepBarrelSpring(p.starDiagRecoil, p.starDiagRecoilVel, 5.2);
   [p.autoTurretRecoil, p.autoTurretRecoilVel] = stepBarrelSpring(p.autoTurretRecoil || 0, p.autoTurretRecoilVel || 0, 4.8);
+  [p.droneRecoilA, p.droneRecoilAVel] = stepBarrelSpring(p.droneRecoilA || 0, p.droneRecoilAVel || 0, 5.2);
+  [p.droneRecoilB, p.droneRecoilBVel] = stepBarrelSpring(p.droneRecoilB || 0, p.droneRecoilBVel || 0, 5.2);
 
   if (!Array.isArray(p.trioRecoils)) p.trioRecoils = [0, 0, 0];
   if (!Array.isArray(p.trioRecoilVels)) p.trioRecoilVels = [0, 0, 0];
@@ -1034,6 +1044,7 @@ function updatePlayerBarrelSprings(p) {
     p.twinFlankRecoilBackTop, p.twinFlankRecoilBackBot,
     p.jetBackRecoilTop, p.jetBackRecoilBot, p.repeaterSubRecoil,
     p.starStraightRecoil, p.starDiagRecoil, p.autoTurretRecoil || 0,
+    p.droneRecoilA || 0, p.droneRecoilB || 0,
     ...p.trioRecoils,
     ...p.triadRecoilTop, ...p.triadRecoilBot,
     ...p.auto3Recoils,
@@ -1062,7 +1073,9 @@ function hasActiveBarrelRecoil(p) {
     ['repeaterSubRecoil', 'repeaterSubRecoilVel'],
     ['starStraightRecoil', 'starStraightRecoilVel'],
     ['starDiagRecoil', 'starDiagRecoilVel'],
-    ['autoTurretRecoil', 'autoTurretRecoilVel']
+    ['autoTurretRecoil', 'autoTurretRecoilVel'],
+    ['droneRecoilA', 'droneRecoilAVel'],
+    ['droneRecoilB', 'droneRecoilBVel']
   ];
   for (const [vKey, sKey] of scalarPairs) {
     if ((p[vKey] || 0) > 0 || Math.abs(p[sKey] || 0) >= 0.02) return true;
@@ -1150,6 +1163,12 @@ function buildBarrelStateSnapshot(p) {
     ...((p.tankClass === 'warden' || p.tankClass === 'goliath' || p.tankClass === 'overwatch') ? {
       rearAutoRecoils: (p.rearAutoRecoils || [0, 0]).map(v => Math.round(v * 100) / 100),
       rearAutoRecoilVels: (p.rearAutoRecoilVels || [0, 0]).map(v => Math.round(v * 100) / 100)
+    } : {}),
+    ...((p.tankClass === 'overseer' || p.tankClass === 'overguard') ? {
+      droneRecoilA: Math.round((p.droneRecoilA || 0) * 100) / 100,
+      droneRecoilAVel: Math.round((p.droneRecoilAVel || 0) * 100) / 100,
+      droneRecoilB: Math.round((p.droneRecoilB || 0) * 100) / 100,
+      droneRecoilBVel: Math.round((p.droneRecoilBVel || 0) * 100) / 100
     } : {})
   };
 }
@@ -1449,7 +1468,7 @@ const CLASS_EVOLUTIONS = {
   twin: ['crossfire', 'twin_flank', 'big', 'triple_shot', 'twin_auto', 'trio'],
   sniper: ['big', 'longshot', 'repeater'],
   heavy: ['big'],
-  flank_guard: ['twin_flank', 'crossfire', 'jet', 'warden'],
+  flank_guard: ['twin_flank', 'crossfire', 'jet', 'warden', 'overguard'],
   machine_gun: ['sprayer'],
   crossfire: ['star', 'triad'],
   twin_flank: ['triad'],
@@ -1483,7 +1502,9 @@ const CLASS_EVOLUTIONS = {
   rearplet: [],
   trio_auto: [],
   overwatch: [],
-  director: []
+  director: ['overseer', 'overguard'],
+  overseer: [],
+  overguard: []
 };
 
 const CLASS_MIN_LEVEL = {
@@ -1525,7 +1546,9 @@ const CLASS_MIN_LEVEL = {
   rearplet: 45,
   trio_auto: 45,
   overwatch: 45,
-  director: 15
+  director: 15,
+  overseer: 30,
+  overguard: 30
 };
 
 function isFreeSandboxRoom(room) {
@@ -1940,6 +1963,11 @@ function firePlayerClass(room, p, ownerType = 'player') {
   } else if (cls === 'auto_3' || cls === 'heavy_3' || cls === 'auto_5') {
     p.reload = 20;
     return;
+  } else if (cls === 'overguard') {
+    spawnPlayerClassBullet(room, p, a, 1.0, 10, 36, 1.0, 1.0, 42, 0, 0.12, ownerType);
+    p.recoilVx -= cosA * 0.95;
+    p.recoilVy -= sinA * 0.95;
+    kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.5, 1.15);
   } else {
     spawnPlayerClassBullet(room, p, a, 1.0, 10, 36, 1.0, 1.0, 42, 0, 0.12, ownerType);
     p.recoilVx -= cosA * 0.95;
@@ -2970,6 +2998,131 @@ function stepRoomPhysics(room) {
         p.recoilVy -= Math.sin(p.angle) * 0.75;
         p.reload = Math.max(48, Math.round(125 * (1 - (p.stats.reload || 0) * 0.045)));
       }
+    } else if (p.tankClass === 'overseer') {
+      const usedOrbitIndices = new Set();
+      let activePlayerDrones = 0;
+      for (let bi = 0; bi < room.bullets.length; bi++) {
+        const bl = room.bullets[bi];
+        if (bl.isPlayerDrone === true && bl.ownerId === p.id) {
+          activePlayerDrones++;
+          if (typeof bl.orbitIndex === 'number') usedOrbitIndices.add(bl.orbitIndex);
+        }
+      }
+      if (activePlayerDrones < 8 && p.reload <= 0) {
+        let orbitIndex = 0;
+        while (usedOrbitIndices.has(orbitIndex) && orbitIndex < 8) orbitIndex++;
+        const spawnerToggle = p.droneSpawnerToggle === 0 ? 0 : 1;
+        const spawnerAngle = p.angle + (spawnerToggle === 0 ? Math.PI / 2 : -Math.PI / 2);
+        p.droneSpawnerToggle = 1 - spawnerToggle;
+        if (spawnerToggle === 0) {
+          kickBarrel(p, 'droneRecoilA', 'droneRecoilAVel', 5.2, 3.0, 1.35);
+        } else {
+          kickBarrel(p, 'droneRecoilB', 'droneRecoilBVel', 5.2, 3.0, 1.35);
+        }
+        const gs = getGunScaleForPlayer(p);
+        const muzzleDist = 34 * gs;
+        const cosS = Math.cos(spawnerAngle);
+        const sinS = Math.sin(spawnerAngle);
+        const bx = p.x + cosS * muzzleDist;
+        const by = p.y + sinS * muzzleDist;
+        const launchSpd = 13.5;
+        const dmg = 5.5 * (1 + (p.stats.bulletDamage || 0) * 0.05);
+        const pen = 0.85 * (1 + (p.stats.bulletPenetration || 0) * 0.08);
+        const droneHp = 32 * (1 + (p.stats.bulletPenetration || 0) * 0.14);
+        room.bullets.push({
+          id: 'b_' + (nextBulletId++),
+          ownerId: p.id,
+          ownerType: 'player',
+          isDrone: true,
+          isPlayerDrone: true,
+          orbitIndex,
+          ejectTicks: 9,
+          x: bx,
+          y: by,
+          vx: cosS * launchSpd + p.vx * 0.25,
+          vy: sinS * launchSpd + p.vy * 0.25,
+          radius: 11.5 * gs,
+          damage: dmg,
+          initialDamage: dmg,
+          penetration: pen,
+          droneHp,
+          maxDroneHp: droneHp,
+          pierceHits: 0,
+          hitCooldowns: new Map(),
+          life: 999999,
+          maxLife: 999999,
+          team: p.team || 0,
+          color: p.color
+        });
+        p.recoilVx -= cosS * 0.55;
+        p.recoilVy -= sinS * 0.55;
+        p.reload = Math.max(38, Math.round(98 * (1 - (p.stats.reload || 0) * 0.045)));
+      }
+    } else if (p.tankClass === 'overguard') {
+      if (p.overguardDroneReload > 0) p.overguardDroneReload = Math.max(0, p.overguardDroneReload - STEP_SCALE);
+      const usedOrbitIndices = new Set();
+      let activePlayerDrones = 0;
+      for (let bi = 0; bi < room.bullets.length; bi++) {
+        const bl = room.bullets[bi];
+        if (bl.isPlayerDrone === true && bl.ownerId === p.id) {
+          activePlayerDrones++;
+          if (typeof bl.orbitIndex === 'number') usedOrbitIndices.add(bl.orbitIndex);
+        }
+      }
+      if (activePlayerDrones < 6 && (p.overguardDroneReload || 0) <= 0) {
+        let orbitIndex = 0;
+        while (usedOrbitIndices.has(orbitIndex) && orbitIndex < 6) orbitIndex++;
+        const spawnerToggle = p.droneSpawnerToggle === 0 ? 0 : 1;
+        const spawnerAngle = p.angle + (spawnerToggle === 0 ? 2.48 : -2.48);
+        p.droneSpawnerToggle = 1 - spawnerToggle;
+        if (spawnerToggle === 0) {
+          kickBarrel(p, 'droneRecoilA', 'droneRecoilAVel', 5.2, 2.8, 1.25);
+        } else {
+          kickBarrel(p, 'droneRecoilB', 'droneRecoilBVel', 5.2, 2.8, 1.25);
+        }
+        const gs = getGunScaleForPlayer(p);
+        const muzzleDist = 30 * gs;
+        const cosS = Math.cos(spawnerAngle);
+        const sinS = Math.sin(spawnerAngle);
+        const bx = p.x + cosS * muzzleDist;
+        const by = p.y + sinS * muzzleDist;
+        const launchSpd = 12.0;
+        const dmg = 4.4 * (1 + (p.stats.bulletDamage || 0) * 0.05);
+        const pen = 0.85 * (1 + (p.stats.bulletPenetration || 0) * 0.08);
+        const droneHp = 25 * (1 + (p.stats.bulletPenetration || 0) * 0.14);
+        room.bullets.push({
+          id: 'b_' + (nextBulletId++),
+          ownerId: p.id,
+          ownerType: 'player',
+          isDrone: true,
+          isPlayerDrone: true,
+          isOverguardDrone: true,
+          orbitIndex,
+          ejectTicks: 8,
+          x: bx,
+          y: by,
+          vx: cosS * launchSpd + p.vx * 0.25,
+          vy: sinS * launchSpd + p.vy * 0.25,
+          radius: 9.8 * gs,
+          damage: dmg,
+          initialDamage: dmg,
+          penetration: pen,
+          droneHp,
+          maxDroneHp: droneHp,
+          pierceHits: 0,
+          hitCooldowns: new Map(),
+          life: 999999,
+          maxLife: 999999,
+          team: p.team || 0,
+          color: p.color
+        });
+        p.recoilVx -= cosS * 0.45;
+        p.recoilVy -= sinS * 0.45;
+        p.overguardDroneReload = Math.max(46, Math.round(115 * (1 - (p.stats.reload || 0) * 0.045)));
+      }
+      if (p.input.shooting && p.reload <= 0) {
+        firePlayerClass(room, p);
+      }
     } else if (p.input.shooting && p.reload <= 0) {
       firePlayerClass(room, p);
     }
@@ -3602,7 +3755,7 @@ function stepRoomPhysics(room) {
     const b = room.bullets[i];
     if (b.isPlayerDrone === true) {
       const owner = room.players.get(b.ownerId);
-      if (!owner || !owner.alive || owner.hp <= 0 || owner.tankClass !== 'director') {
+      if (!owner || !owner.alive || owner.hp <= 0 || (owner.tankClass !== 'director' && owner.tankClass !== 'overseer' && owner.tankClass !== 'overguard')) {
         room.bullets.splice(i, 1);
         continue;
       }
@@ -3612,7 +3765,76 @@ function stepRoomPhysics(room) {
       const aimX = Number.isFinite(owner.input.aimX) ? owner.input.aimX : (owner.x + Math.cos(owner.angle) * 240);
       const aimY = Number.isFinite(owner.input.aimY) ? owner.input.aimY : (owner.y + Math.sin(owner.angle) * 240);
 
-      if (owner.input.shooting) {
+      if (owner.tankClass === 'overguard') {
+        let target = null;
+        if (owner.autoPassive !== true) {
+          let bestDist = 430;
+          for (const other of room.players.values()) {
+            if (!other || !other.alive || other.hp <= 0 || other.id === owner.id) continue;
+            if (isTdm && owner.team && other.team === owner.team) continue;
+            const d = Math.hypot(other.x - owner.x, other.y - owner.y);
+            if (d < bestDist) {
+              bestDist = d;
+              target = other;
+            }
+          }
+          for (let k = 0; k < room.bots.length; k++) {
+            const bot = room.bots[k];
+            if (!bot || bot.respawnTimer > 0 || bot.hp <= 0) continue;
+            if (isTdm && owner.team && bot.team === owner.team) continue;
+            const d = Math.hypot(bot.x - owner.x, bot.y - owner.y);
+            if (d < bestDist) {
+              bestDist = d;
+              target = bot;
+            }
+          }
+          if (!target) {
+            for (let si = 0; si < room.shapes.length; si++) {
+              const s = room.shapes[si];
+              const d = Math.hypot(s.x - owner.x, s.y - owner.y);
+              if (d < bestDist) {
+                bestDist = d;
+                target = s;
+              }
+            }
+          }
+        }
+        if (owner.input.shooting && !target) {
+          const dx = aimX - b.x;
+          const dy = aimY - b.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 6) {
+            desiredVx = (dx / dist) * droneSpeed;
+            desiredVy = (dy / dist) * droneSpeed;
+          }
+        } else if (target) {
+          const dx = target.x - b.x;
+          const dy = target.y - b.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          desiredVx = (dx / dist) * droneSpeed;
+          desiredVy = (dy / dist) * droneSpeed;
+        } else if (owner.input.shooting) {
+          const dx = aimX - b.x;
+          const dy = aimY - b.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 6) {
+            desiredVx = (dx / dist) * droneSpeed;
+            desiredVy = (dy / dist) * droneSpeed;
+          }
+        } else {
+          const orbitAngle = serverTickCounter * 0.08 + (b.orbitIndex || 0) * ((2 * Math.PI) / 6);
+          const orbitX = owner.x + Math.cos(orbitAngle) * 85;
+          const orbitY = owner.y + Math.sin(orbitAngle) * 85;
+          const dx = orbitX - b.x;
+          const dy = orbitY - b.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 4) {
+            const speedScale = Math.min(1, dist / 45);
+            desiredVx = (dx / dist) * droneSpeed * speedScale;
+            desiredVy = (dy / dist) * droneSpeed * speedScale;
+          }
+        }
+      } else if (owner.input.shooting) {
         const dx = aimX - b.x;
         const dy = aimY - b.y;
         const dist = Math.hypot(dx, dy);
@@ -3667,7 +3889,8 @@ function stepRoomPhysics(room) {
           desiredVx = (dx / dist) * droneSpeed;
           desiredVy = (dy / dist) * droneSpeed;
         } else {
-          const orbitAngle = serverTickCounter * 0.08 + (b.orbitIndex || 0) * (Math.PI / 2);
+          const orbitCount = owner.tankClass === 'overseer' ? 8 : 4;
+          const orbitAngle = serverTickCounter * 0.08 + (b.orbitIndex || 0) * ((2 * Math.PI) / orbitCount);
           const orbitX = owner.x + Math.cos(orbitAngle) * 85;
           const orbitY = owner.y + Math.sin(orbitAngle) * 85;
           const dx = orbitX - b.x;
@@ -4388,7 +4611,7 @@ wss.on('connection', (ws) => {
     } else if (msg.type === 'select_class') {
       const cls = String(msg.classId || 'tank');
       if (canSelectClassForPlayer(player, cls)) {
-        if (player.tankClass === 'director' && cls !== 'director') {
+        if ((player.tankClass === 'director' || player.tankClass === 'overseer' || player.tankClass === 'overguard') && cls !== 'director' && cls !== 'overseer' && cls !== 'overguard') {
           const curRoom = player.roomId ? rooms.get(player.roomId) : null;
           if (curRoom && Array.isArray(curRoom.bullets)) {
             for (let bi = curRoom.bullets.length - 1; bi >= 0; bi--) {
