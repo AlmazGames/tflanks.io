@@ -14,6 +14,26 @@ function darkenColor(hex, percent = 28) {
     return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
 }
 
+function drawOverguardSpawner(ctx, recoilOffset = 0, scaleMult = 1.0, strokeWidth = 5, outlineDarken = 30) {
+const barrelColor = '#999999';
+const barrelStroke = darkenColor(barrelColor, outlineDarken);
+const recoil = (Number(recoilOffset) || 0) * scaleMult;
+ctx.save();
+ctx.beginPath();
+ctx.moveTo((0 - recoil) * scaleMult, -7.2 * scaleMult);
+ctx.lineTo((35 - recoil) * scaleMult, -11.5 * scaleMult);
+ctx.lineTo((35 - recoil) * scaleMult, 11.5 * scaleMult);
+ctx.lineTo((0 - recoil) * scaleMult, 7.2 * scaleMult);
+ctx.closePath();
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = barrelStroke;
+ctx.lineJoin = 'round';
+ctx.stroke();
+ctx.restore();
+}
+
 function drawDirectorSpawner(ctx, recoilOffset = 0, scaleMult = 1.0, strokeWidth = 5, outlineDarken = 30) {
 const barrelColor = '#999999';
 const barrelStroke = darkenColor(barrelColor, outlineDarken);
@@ -492,7 +512,7 @@ resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
 flank_guard: {
 id: 'flank_guard', label: 'Flank Guard', tier: 15, zoom: 1.0, reloadMult: 0.60,
 card: { cardBg: '#f7de86', cardBorder: '#a88f38', barBg: 'rgba(136, 112, 36, 0.72)' },
-evolutions: ['twin_flank', 'crossfire', 'jet', 'warden'],
+evolutions: ['twin_flank', 'crossfire', 'jet', 'warden', 'overguard'],
 drawBarrels: (ctx, { drawGun }) => {
 drawGun(0 - player.recoilOffset, -10.5, 43, 21, 3);
 drawGun(-39 + flankRecoilBack, -9.5, 39, 19, 3);
@@ -1852,7 +1872,7 @@ player.rearAutoReloads = [0, 0];
 director: {
 id: 'director', label: 'Director', tier: 15, zoom: 1.0, reloadMult: 1.35,
 card: { cardBg: '#c9b3f5', cardBorder: '#7c5fc4', barBg: 'rgba(98, 72, 160, 0.76)' },
-evolutions: [],
+evolutions: ['overseer', 'overguard'],
 drawBarrels: (ctx) => {
 const gs = (player.radius > 0 ? player.radius : 26) / 26;
 drawDirectorSpawner(ctx, player.recoilOffset, gs, 5, 30);
@@ -1867,6 +1887,109 @@ shoot: () => {
 if (typeof spawnSandboxDirectorDrone === 'function') spawnSandboxDirectorDrone();
 },
 resetState: () => { player.recoilOffset = 0; player.recoilVel = 0; }
+},
+overseer: {
+id: 'overseer', label: 'Overseer', tier: 30, zoom: 1.0, reloadMult: 1.85,
+card: { cardBg: '#c9b3f5', cardBorder: '#7c5fc4', barBg: 'rgba(98, 72, 160, 0.76)' },
+evolutions: [],
+drawBarrels: (ctx) => {
+const gs = (player.radius > 0 ? player.radius : 26) / 26;
+const recA = (typeof player.droneRecoilA === 'number') ? player.droneRecoilA : 0;
+const recB = (typeof player.droneRecoilB === 'number') ? player.droneRecoilB : 0;
+ctx.save();
+ctx.rotate(Math.PI / 2);
+drawDirectorSpawner(ctx, recA, gs, 5, 30);
+ctx.restore();
+ctx.save();
+ctx.rotate(-Math.PI / 2);
+drawDirectorSpawner(ctx, recB, gs, 5, 30);
+ctx.restore();
+},
+drawPreview: (ctx) => {
+ctx.save();
+ctx.rotate(Math.PI / 2);
+drawDirectorSpawner(ctx, 0, 0.52, 2.1, 30);
+ctx.restore();
+ctx.save();
+ctx.rotate(-Math.PI / 2);
+drawDirectorSpawner(ctx, 0, 0.52, 2.1, 30);
+ctx.restore();
+},
+drawMiniIcon: (ctx, radius) => {
+const sc = (radius / 26) * 0.85;
+ctx.save();
+ctx.rotate(Math.PI / 2);
+drawDirectorSpawner(ctx, 0, sc, 1.85, 30);
+ctx.restore();
+ctx.save();
+ctx.rotate(-Math.PI / 2);
+drawDirectorSpawner(ctx, 0, sc, 1.85, 30);
+ctx.restore();
+},
+shoot: () => {
+if (typeof spawnSandboxDirectorDrone === 'function') spawnSandboxDirectorDrone();
+},
+resetState: () => {
+player.recoilOffset = 0;
+player.recoilVel = 0;
+player.droneRecoilA = 0;
+player.droneRecoilB = 0;
+}
+},
+overguard: {
+id: 'overguard', label: 'Overguard', tier: 30, zoom: 1.0, reloadMult: 1.0,
+card: { cardBg: '#c9b3f5', cardBorder: '#7c5fc4', barBg: 'rgba(98, 72, 160, 0.76)' },
+evolutions: [],
+drawBarrels: (ctx, { drawGun }) => {
+const gs = (player.radius > 0 ? player.radius : 26) / 26;
+const recA = (typeof player.droneRecoilA === 'number') ? player.droneRecoilA : 0;
+const recB = (typeof player.droneRecoilB === 'number') ? player.droneRecoilB : 0;
+drawGun(0 - player.recoilOffset, -11, 44, 22, 3);
+ctx.save();
+ctx.rotate(2.48);
+drawOverguardSpawner(ctx, recA, gs, 5, 30);
+ctx.restore();
+ctx.save();
+ctx.rotate(-2.48);
+drawOverguardSpawner(ctx, recB, gs, 5, 30);
+ctx.restore();
+},
+drawPreview: (ctx, { drawBarrel }) => {
+drawBarrel(0, -4.5, 22, 9, 1.5);
+ctx.save();
+ctx.rotate(2.48);
+drawOverguardSpawner(ctx, 0, 0.52, 2.1, 30);
+ctx.restore();
+ctx.save();
+ctx.rotate(-2.48);
+drawOverguardSpawner(ctx, 0, 0.52, 2.1, 30);
+ctx.restore();
+},
+drawMiniIcon: (ctx, radius, { drawMiniBarrel }) => {
+drawMiniBarrel(0, -radius * 0.5, radius * 1.65, radius * 1.0, 1.5);
+const sc = (radius / 26) * 0.85;
+ctx.save();
+ctx.rotate(2.48);
+drawOverguardSpawner(ctx, 0, sc, 1.85, 30);
+ctx.restore();
+ctx.save();
+ctx.rotate(-2.48);
+drawOverguardSpawner(ctx, 0, sc, 1.85, 30);
+ctx.restore();
+},
+shoot: ({ cosA, sinA }) => {
+spawnClassBullet(player.angle, 1.0, 10, 36, 1.0, 1.0, 42, 0);
+player.recoilVx -= cosA * 0.95;
+player.recoilVy -= sinA * 0.95;
+player.recoilVel = Math.max(player.recoilVel, 1.45);
+player.recoilOffset = Math.min(13, Math.max(player.recoilOffset, 3.5));
+},
+resetState: () => {
+player.recoilOffset = 0;
+player.recoilVel = 0;
+player.droneRecoilA = 0;
+player.droneRecoilB = 0;
+}
 },
 defender: {
 id: 'defender', label: 'Defender', tier: 45, hiddenFromTree: true, zoom: 1.0, reloadMult: 1.0,
@@ -2199,7 +2322,7 @@ if (level >= CLASS_UNLOCK_LEVEL && selectedTankClass === 'tank' && !classChoiceD
 classChoiceOffered = true;
 return buildEvolutionCardDefs(curDef.evolutions);
 }
-if (level >= TWIN_EVOLUTION_LEVEL && (selectedTankClass === 'twin' || selectedTankClass === 'flank_guard' || selectedTankClass === 'sniper' || selectedTankClass === 'heavy' || selectedTankClass === 'machine_gun' || selectedTankClass === 'auto_tank') && !tier30ChoiceDismissed) {
+if (level >= TWIN_EVOLUTION_LEVEL && (selectedTankClass === 'twin' || selectedTankClass === 'flank_guard' || selectedTankClass === 'sniper' || selectedTankClass === 'heavy' || selectedTankClass === 'machine_gun' || selectedTankClass === 'auto_tank' || selectedTankClass === 'director') && !tier30ChoiceDismissed) {
 return buildEvolutionCardDefs(curDef.evolutions);
 }
 if (level >= TIER45_EVOLUTION_LEVEL && (selectedTankClass === 'crossfire' || selectedTankClass === 'jet' || selectedTankClass === 'twin_flank' || selectedTankClass === 'big' || selectedTankClass === 'longshot' || selectedTankClass === 'repeater' || selectedTankClass === 'sprayer' || selectedTankClass === 'auto_3' || selectedTankClass === 'warden' || selectedTankClass === 'trio' || selectedTankClass === 'twin_auto' || selectedTankClass === 'triple_shot') && !tier45ChoiceDismissed) {
@@ -2678,6 +2801,35 @@ ctx.save();
 ctx.rotate(angle);
 drawDirectorSpawner(ctx, recoilOff, gs, barrelLw, 30);
 ctx.restore();
+} else if (classId === 'overseer') {
+const recA = (typeof player.droneRecoilA === 'number') ? player.droneRecoilA : 0;
+const recB = (typeof player.droneRecoilB === 'number') ? player.droneRecoilB : 0;
+ctx.save();
+ctx.rotate(angle);
+ctx.save();
+ctx.rotate(Math.PI / 2);
+drawDirectorSpawner(ctx, recA, gs, barrelLw, 30);
+ctx.restore();
+ctx.save();
+ctx.rotate(-Math.PI / 2);
+drawDirectorSpawner(ctx, recB, gs, barrelLw, 30);
+ctx.restore();
+ctx.restore();
+} else if (classId === 'overguard') {
+const recA = (typeof player.droneRecoilA === 'number') ? player.droneRecoilA : 0;
+const recB = (typeof player.droneRecoilB === 'number') ? player.droneRecoilB : 0;
+ctx.save();
+ctx.rotate(angle);
+drawGun(0 - recoilOff, -11, 44, 22, 3);
+ctx.save();
+ctx.rotate(2.48);
+drawOverguardSpawner(ctx, recA, gs, barrelLw, 30);
+ctx.restore();
+ctx.save();
+ctx.rotate(-2.48);
+drawOverguardSpawner(ctx, recB, gs, barrelLw, 30);
+ctx.restore();
+ctx.restore();
 } else {
 ctx.save();
 ctx.rotate(angle);
@@ -2727,7 +2879,9 @@ rocketRearRecoil: rocketRearRecoil.slice(),
 wingRearRecoil: wingRearRecoil.slice(),
 jetBackRecoilTop,
 jetBackRecoilBot,
-repeaterSubRecoil
+repeaterSubRecoil,
+droneRecoilA: player.droneRecoilA,
+droneRecoilB: player.droneRecoilB
 };
 try {
 player.radius = radius;
@@ -2757,6 +2911,8 @@ wingRearRecoil = [0, 0, 0, 0];
 jetBackRecoilTop = 0;
 jetBackRecoilBot = 0;
 repeaterSubRecoil = 0;
+player.droneRecoilA = 0;
+player.droneRecoilB = 0;
 drawActiveTankBodyAndBarrels(ctx, cx, cy, angle, classId, fillColor, 0, 0);
 } finally {
 player.radius = saved.radius;
@@ -2786,6 +2942,8 @@ wingRearRecoil = saved.wingRearRecoil;
 jetBackRecoilTop = saved.jetBackRecoilTop;
 jetBackRecoilBot = saved.jetBackRecoilBot;
 repeaterSubRecoil = saved.repeaterSubRecoil;
+player.droneRecoilA = saved.droneRecoilA;
+player.droneRecoilB = saved.droneRecoilB;
 }
 }
 
