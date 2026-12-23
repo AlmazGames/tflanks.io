@@ -2931,12 +2931,12 @@ function stepRoomPhysics(room) {
         let orbitIndex = 0;
         while (usedOrbitIndices.has(orbitIndex) && orbitIndex < 4) orbitIndex++;
         const gs = getGunScaleForPlayer(p);
-        const muzzleDist = 42 * gs;
+        const muzzleDist = 34 * gs;
         const cosA = Math.cos(p.angle);
         const sinA = Math.sin(p.angle);
         const bx = p.x + cosA * muzzleDist;
         const by = p.y + sinA * muzzleDist;
-        const launchSpeed = 3.2 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.04);
+        const launchSpd = 14.5;
         const dmg = 5.5 * (1 + (p.stats.bulletDamage || 0) * 0.05);
         const pen = 0.85 * (1 + (p.stats.bulletPenetration || 0) * 0.08);
         const droneHp = 32 * (1 + (p.stats.bulletPenetration || 0) * 0.14);
@@ -2947,10 +2947,11 @@ function stepRoomPhysics(room) {
           isDrone: true,
           isPlayerDrone: true,
           orbitIndex,
+          ejectTicks: 9,
           x: bx,
           y: by,
-          vx: cosA * launchSpeed,
-          vy: sinA * launchSpeed,
+          vx: Math.cos(p.angle) * launchSpd + p.vx * 0.25,
+          vy: Math.sin(p.angle) * launchSpd + p.vy * 0.25,
           radius: 11.5 * gs,
           damage: dmg,
           initialDamage: dmg,
@@ -2964,7 +2965,9 @@ function stepRoomPhysics(room) {
           team: p.team || 0,
           color: p.color
         });
-        kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 2.8, 1.25);
+        kickBarrel(p, 'recoilOffset', 'recoilVel', 5.5, 3.2, 1.4);
+        p.recoilVx -= Math.cos(p.angle) * 0.75;
+        p.recoilVy -= Math.sin(p.angle) * 0.75;
         p.reload = Math.max(48, Math.round(125 * (1 - (p.stats.reload || 0) * 0.045)));
       }
     } else if (p.input.shooting && p.reload <= 0) {
@@ -3693,10 +3696,20 @@ function stepRoomPhysics(room) {
         }
       }
 
-      b.vx += (desiredVx - b.vx) * 0.24;
-      b.vy += (desiredVy - b.vy) * 0.24;
+      if (b.ejectTicks > 0) {
+        b.ejectTicks--;
+        b.vx *= 0.86;
+        b.vy *= 0.86;
+      } else {
+        b.vx += (desiredVx - b.vx) * 0.24;
+        b.vy += (desiredVy - b.vy) * 0.24;
+      }
       b.x += b.vx;
       b.y += b.vy;
+      if (b.x < b.radius) { b.x = b.radius; if (b.vx < 0) b.vx *= -0.4; }
+      if (b.x > ws - b.radius) { b.x = ws - b.radius; if (b.vx > 0) b.vx *= -0.4; }
+      if (b.y < b.radius) { b.y = b.radius; if (b.vy < 0) b.vy *= -0.4; }
+      if (b.y > ws - b.radius) { b.y = ws - b.radius; if (b.vy > 0) b.vy *= -0.4; }
     } else if (b.isDrone) {
       const isBlueDrone = b.team === 'blue';
       const baseBorderX = isBlueDrone ? TDM_BASE_WIDTH : ws - TDM_BASE_WIDTH;
