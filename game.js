@@ -1820,6 +1820,12 @@ player.recoilVel = snapOrBlend(player.recoilVel, bs.recoilVel, 0.55);
 if (typeof bs.autoTurretRecoil === 'number') {
 player.autoTurretRecoil = snapOrBlend(player.autoTurretRecoil, bs.autoTurretRecoil, 0.55);
 }
+if (typeof bs.droneRecoilA === 'number') {
+player.droneRecoilA = snapOrBlend(player.droneRecoilA || 0, bs.droneRecoilA, 0.55);
+}
+if (typeof bs.droneRecoilB === 'number') {
+player.droneRecoilB = snapOrBlend(player.droneRecoilB || 0, bs.droneRecoilB, 0.55);
+}
 twinRecoilTop = snapOrBlend(twinRecoilTop, bs.twinRecoilTop, 0.55);
 twinRecoilTopVel = snapOrBlend(twinRecoilTopVel, bs.twinRecoilTopVel, 0.55);
 twinRecoilBot = snapOrBlend(twinRecoilBot, bs.twinRecoilBot, 0.55);
@@ -5246,43 +5252,99 @@ const sandboxDirectorDrones = [];
 const SANDBOX_DIRECTOR_RELOAD_MULT = 2.15;
 const SANDBOX_DIRECTOR_SPAWN_PAUSE_FRAMES = 120;
 let sandboxDirectorSpawnCooldown = 0;
+let sandboxDroneSideToggle = 0;
+function getSandboxDroneConfig(tankClass) {
+if (tankClass === 'overseer') {
+return {
+maxDrones: 8,
+radius: 12.5,
+damageMult: 0.36,
+hpMult: 1.15,
+spawnAngles: [Math.PI / 2, -Math.PI / 2],
+ejectSpeed: 9.5,
+sectors: 8,
+autoAssist: false
+};
+}
+if (tankClass === 'overguard') {
+return {
+maxDrones: 6,
+radius: 9.8,
+damageMult: 0.36 * 0.80,
+hpMult: 1.15 * 0.80,
+spawnAngles: [142 * Math.PI / 180, -142 * Math.PI / 180],
+ejectSpeed: 8.2,
+sectors: 6,
+autoAssist: true
+};
+}
+return {
+maxDrones: 4,
+radius: 12.5,
+damageMult: 0.36,
+hpMult: 1.15,
+spawnAngles: [0],
+ejectSpeed: 9.5,
+sectors: 4,
+autoAssist: false
+};
+}
 function spawnSandboxDirectorDrone() {
 if (!isLocalSandboxActive()) return null;
+const cfg = getSandboxDroneConfig(selectedTankClass);
 const activeCount = sandboxDirectorDrones.filter(d => d && d.isPlayerDrone === true && d.life > 0).length;
-if (activeCount >= 4) return null;
+if (activeCount >= cfg.maxDrones) return null;
 const usedIndices = new Set(sandboxDirectorDrones.map(d => d.orbitIndex));
 let orbitIndex = 0;
-while (usedIndices.has(orbitIndex) && orbitIndex < 4) orbitIndex++;
-const cosA = Math.cos(player.angle);
-const sinA = Math.sin(player.angle);
+while (usedIndices.has(orbitIndex) && orbitIndex < cfg.maxDrones) orbitIndex++;
+const sideOffset = cfg.spawnAngles[sandboxDroneSideToggle % cfg.spawnAngles.length];
+sandboxDroneSideToggle = (sandboxDroneSideToggle + 1) % cfg.spawnAngles.length;
+const spawnAngle = player.angle + sideOffset;
+const cosA = Math.cos(spawnAngle);
+const sinA = Math.sin(spawnAngle);
 const muzzleDist = 34 * smoothGunScale;
+const baseDmg = getEffectiveBulletDamage();
 const drone = {
 isDrone: true,
 isPlayerDrone: true,
 orbitIndex,
 x: player.x + cosA * muzzleDist,
 y: player.y + sinA * muzzleDist,
-vx: cosA * 9.5 + player.vx * 0.25,
-vy: sinA * 9.5 + player.vy * 0.25,
+vx: cosA * cfg.ejectSpeed + player.vx * 0.25,
+vy: sinA * cfg.ejectSpeed + player.vy * 0.25,
 ejectFrames: 22,
-radius: 12.5,
+radius: cfg.radius,
 color: player.color || '#00b2e1',
 life: 999999,
 maxLife: 999999,
-damage: Math.max(4, getEffectiveBulletDamage() * 0.36),
-droneHp: Math.max(18, getEffectiveBulletDamage() * 1.15),
+damage: Math.max(3.2, baseDmg * cfg.damageMult),
+droneHp: Math.max(14, baseDmg * cfg.hpMult),
 hitCooldowns: new Map(),
-angle: player.angle
+angle: spawnAngle
 };
-player.recoilVx -= cosA * 0.75;
-player.recoilVy -= sinA * 0.75;
-player.recoilVel = Math.max(player.recoilVel, 1.5);
-player.recoilOffset = Math.min(12, Math.max(player.recoilOffset, 4.0));
+if (selectedTankClass === 'overseer') {
+if (sandboxDroneSideToggle === 1) {
+player.droneRecoilA = Math.min(12, (player.droneRecoilA || 0) + 4.5);
+} else {
+player.droneRecoilB = Math.min(12, (player.droneRecoilB || 0) + 4.5);
+}
+} else if (selectedTankClass === 'overguard') {
+if (sandboxDroneSideToggle === 1) {
+player.droneRecoilA = Math.min(10, (player.droneRecoilA || 0) + 3.6);
+} else {
+player.droneRecoilB = Math.min(10, (player.droneRecoilB || 0) + 3.6);
+}
+}
+player.recoilVx -= cosA * 0.65;
+player.recoilVy -= sinA * 0.65;
+player.recoilVel = Math.max(player.recoilVel, 1.3);
+player.recoilOffset = Math.min(12, Math.max(player.recoilOffset, 3.6));
 sandboxDirectorDrones.push(drone);
 return drone;
 }
 function updateSandboxDirectorDrones(dtSec = 1 / 60) {
-if (!isLocalSandboxActive() || selectedTankClass !== 'director') {
+const isSupportedDroneClass = selectedTankClass === 'director' || selectedTankClass === 'overseer' || selectedTankClass === 'overguard';
+if (!isLocalSandboxActive() || !isSupportedDroneClass) {
 for (const d of sandboxDirectorDrones) {
 if (d && d.life > 0) spawnDyingDroneEffect(d);
 }
@@ -5290,18 +5352,20 @@ sandboxDirectorDrones.length = 0;
 sandboxDirectorSpawnCooldown = 0;
 return;
 }
+const cfg = getSandboxDroneConfig(selectedTankClass);
 let activeDrones = sandboxDirectorDrones.filter(d => d && d.isPlayerDrone === true && d.life > 0);
 sandboxDirectorDrones.length = 0;
 sandboxDirectorDrones.push(...activeDrones);
 if (sandboxDirectorSpawnCooldown > 0) {
 sandboxDirectorSpawnCooldown--;
 }
-if (sandboxDirectorDrones.length < 4 && sandboxDirectorSpawnCooldown <= 0) {
-if (Math.random() < 0.08) {
+if (sandboxDirectorDrones.length < cfg.maxDrones && sandboxDirectorSpawnCooldown <= 0) {
+if (Math.random() < 0.10) {
 const spawned = spawnSandboxDirectorDrone();
 if (spawned) {
-const baseReloadFrames = Math.max(24, Math.round((player.reloadTime || 58) * SANDBOX_DIRECTOR_RELOAD_MULT));
-sandboxDirectorSpawnCooldown = Math.max(SANDBOX_DIRECTOR_SPAWN_PAUSE_FRAMES, baseReloadFrames);
+const classReloadMult = selectedTankClass === 'overseer' ? 1.45 : (selectedTankClass === 'overguard' ? 1.65 : SANDBOX_DIRECTOR_RELOAD_MULT);
+const baseReloadFrames = Math.max(20, Math.round((player.reloadTime || 58) * classReloadMult));
+sandboxDirectorSpawnCooldown = Math.max(65, Math.min(SANDBOX_DIRECTOR_SPAWN_PAUSE_FRAMES, baseReloadFrames));
 }
 }
 }
@@ -5316,6 +5380,7 @@ const aimY = (typeof lastMouseX === 'number' && typeof lastMouseY === 'number' &
 : (player.y + Math.sin(player.angle) * 280);
 
 const nowSec = performance.now() * 0.0024;
+const centerOffset = (cfg.sectors - 1) / 2;
 for (let i = 0; i < sandboxDirectorDrones.length; i++) {
 const d = sandboxDirectorDrones[i];
 const idx = typeof d.orbitIndex === 'number' ? d.orbitIndex : i;
@@ -5323,39 +5388,48 @@ let targetX = player.x;
 let targetY = player.y;
 let speed = 3.6;
 
-if (repel) {
-const fanAngle = Math.atan2(aimY - player.y, aimX - player.x) + (idx - 1.5) * 0.45;
+if (repel && !cfg.autoAssist) {
+const fanAngle = Math.atan2(aimY - player.y, aimX - player.x) + (idx - centerOffset) * (Math.PI * 2 / cfg.sectors);
 targetX = player.x + Math.cos(fanAngle) * 340;
 targetY = player.y + Math.sin(fanAngle) * 340;
 speed = 4.2;
-} else if (attacking) {
-const jitterAng = (idx - 1.5) * 0.22;
-targetX = aimX + Math.cos(jitterAng) * 28;
-targetY = aimY + Math.sin(jitterAng) * 28;
+} else if (attacking && !cfg.autoAssist) {
+const sectorAngle = (idx * Math.PI * 2) / cfg.sectors;
+targetX = aimX + Math.cos(sectorAngle) * 32;
+targetY = aimY + Math.sin(sectorAngle) * 32;
 speed = 4.4;
 } else if (!autoPassiveMode) {
-let nearestShape = null;
-let bestDist = 360;
+let nearestTarget = null;
+let bestDist = cfg.autoAssist ? 420 : 360;
+for (const bot of worldBots) {
+if (!bot || bot.respawnTimer > 0 || bot.hp <= 0) continue;
+const dist = Math.hypot(bot.x - player.x, bot.y - player.y);
+if (dist < bestDist) {
+bestDist = dist;
+nearestTarget = bot;
+}
+}
 for (const s of shapes) {
 if (!s || s.dying) continue;
 const dist = Math.hypot(s.x - player.x, s.y - player.y);
 if (dist < bestDist) {
 bestDist = dist;
-nearestShape = s;
+nearestTarget = s;
 }
 }
-if (nearestShape) {
-targetX = nearestShape.x;
-targetY = nearestShape.y;
-speed = 3.9;
+if (nearestTarget) {
+const sectorAngle = (idx * Math.PI * 2) / cfg.sectors;
+targetX = nearestTarget.x + Math.cos(sectorAngle) * 18;
+targetY = nearestTarget.y + Math.sin(sectorAngle) * 18;
+speed = 4.0;
 } else {
-const orbitAngle = nowSec + (idx * Math.PI * 2) / 4;
+const orbitAngle = nowSec + (idx * Math.PI * 2) / cfg.sectors;
 targetX = player.x + Math.cos(orbitAngle) * 95;
 targetY = player.y + Math.sin(orbitAngle) * 95;
 speed = 3.4;
 }
 } else {
-const orbitAngle = nowSec + (idx * Math.PI * 2) / 4;
+const orbitAngle = nowSec + (idx * Math.PI * 2) / cfg.sectors;
 targetX = player.x + Math.cos(orbitAngle) * 95;
 targetY = player.y + Math.sin(orbitAngle) * 95;
 speed = 3.4;
@@ -5411,7 +5485,7 @@ d.x += nx * (overlap + 1.5);
 d.y += ny * (overlap + 1.5);
 d.vx = nx * 4.5;
 d.vy = ny * 4.5;
-const dmg = Math.max(4, getEffectiveBulletDamage() * 0.36);
+const dmg = d.damage || Math.max(4, getEffectiveBulletDamage() * 0.36);
 recordShapeDamage(s, 'player', dmg);
 s.hp = Math.max(0, s.hp - dmg);
 d.droneHp = (typeof d.droneHp === 'number' ? d.droneHp : 18) - Math.max(3, (s.mass || 4) * 0.45);
@@ -5438,7 +5512,7 @@ d.x += nx * (overlap + 1.5);
 d.y += ny * (overlap + 1.5);
 d.vx = nx * 4.5;
 d.vy = ny * 4.5;
-const dmgB = Math.max(4, getEffectiveBulletDamage() * 0.36);
+const dmgB = d.damage || Math.max(4, getEffectiveBulletDamage() * 0.36);
 bot.hp = Math.max(0, bot.hp - dmgB);
 d.droneHp = (typeof d.droneHp === 'number' ? d.droneHp : 18) - Math.max(4, dmgB * 0.8);
 bot.aggroTargetId = 'player';
@@ -6528,7 +6602,7 @@ drawHealthBar(ctx, s.x, barY, s.radius * 1.8, 8, drawHpVal, s.maxHp, s.color);
 ctx.restore();
 }
 if (!inMenu) {
-if (isLocalSandboxActive() && selectedTankClass === 'director') {
+if (isLocalSandboxActive() && (selectedTankClass === 'director' || selectedTankClass === 'overseer' || selectedTankClass === 'overguard')) {
 for (const d of sandboxDirectorDrones) {
 if (!d || d.life <= 0) continue;
 ctx.save();
@@ -6933,6 +7007,47 @@ ctx.lineWidth = 5;
 ctx.strokeStyle = barrelStroke;
 ctx.lineJoin = 'round';
 ctx.stroke();
+} else if (opClass === 'overseer') {
+const recA = (opBs && typeof opBs.droneRecoilA === 'number') ? opBs.droneRecoilA : opRecoil;
+const recB = (opBs && typeof opBs.droneRecoilB === 'number') ? opBs.droneRecoilB : opRecoil;
+for (const [ang, rec] of [[Math.PI / 2, recA], [-Math.PI / 2, recB]]) {
+ctx.save();
+ctx.rotate(ang);
+ctx.beginPath();
+ctx.moveTo(0 - rec, -10.5);
+ctx.lineTo(35.5 - rec, -16.5);
+ctx.lineTo(35.5 - rec, 16.5);
+ctx.lineTo(0 - rec, 10.5);
+ctx.closePath();
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = 5;
+ctx.strokeStyle = barrelStroke;
+ctx.lineJoin = 'round';
+ctx.stroke();
+ctx.restore();
+}
+} else if (opClass === 'overguard') {
+drawNetGun(0 - opRecoil, -11, 44, 22, 3);
+const recA = (opBs && typeof opBs.droneRecoilA === 'number') ? opBs.droneRecoilA : opRecoil;
+const recB = (opBs && typeof opBs.droneRecoilB === 'number') ? opBs.droneRecoilB : opRecoil;
+for (const [ang, rec] of [[142 * Math.PI / 180, recA], [-142 * Math.PI / 180, recB]]) {
+ctx.save();
+ctx.rotate(ang);
+ctx.beginPath();
+ctx.moveTo(0 - rec, -8.2);
+ctx.lineTo(28.5 - rec, -13.0);
+ctx.lineTo(28.5 - rec, 13.0);
+ctx.lineTo(0 - rec, 8.2);
+ctx.closePath();
+ctx.fillStyle = barrelColor;
+ctx.fill();
+ctx.lineWidth = 4.5;
+ctx.strokeStyle = barrelStroke;
+ctx.lineJoin = 'round';
+ctx.stroke();
+ctx.restore();
+}
 } else if (opClass === 'flank_guard') {
 drawNetGun(0 - opRecoil, -10.5, 43, 21, 3);
 drawNetGun(-39 + (opBs ? opBs.flankRecoilBack : opRecoil), -9.5, 39, 19, 3);
