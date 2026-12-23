@@ -1,3 +1,4 @@
+var chatVisualSlots = window.chatVisualSlots || (window.chatVisualSlots = new Map());
 function isOnlineFfaActive() { return (typeof isOnlineMatchActive === 'function') ? isOnlineMatchActive() : ((GAME_MODES[currentModeIndex]?.id === 'ffa' || GAME_MODES[currentModeIndex]?.id === '2tdm') && Boolean(ONLINE_SERVER_URL)); }
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
