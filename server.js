@@ -2937,8 +2937,9 @@ function stepRoomPhysics(room) {
         const bx = p.x + cosA * muzzleDist;
         const by = p.y + sinA * muzzleDist;
         const launchSpeed = 3.2 * SPEED_MULT * (1 + (p.stats.bulletSpeed || 0) * 0.04);
-        const dmg = 16 * (1 + (p.stats.bulletDamage || 0) * 0.06);
-        const pen = 1.5 * (1 + (p.stats.bulletPenetration || 0) * 0.12);
+        const dmg = 5.5 * (1 + (p.stats.bulletDamage || 0) * 0.05);
+        const pen = 0.85 * (1 + (p.stats.bulletPenetration || 0) * 0.08);
+        const droneHp = 32 * (1 + (p.stats.bulletPenetration || 0) * 0.14);
         room.bullets.push({
           id: 'b_' + (nextBulletId++),
           ownerId: p.id,
@@ -2954,6 +2955,8 @@ function stepRoomPhysics(room) {
           damage: dmg,
           initialDamage: dmg,
           penetration: pen,
+          droneHp,
+          maxDroneHp: droneHp,
           pierceHits: 0,
           hitCooldowns: new Map(),
           life: 999999,
@@ -3828,7 +3831,11 @@ function stepRoomPhysics(room) {
         b.vx *= Math.pow(Math.min(0.985, 0.94 + (penFactor - 1) * 0.025), STEP_SCALE);
         b.vy *= Math.pow(Math.min(0.985, 0.94 + (penFactor - 1) * 0.025), STEP_SCALE);
         b.life = Math.max(0, b.life - Math.max(1, Math.round(4 / Math.sqrt(penFactor))) * STEP_SCALE);
-        if (b.hitCooldowns) b.hitCooldowns.set(sKey, 6 * STEP_SCALE);
+        if (b.isPlayerDrone === true) {
+          const shapeRetaliation = (6 + Math.pow(s.mass || 4, 0.45) * 2.2) * STEP_SCALE * 0.35;
+          b.droneHp = (b.droneHp !== undefined ? b.droneHp : 32) - shapeRetaliation;
+        }
+        if (b.hitCooldowns) b.hitCooldowns.set(sKey, (b.isPlayerDrone === true ? 8 : 6) * STEP_SCALE);
 
         if (s.hp <= 0) {
           if (b.isDrone) {
@@ -3837,7 +3844,7 @@ function stepRoomPhysics(room) {
             room.shapes[j] = replaceDestroyedShape(room, ws, s, b.ownerId, b.ownerType);
           }
         }
-        if (b.damage <= 0.35 || b.life <= 0) {
+        if (b.damage <= 0.35 || b.life <= 0 || (b.isPlayerDrone === true && b.droneHp <= 0)) {
           room.bullets.splice(i, 1);
           removed = true;
           break;
@@ -3876,7 +3883,11 @@ function stepRoomPhysics(room) {
         b.vx *= Math.pow(0.94, STEP_SCALE);
         b.vy *= Math.pow(0.94, STEP_SCALE);
         b.life = Math.max(0, b.life - 4 * STEP_SCALE);
-        if (b.hitCooldowns) b.hitCooldowns.set(botKey, 6 * STEP_SCALE);
+        if (b.isPlayerDrone === true) {
+          const botBodyDmg = 10 * (1 + ((bot.stats && bot.stats.bodyDamage) || 0) * 0.14);
+          b.droneHp = (b.droneHp !== undefined ? b.droneHp : 32) - botBodyDmg;
+        }
+        if (b.hitCooldowns) b.hitCooldowns.set(botKey, (b.isPlayerDrone === true ? 8 : 6) * STEP_SCALE);
 
         if (bot.hp <= 0) {
           if (b.ownerType === 'player') {
@@ -3888,7 +3899,7 @@ function stepRoomPhysics(room) {
           }
           bot.respawnTimer = Math.round(240 * STEP_SCALE);
         }
-        if (b.damage <= 0.4 || b.life <= 0) {
+        if (b.damage <= 0.4 || b.life <= 0 || (b.isPlayerDrone === true && b.droneHp <= 0)) {
           room.bullets.splice(i, 1);
           removed = true;
         }
@@ -3928,7 +3939,11 @@ function stepRoomPhysics(room) {
         b.vx *= Math.pow(0.94, STEP_SCALE);
         b.vy *= Math.pow(0.94, STEP_SCALE);
         b.life = Math.max(0, b.life - 4 * STEP_SCALE);
-        if (b.hitCooldowns) b.hitCooldowns.set(pKey, 6 * STEP_SCALE);
+        if (b.isPlayerDrone === true) {
+          const playerBodyDmg = 10 * (1 + ((p.stats && p.stats.bodyDamage) || 0) * 0.14);
+          b.droneHp = (b.droneHp !== undefined ? b.droneHp : 32) - playerBodyDmg;
+        }
+        if (b.hitCooldowns) b.hitCooldowns.set(pKey, (b.isPlayerDrone === true ? 8 : 6) * STEP_SCALE);
 
         if (!(p.isDev === true && p.devGodMode === true) && p.hp <= 0) {
           if (b.ownerType === 'player') {
@@ -3944,7 +3959,7 @@ function stepRoomPhysics(room) {
           }
           killPlayerInRoom(room, p);
         }
-        if (b.damage <= 0.4 || b.life <= 0) {
+        if (b.damage <= 0.4 || b.life <= 0 || (b.isPlayerDrone === true && b.droneHp <= 0)) {
           room.bullets.splice(i, 1);
           removed = true;
         }
@@ -4761,9 +4776,13 @@ function stepRoomDronePhysics(room) {
         const oPen = other.penetration || 1;
         const dDmg = (drone.damage || 12) * dPen;
         const oDmg = (other.damage || 10) * oPen;
-        drone.damage = (drone.damage || 12) - oDmg * 0.5;
+        if (drone.isPlayerDrone === true) {
+          drone.droneHp = (drone.droneHp !== undefined ? drone.droneHp : 32) - oDmg;
+        } else {
+          drone.damage = (drone.damage || 12) - oDmg * 0.5;
+          drone.life = (drone.life || 1) - Math.max(1, Math.round(oDmg * 0.25));
+        }
         other.damage = (other.damage || 10) - dDmg * 0.5;
-        drone.life = (drone.life || 1) - Math.max(1, Math.round(oDmg * 0.25));
         other.life = (other.life || 1) - Math.max(1, Math.round(dDmg * 0.25));
         drone.vx = (drone.vx || 0) - nx * 1.4;
         drone.vy = (drone.vy || 0) - ny * 1.4;
@@ -4773,7 +4792,7 @@ function stepRoomDronePhysics(room) {
           bs.splice(j, 1);
           if (j < i) i--;
         }
-        if (drone.damage <= 0.35 || drone.life <= 0) {
+        if (drone.damage <= 0.35 || drone.life <= 0 || (drone.isPlayerDrone === true && drone.droneHp <= 0)) {
           bs.splice(i, 1);
           break;
         }
