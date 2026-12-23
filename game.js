@@ -4314,10 +4314,6 @@ localSandboxActive = false;
 sandboxPickerOpen = false;
 if (typeof stopLevelUpHoldTimer === 'function') stopLevelUpHoldTimer();
 if (typeof stopStatHotkeyHold === 'function') stopStatHotkeyHold();
-if (GAME_MODES[currentModeIndex]?.id === 'sandbox') {
-currentModeIndex = 0;
-if (typeof updateModeUI === 'function') updateModeUI();
-}
 if (Array.isArray(shapes)) shapes.length = 0;
 if (Array.isArray(bullets)) bullets.length = 0;
 if (Array.isArray(botBullets)) botBullets.length = 0;
