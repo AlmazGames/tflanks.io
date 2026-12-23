@@ -5255,15 +5255,16 @@ let orbitIndex = 0;
 while (usedIndices.has(orbitIndex) && orbitIndex < 4) orbitIndex++;
 const cosA = Math.cos(player.angle);
 const sinA = Math.sin(player.angle);
-const muzzleDist = (player.radius || 26) + 18;
+const muzzleDist = 34 * smoothGunScale;
 const drone = {
 isDrone: true,
 isPlayerDrone: true,
 orbitIndex,
 x: player.x + cosA * muzzleDist,
 y: player.y + sinA * muzzleDist,
-vx: cosA * 2.4,
-vy: sinA * 2.4,
+vx: cosA * 9.5 + player.vx * 0.25,
+vy: sinA * 9.5 + player.vy * 0.25,
+ejectFrames: 22,
 radius: 12.5,
 color: player.color || '#00b2e1',
 life: 999999,
@@ -5273,6 +5274,10 @@ droneHp: Math.max(18, getEffectiveBulletDamage() * 1.15),
 hitCooldowns: new Map(),
 angle: player.angle
 };
+player.recoilVx -= cosA * 0.75;
+player.recoilVy -= sinA * 0.75;
+player.recoilVel = Math.max(player.recoilVel, 1.5);
+player.recoilOffset = Math.min(12, Math.max(player.recoilOffset, 4.0));
 sandboxDirectorDrones.push(drone);
 return drone;
 }
@@ -5356,6 +5361,17 @@ targetY = player.y + Math.sin(orbitAngle) * 95;
 speed = 3.4;
 }
 
+if (d.ejectFrames > 0) {
+d.ejectFrames--;
+d.vx *= 0.92;
+d.vy *= 0.92;
+d.x += d.vx;
+d.y += d.vy;
+const ejectSpd = Math.hypot(d.vx, d.vy);
+if (ejectSpd > 0.15) {
+d.angle = Math.atan2(d.vy, d.vx);
+}
+} else {
 const dx = targetX - d.x;
 const dy = targetY - d.y;
 const dist = Math.hypot(dx, dy) || 1;
@@ -5373,6 +5389,13 @@ d.y += d.vy;
 if (curSpd > 0.15) {
 d.angle = Math.atan2(d.vy, d.vx);
 }
+}
+const ws = getWorldSize();
+const dr = d.radius || 12.5;
+if (d.x < dr) { d.x = dr; d.vx = Math.abs(d.vx) * 0.6; }
+else if (d.x > ws - dr) { d.x = ws - dr; d.vx = -Math.abs(d.vx) * 0.6; }
+if (d.y < dr) { d.y = dr; d.vy = Math.abs(d.vy) * 0.6; }
+else if (d.y > ws - dr) { d.y = ws - dr; d.vy = -Math.abs(d.vy) * 0.6; }
 
 for (const s of shapes) {
 if (!s || s.dying) continue;
