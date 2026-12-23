@@ -47,7 +47,6 @@ chatVisualSlots.delete(k);
 }
 }
 ctx.restore();
-}
 function isChatInputFocused() {
 return Boolean(chatInput && document.activeElement === chatInput);
 }
