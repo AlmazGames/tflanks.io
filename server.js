@@ -18,6 +18,8 @@ const MAX_WORLD_SIZE = 4800;
 const BASE_SHAPE_COUNT = 65;
 const CUSTOM_WORLD_SIZE = 600;
 const CUSTOM_SHAPE_COUNT = 12;
+const SANDBOX_WORLD_SIZE = 1350;
+const SANDBOX_SHAPE_COUNT = 12;
 const MAX_CUSTOM_ROOMS = 3;
 const MAX_SERVER_PLAYERS = Math.max(1, parseInt(process.env.MAX_SERVER_PLAYERS || '10', 10));
 const TDM_BASE_WIDTH = 680;
@@ -754,13 +756,13 @@ function createSandboxRoom(roomId) {
     id: roomId,
     type: 'sandbox',
     name: 'Sandbox',
-    worldSize: BASE_WORLD_SIZE,
+    worldSize: SANDBOX_WORLD_SIZE,
     players: new Map(),
     bots: [],
     shapes: [],
     bullets: []
   };
-  sbRoom.shapes = Array.from({ length: BASE_SHAPE_COUNT }, () => createShapeForWorld(sbRoom.worldSize));
+  sbRoom.shapes = Array.from({ length: SANDBOX_SHAPE_COUNT }, () => createShapeForWorld(sbRoom.worldSize, null, false, sbRoom));
   return sbRoom;
 }
 
@@ -2305,6 +2307,17 @@ function computeBotSteering(room, bot, targetEnemy, targetShape, lowHp) {
 }
 
 function updateRoomWorldSizeAndShapes(room) {
+  if (room.type === 'sandbox') {
+    room.worldSize = SANDBOX_WORLD_SIZE;
+    while (room.shapes.length < SANDBOX_SHAPE_COUNT) {
+      room.shapes.push(createShapeForWorld(SANDBOX_WORLD_SIZE, null, false, room));
+    }
+    while (room.shapes.length > SANDBOX_SHAPE_COUNT) {
+      room.shapes.pop();
+    }
+    return;
+  }
+
   if (room.type === 'custom') {
     room.worldSize = CUSTOM_WORLD_SIZE;
     while (room.shapes.length < CUSTOM_SHAPE_COUNT) {
@@ -4393,6 +4406,7 @@ wss.on('connection', (ws) => {
     devLockUntil: 0,
     chatMessages: [],
     lastChatTime: 0,
+    lastSandboxSpawn3dTime: 0,
     shapeDamageCooldowns: new Map(),
     stats: {
       reload: 0,
@@ -4677,6 +4691,22 @@ wss.on('connection', (ws) => {
       } else if (cmd === 'heal') {
         player.hp = player.maxHp;
       }
+    } else if (msg.type === 'sandbox_spawn_3d') {
+      if (player.alive !== true) return;
+      const room = player.roomId ? rooms.get(player.roomId) : null;
+      if (!room || room.type !== 'sandbox') return;
+      const now = Date.now();
+      if ((now - (player.lastSandboxSpawn3dTime || 0)) < 500) return;
+      if (room.shapes.length >= 25) return;
+      player.lastSandboxSpawn3dTime = now;
+      const sidesList = [3, 4, 5];
+      const chosenSides = sidesList[Math.floor(Math.random() * sidesList.length)];
+      const shape3d = createShapeForWorld(room.worldSize, chosenSides, true, room);
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 120 + Math.random() * 90;
+      shape3d.x = Math.max(shape3d.radius, Math.min(room.worldSize - shape3d.radius, player.x + Math.cos(ang) * dist));
+      shape3d.y = Math.max(shape3d.radius, Math.min(room.worldSize - shape3d.radius, player.y + Math.sin(ang) * dist));
+      room.shapes.push(shape3d);
     } else if (msg.type === 'chat') {
       if (player.alive !== true) return;
       const now = Date.now();
