@@ -1131,8 +1131,6 @@ startGameFromMenu();
 }
 });
 // --- УТИЛИТЫ ДЛЯ ЦВЕТА И ГЕОМЕТРИИ ---
-function parseHex(hex) {
-const clean = hex.replace('#', '');
 
 
 function ensureSandboxAlphaBadge() {
