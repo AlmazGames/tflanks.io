@@ -121,7 +121,7 @@ const gamemodeBox = document.getElementById('gamemodeBox');
 const modeNameEl = document.getElementById('modeName');
 
 const chatSeenMessageTimes = new Map();
-const chatVisualSlots = new Map();
+var chatVisualSlots = window.chatVisualSlots || (window.chatVisualSlots = new Map());
 function triggerChatWarnBanner(message) {
 const text = (typeof message === 'string' && message.trim()) ? message.trim() : 'Please slow down!';
 pushTopNotification(text);
@@ -225,6 +225,9 @@ ctx.strokeText(m.text, wx, boxY + bubbleH / 2 + 0.5);
 ctx.fillStyle = '#ffffff';
 ctx.fillText(m.text, wx, boxY + bubbleH / 2 + 0.5);
 ctx.restore();
+}
+ctx.restore();
+}
 
 function formatCompactScore(val) {
 const n = Math.floor(val);
@@ -817,6 +820,9 @@ function ensureLevelThresholds(targetIndex) {
 while (levelThresholds.length <= targetIndex + 2) {
 const idx = levelThresholds.length;
 const prev = levelThresholds[idx - 1];
+levelThresholds.push(prev + 2000);
+}
+}
 
 function getLevelState(currentScore) {
 let level = 1;
@@ -940,5 +946,4 @@ const STAT_DEFS = [
 { id: 'maxHealth',       side: 'left', label: 'Max Health',       color: '#e69156' },
 { id: 'healthRegen',     side: 'left', label: 'Health Regen',     color: '#6989d6' }
 ];
-const statLevels = {
-reload: 0,
+
