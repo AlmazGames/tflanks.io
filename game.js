@@ -1,4 +1,3 @@
-var chatVisualSlots = window.chatVisualSlots || (window.chatVisualSlots = new Map());
 function isOnlineFfaActive() { return (typeof isOnlineMatchActive === 'function') ? isOnlineMatchActive() : ((GAME_MODES[currentModeIndex]?.id === 'ffa' || GAME_MODES[currentModeIndex]?.id === '2tdm') && Boolean(ONLINE_SERVER_URL)); }
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -6,6 +5,55 @@ let isDevAuthenticated = false;
 function hasDevTag(name) {
 return typeof name === 'string' && /^\[dev\]/i.test(name.trim());
 }
+function isRainbowNick(name) {
+return typeof name === 'string' && name.trim().toLowerCase() === 'tflanks.io';
+}
+function getRainbowGradient(ctx, text, cx, cy, timeMs = performance.now()) {
+const measured = Math.max(60, ctx.measureText(text).width || 80);
+const shift = ((timeMs * 0.08) % (measured * 2)) - measured;
+const grad = ctx.createLinearGradient(cx - measured * 0.6 + shift, cy, cx + measured * 0.6 + shift, cy);
+const stops = ['#ff5252', '#ffb142', '#fffa65', '#33d9b2', '#34ace0', '#a55eea', '#ff5252'];
+stops.forEach((col, i) => {
+grad.addColorStop(i / (stops.length - 1), col);
+});
+return grad;
+}
+function getDevPurpleGradient(ctx, text, cx, cy, timeMs = performance.now()) {
+const measured = Math.max(64, ctx.measureText(text).width || 90);
+const shift = ((timeMs * 0.075) % (measured * 2)) - measured;
+const grad = ctx.createLinearGradient(cx - measured * 0.65 + shift, cy, cx + measured * 0.65 + shift, cy);
+const stops = ['#5a189a', '#9d4edd', '#c77dff', '#3c096c', '#5a189a'];
+stops.forEach((col, i) => {
+grad.addColorStop(i / (stops.length - 1), col);
+});
+return grad;
+}
+function drawStyledNickText(ctx, name, x, y, strokeWidth = 3.5, isBot = false, isDev = false) {
+if (!name) return;
+ctx.save();
+ctx.textAlign = 'center';
+ctx.lineJoin = 'round';
+ctx.miterLimit = 2;
+ctx.lineWidth = strokeWidth;
+ctx.strokeStyle = '#222222';
+ctx.strokeText(name, x, y);
+if (!isBot && isDev) {
+ctx.fillStyle = getDevPurpleGradient(ctx, name, x, y);
+} else if (!isBot && isRainbowNick(name)) {
+ctx.fillStyle = getRainbowGradient(ctx, name, x, y);
+} else {
+ctx.fillStyle = '#ffffff';
+}
+ctx.fillText(name, x, y);
+ctx.restore();
+}
+const DIEP_CANVAS_FONT = '700 14px "Ubuntu", sans-serif';
+const DIEP_TOAST_FONT = '700 15px "Ubuntu", sans-serif';
+const DIEP_BIG_NICK_FONT = '700 24px "Ubuntu", sans-serif';
+const DIEP_SCORE_FONT = '700 13px "Ubuntu", sans-serif';
+const DIEP_LEVEL_FONT = '700 15px "Ubuntu", sans-serif';
+let width = window.innerWidth;
+let height = window.innerHeight;
 let dpr = Math.min(window.devicePixelRatio || 1, 2);
 let sniperZoomMult = 1.0;
 const BASE_LOGICAL_WIDTH = 1600;
@@ -42,12 +90,886 @@ window.visualViewport.addEventListener('resize', resize);
 }
 resize();
 // --- НАСТРОЙКИ РЕЖИМА И МЕНЮ ---
+const GAME_MODES = [
+{
+id: 'ffa',
+name: 'Free For All',
+sub: '',
+bg: '#e05a5b',
+border: '#963839',
+worldSize: 4800,
+shapeCount: 65,
+ramMult: 1.0,
+regenMult: 1.0
+},
+{
+id: '2tdm',
+name: '2 TDM',
+sub: '',
+bg: '#52c973',
+border: '#328a4b',
+worldSize: 4800,
+shapeCount: 65,
+ramMult: 1.0,
+regenMult: 1.0
+},
+{
+id: 'sandbox',
+name: 'Sandbox',
+sub: '',
+bg: '#f2c94c',
+border: '#9e7d19',
+worldSize: 1350,
+shapeCount: 12,
+ramMult: 0.0,
+regenMult: 2.0
+}
+];
+let currentModeIndex = 0;
+let savedRespawnLevel = null;
+const respawnHintEl = document.getElementById('respawnHint');
+function setRespawnHintLevel(level) {
+const lvl = Number(level);
+if (Number.isFinite(lvl) && lvl > 1) {
+savedRespawnLevel = Math.floor(lvl);
+if (respawnHintEl) {
+respawnHintEl.textContent = `you will respawn at level ${savedRespawnLevel}`;
+respawnHintEl.classList.add('visible');
+}
+} else {
+savedRespawnLevel = null;
+if (respawnHintEl) {
+respawnHintEl.textContent = '';
+respawnHintEl.classList.remove('visible');
+}
+}
+}
+let inMenu = true;
+let playerNickname = localStorage.getItem('tflanks_nick') || '';
+let autofireEnabled = false;
+let autospinEnabled = false;
+let autoPassiveMode = false;
+let showDebugStats = false;
+let smoothFps = 60;
+let spawnTimestampMs = performance.now();
+let netBytesInWindow = 0;
+let netBytesOutWindow = 0;
+let netLastResetMs = performance.now();
+let lastNetKbPerSec = 0;
+let lastServerObjCount = null;
+let lastServerTickMs = null;
+let radarHeaderHitbox = { x: 0, y: 0, w: 0, h: 0 };
+
+function recordNetBytesIn(data) {
+    const len = typeof data === 'string' ? data.length : (data && data.byteLength ? data.byteLength : 0);
+    netBytesInWindow += len;
+}
+function recordNetBytesOut(data) {
+    const len = typeof data === 'string' ? data.length : (data && data.byteLength ? data.byteLength : 0);
+    netBytesOutWindow += len;
+}
+function updateNetUsageMetric(nowMs) {
+    const elapsed = nowMs - netLastResetMs;
+    if (elapsed >= 1000) {
+        const totalBytes = netBytesInWindow + netBytesOutWindow;
+        lastNetKbPerSec = (totalBytes / 1024) / (elapsed / 1000);
+        netBytesInWindow = 0;
+        netBytesOutWindow = 0;
+        netLastResetMs = nowMs;
+    }
+}
+function handleRadarHeaderTapOrClick(clientX, clientY) {
+    if (inMenu || isGameOver) return false;
+    const hb = radarHeaderHitbox;
+    if (hb.w > 0 && hb.h > 0 && clientX >= hb.x && clientX <= hb.x + hb.w && clientY >= hb.y && clientY <= hb.y + hb.h) {
+        showDebugStats = !showDebugStats;
+        return true;
+    }
+    return false;
+}
+const TOP_STACK_MAX = 5;
+const TOP_STACK_TOP_Y = 14;
+const TOP_STACK_PILL_H = 25;
+const TOP_STACK_GAP = 3;
+const TOP_STACK_LIFE_SEC = 3.0;
+const TOP_STACK_FONT = '700 13.5px sans-serif';
+const toasts = [];
+function pushTopNotification(text) {
+if (!text) return;
+const item = {
+text: String(text),
+y: TOP_STACK_TOP_Y,
+targetY: TOP_STACK_TOP_Y,
+exitY: null,
+alpha: 0,
+age: 0,
+maxAge: TOP_STACK_LIFE_SEC,
+exiting: false
+};
+toasts.unshift(item);
+if (toasts.length > TOP_STACK_MAX) {
+for (let i = TOP_STACK_MAX; i < toasts.length; i++) {
+if (!toasts[i].exiting) {
+toasts[i].exiting = true;
+toasts[i].exitY = toasts[i].y;
+}
+}
+}
+}
+function pushToast(text) {
+pushTopNotification(text);
+}
+const menuOverlay = document.getElementById('menuOverlay');
+const gamemodeBox = document.getElementById('gamemodeBox');
+const modeNameEl = document.getElementById('modeName');
+const modeSubEl = document.getElementById('modeSub');
+const nickInput = document.getElementById('nickInput');
+const playBtn = document.getElementById('playBtn');
+const changelogTabBtn = document.getElementById('changelogTabBtn');
+const keybindsTabBtn = document.getElementById('keybindsTabBtn');
+const changelogPanel = document.getElementById('changelogPanel');
+const keybindsPanel = document.getElementById('keybindsPanel');
+function switchRightTab(tab) {
+if (tab === 'keybinds') {
+keybindsTabBtn.classList.add('active');
+changelogTabBtn.classList.remove('active');
+keybindsPanel.classList.add('active');
+changelogPanel.classList.add('hidden-tab');
+} else {
+changelogTabBtn.classList.add('active');
+keybindsTabBtn.classList.remove('active');
+changelogPanel.classList.remove('hidden-tab');
+keybindsPanel.classList.remove('active');
+}
+}
+changelogTabBtn.addEventListener('click', () => switchRightTab('changelog'));
+keybindsTabBtn.addEventListener('click', () => switchRightTab('keybinds'));
+const changelogModal = document.getElementById('changelogModal');
+const openChangelogBtn = document.getElementById('openChangelogBtn');
+const closeChangelogBtn = document.getElementById('closeChangelogBtn');
+const topLeftBar = document.getElementById('topLeftBar');
+function openChangelogModal() {
+if (changelogModal) changelogModal.classList.add('open');
+}
+function closeChangelogModal() {
+if (changelogModal) changelogModal.classList.remove('open');
+}
+if (openChangelogBtn) openChangelogBtn.addEventListener('click', (e) => { e.stopPropagation(); openChangelogModal(); });
+if (closeChangelogBtn) closeChangelogBtn.addEventListener('click', closeChangelogModal);
+if (changelogModal) {
+changelogModal.addEventListener('click', (e) => {
+if (e.target === changelogModal) closeChangelogModal();
+});
+}
+const devAuthModal = document.getElementById('devAuthModal');
+const closeDevAuthModalBtn = document.getElementById('closeDevAuthModalBtn');
+const confirmDevAuthBtn = document.getElementById('confirmDevAuthBtn');
+const devCodeInput = document.getElementById('devCodeInput');
+const devHudPanel = document.getElementById('devHudPanel');
+const devBurgerBtn = document.getElementById('devBurgerBtn');
+const devHudMenu = document.getElementById('devHudMenu');
+const devGodModeBtn = document.getElementById('devGodModeBtn');
+let godModeEnabled = false;
+let pendingDevStart = false;
+let devModalConfirmedForThisLaunch = false;
+
+function syncGodModeButtonUi() {
+if (!devGodModeBtn) return;
+devGodModeBtn.textContent = godModeEnabled ? 'God Mode: ON' : 'God Mode: OFF';
+devGodModeBtn.classList.toggle('god-active', godModeEnabled);
+}
+
+function syncDevNickUi() {
+const val = nickInput ? nickInput.value : '';
+const showPurple = Boolean(isDevAuthenticated);
+if (nickInput) {
+nickInput.classList.toggle('dev-nick-active', showPurple);
+if (showPurple) {
+nickInput.style.background = '';
+} else if (isRainbowNick(val)) {
+nickInput.style.background = 'linear-gradient(90deg, #ffe3e3, #fff3cd, #d3f9d8, #d0ebff, #f3d9fa)';
+} else {
+nickInput.style.background = '';
+}
+}
+}
+
+function openDevAuthModal() {
+pendingDevStart = true;
+if (devAuthModal) {
+devAuthModal.classList.add('open');
+devAuthModal.style.display = 'flex';
+}
+if (devCodeInput) {
+devCodeInput.value = '';
+setTimeout(() => devCodeInput.focus(), 10);
+}
+}
+
+function cancelDevAuthModalAndStripTag() {
+pendingDevStart = false;
+devModalConfirmedForThisLaunch = false;
+if (nickInput) {
+nickInput.value = nickInput.value.replace(/\[dev\]\s*/ig, '').trim();
+playerNickname = nickInput.value.slice(0, 18);
+localStorage.setItem('tflanks_nick', playerNickname);
+}
+if (devCodeInput) devCodeInput.value = '';
+if (devAuthModal) {
+devAuthModal.classList.remove('open');
+devAuthModal.style.display = 'none';
+}
+syncDevNickUi();
+}
+
+function closeDevAuthModalOnly() {
+pendingDevStart = false;
+if (devAuthModal) {
+devAuthModal.classList.remove('open');
+devAuthModal.style.display = 'none';
+}
+}
+
+function updateDevHudPanelVisibility() {
+if (!devHudPanel) return;
+const showDevHud = Boolean(isDevAuthenticated) && !inMenu && !isGameOver && player.alive === true;
+devHudPanel.classList.toggle('visible', showDevHud);
+if (!showDevHud && devHudMenu) {
+devHudMenu.classList.remove('open');
+if (devBurgerBtn) devBurgerBtn.setAttribute('aria-expanded', 'false');
+}
+syncGodModeButtonUi();
+syncDevNickUi();
+}
+
+nickInput.value = playerNickname;
+syncDevNickUi();
+nickInput.addEventListener('input', () => {
+syncDevNickUi();
+});
+
+if (closeDevAuthModalBtn) {
+closeDevAuthModalBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+cancelDevAuthModalAndStripTag();
+});
+}
+if (devAuthModal) {
+devAuthModal.addEventListener('click', (e) => {
+if (e.target === devAuthModal) cancelDevAuthModalAndStripTag();
+});
+}
+if (confirmDevAuthBtn) {
+confirmDevAuthBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+if (devAuthModal) {
+devAuthModal.classList.remove('open');
+devAuthModal.style.display = 'none';
+}
+pendingDevStart = false;
+devModalConfirmedForThisLaunch = true;
+startGameFromMenu();
+});
+}
+if (devCodeInput) {
+devCodeInput.addEventListener('keydown', (e) => {
+e.stopPropagation();
+if (e.key === 'Enter') {
+e.preventDefault();
+if (devAuthModal) {
+devAuthModal.classList.remove('open');
+devAuthModal.style.display = 'none';
+}
+pendingDevStart = false;
+devModalConfirmedForThisLaunch = true;
+startGameFromMenu();
+} else if (e.key === 'Escape') {
+e.preventDefault();
+cancelDevAuthModalAndStripTag();
+}
+});
+}
+if (devBurgerBtn) {
+devBurgerBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+if (!devHudMenu) return;
+const isOpen = devHudMenu.classList.toggle('open');
+devBurgerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+});
+}
+document.addEventListener('pointerdown', (e) => {
+if (devHudMenu && devHudMenu.classList.contains('open')) {
+if (!devHudPanel || !devHudPanel.contains(e.target)) {
+devHudMenu.classList.remove('open');
+if (devBurgerBtn) devBurgerBtn.setAttribute('aria-expanded', 'false');
+}
+}
+});
+if (devHudPanel) {
+devHudPanel.addEventListener('click', (e) => {
+const btn = e.target && e.target.closest ? e.target.closest('[data-dev-cmd]') : null;
+if (!btn || !isDevAuthenticated) return;
+e.stopPropagation();
+const cmd = btn.getAttribute('data-dev-cmd');
+if (!cmd) return;
+if (cmd === 'toggle_god') {
+godModeEnabled = !godModeEnabled;
+syncGodModeButtonUi();
+}
+sendWsMessage({ type: 'dev_cmd', cmd });
+});
+}
+function updateModeUI() {
+const mode = GAME_MODES[currentModeIndex];
+modeNameEl.textContent = mode.name;
+modeSubEl.textContent = mode.sub || '';
+modeSubEl.style.display = mode.sub ? '' : 'none';
+gamemodeBox.style.background = mode.bg;
+gamemodeBox.style.borderColor = mode.border || '#9e3d3e';
+}
+updateModeUI();
+function bindReliableTap(el, handler) {
+if (!el) return;
+let lastFire = 0;
+const run = (e) => {
+const now = Date.now();
+if (now - lastFire < 180) return;
+lastFire = now;
+e.stopPropagation();
+handler(e);
+};
+el.addEventListener('pointerup', run);
+el.addEventListener('click', run);
+}
+bindReliableTap(document.getElementById('prevModeBtn'), () => {
+currentModeIndex = (currentModeIndex - 1 + GAME_MODES.length) % GAME_MODES.length;
+updateModeUI();
+});
+bindReliableTap(document.getElementById('nextModeBtn'), () => {
+currentModeIndex = (currentModeIndex + 1) % GAME_MODES.length;
+updateModeUI();
+});
+nickInput.addEventListener('pointerdown', (e) => {
+e.stopPropagation();
+setTimeout(() => nickInput.focus(), 0);
+});
+nickInput.addEventListener('touchstart', (e) => {
+e.stopPropagation();
+}, { passive: true });
+// --- CUSTOM GAMES & CUSTOM ROOM STATE / UI ---
+const customRoomState = {
+active: false,
+roomId: null,
+isRoomOwner: false,
+roomMaxPlayers: 5,
+roomPassword: '',
+rooms: [],
+maxRooms: 3,
+pendingJoinRoomId: null,
+settingsOpen: false,
+settingsDirty: false,
+lastErrorTarget: null
+};
+const customGamesBtn = document.getElementById('customGamesBtn');
+const customGamesModal = document.getElementById('customGamesModal');
+const closeCustomGamesBtn = document.getElementById('closeCustomGamesBtn');
+const roomsCountBadge = document.getElementById('roomsCountBadge');
+const toggleCreateRoomBtn = document.getElementById('toggleCreateRoomBtn');
+const refreshRoomsBtn = document.getElementById('refreshRoomsBtn');
+const createRoomForm = document.getElementById('createRoomForm');
+const newRoomNameInput = document.getElementById('newRoomNameInput');
+const newRoomMaxPlayersSelect = document.getElementById('newRoomMaxPlayersSelect');
+const newRoomPasswordInput = document.getElementById('newRoomPasswordInput');
+const cancelCreateRoomBtn = document.getElementById('cancelCreateRoomBtn');
+const createRoomError = document.getElementById('createRoomError');
+const roomsListError = document.getElementById('roomsListError');
+const customRoomsList = document.getElementById('customRoomsList');
+const passwordPromptModal = document.getElementById('passwordPromptModal');
+const closePasswordModalBtn = document.getElementById('closePasswordModalBtn');
+const passwordPromptForm = document.getElementById('passwordPromptForm');
+const joinRoomPasswordInput = document.getElementById('joinRoomPasswordInput');
+const passwordPromptError = document.getElementById('passwordPromptError');
+const cancelPasswordModalBtn = document.getElementById('cancelPasswordModalBtn');
+const customRoomGearBtn = document.getElementById('customRoomGearBtn');
+const customRoomSettingsPopover = document.getElementById('customRoomSettingsPopover');
+const closeRoomSettingsBtn = document.getElementById('closeRoomSettingsBtn');
+const roomSettingsMaxPlayers = document.getElementById('roomSettingsMaxPlayers');
+const roomSettingsPassword = document.getElementById('roomSettingsPassword');
+const roomSettingsError = document.getElementById('roomSettingsError');
+const saveRoomSettingsBtn = document.getElementById('saveRoomSettingsBtn');
+function isCustomRoomMode() {
+return Boolean(customRoomState.active && customRoomState.roomId && customRoomState.roomId !== 'ffa');
+}
+function isSandboxOrCustomRoom() {
+return GAME_MODES[currentModeIndex]?.id === 'sandbox' || isCustomRoomMode();
+}
+function sendWsMessage(payload) {
+if (!onlineSocket || onlineSocket.readyState !== WebSocket.OPEN) {
+connectSpectatorSocket();
+return false;
+}
+onlineSocket.send(JSON.stringify(payload));
+return true;
+}
+function renderCustomRoomsList() {
+const rooms = Array.isArray(customRoomState.rooms) ? customRoomState.rooms : [];
+const maxRooms = typeof customRoomState.maxRooms === 'number' ? customRoomState.maxRooms : 3;
+if (roomsCountBadge) {
+roomsCountBadge.textContent = `${rooms.length} / ${maxRooms}`;
+}
+if (toggleCreateRoomBtn) {
+toggleCreateRoomBtn.disabled = rooms.length >= maxRooms;
+}
+if (!customRoomsList) return;
+customRoomsList.innerHTML = '';
+if (rooms.length === 0) {
+const empty = document.createElement('div');
+empty.className = 'flat-empty-msg';
+empty.textContent = 'No active rooms';
+customRoomsList.appendChild(empty);
+return;
+}
+for (const room of rooms) {
+const row = document.createElement('div');
+row.className = 'flat-room-row';
+const meta = document.createElement('div');
+meta.className = 'flat-room-meta';
+const nameEl = document.createElement('span');
+nameEl.className = 'flat-room-name';
+nameEl.textContent = room.name || 'Room';
+meta.appendChild(nameEl);
+if (room.hasPassword) {
+const lockSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+lockSvg.setAttribute('width', '15');
+lockSvg.setAttribute('height', '15');
+lockSvg.setAttribute('viewBox', '0 0 24 24');
+lockSvg.setAttribute('fill', 'none');
+lockSvg.setAttribute('stroke', '#383838');
+lockSvg.setAttribute('stroke-width', '2.4');
+lockSvg.setAttribute('stroke-linecap', 'round');
+lockSvg.setAttribute('stroke-linejoin', 'round');
+lockSvg.style.flexShrink = '0';
+lockSvg.innerHTML = '<rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path>';
+meta.appendChild(lockSvg);
+}
+const countEl = document.createElement('span');
+const pCount = Number(room.playersCount) || 0;
+const mCount = Number(room.maxPlayers) || 5;
+countEl.className = 'flat-room-count';
+countEl.textContent = `${pCount} / ${mCount}`;
+meta.appendChild(countEl);
+const joinBtn = document.createElement('button');
+joinBtn.type = 'button';
+joinBtn.className = 'flat-btn-join';
+joinBtn.textContent = 'Join';
+joinBtn.disabled = pCount >= mCount;
+joinBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+if (roomsListError) roomsListError.textContent = '';
+const nick = (nickInput && nickInput.value.trim()) || playerNickname || 'Tank';
+playerNickname = nick.slice(0, 18);
+localStorage.setItem('tflanks_nick', playerNickname);
+if (room.hasPassword) {
+customRoomState.pendingJoinRoomId = room.id;
+if (joinRoomPasswordInput) joinRoomPasswordInput.value = '';
+if (passwordPromptError) passwordPromptError.textContent = '';
+if (passwordPromptModal) {
+passwordPromptModal.classList.add('open');
+setTimeout(() => joinRoomPasswordInput && joinRoomPasswordInput.focus(), 0);
+}
+} else {
+exitLocalSandboxState();
+sendWsMessage({
+type: 'join_custom_room',
+roomId: room.id,
+password: '',
+nick: playerNickname
+});
+}
+});
+row.appendChild(meta);
+row.appendChild(joinBtn);
+customRoomsList.appendChild(row);
+}
+}
+function openCustomGamesModal() {
+if (roomsListError) roomsListError.textContent = '';
+if (createRoomError) createRoomError.textContent = '';
+if (customGamesModal) customGamesModal.classList.add('open');
+renderServerSelectors();
+pollAllServers(false);
+renderCustomRoomsList();
+if (onlineSocket && onlineSocket.readyState === WebSocket.OPEN) {
+onlineSocket.send(JSON.stringify({ type: 'get_rooms' }));
+} else {
+connectSpectatorSocket();
+if (onlineSocket) {
+onlineSocket.addEventListener('open', () => {
+if (customGamesModal && customGamesModal.classList.contains('open')) {
+onlineSocket.send(JSON.stringify({ type: 'get_rooms' }));
+}
+}, { once: true });
+}
+}
+}
+function closeCustomGamesModal() {
+if (customGamesModal) customGamesModal.classList.remove('open');
+if (createRoomForm) createRoomForm.classList.remove('open');
+if (createRoomError) createRoomError.textContent = '';
+if (roomsListError) roomsListError.textContent = '';
+}
+function closePasswordPromptModal() {
+customRoomState.pendingJoinRoomId = null;
+if (passwordPromptModal) passwordPromptModal.classList.remove('open');
+if (passwordPromptError) passwordPromptError.textContent = '';
+}
+function closeRoomSettingsPopover() {
+customRoomState.settingsOpen = false;
+customRoomState.settingsDirty = false;
+if (customRoomSettingsPopover) customRoomSettingsPopover.classList.remove('open');
+if (customRoomGearBtn) customRoomGearBtn.classList.remove('active');
+if (roomSettingsError) roomSettingsError.textContent = '';
+}
+function syncRoomSettingsInputsFromState() {
+if (!customRoomState.settingsDirty) {
+if (roomSettingsMaxPlayers) {
+const clamped = Math.max(1, Math.min(5, Number(customRoomState.roomMaxPlayers) || 5));
+roomSettingsMaxPlayers.value = String(clamped);
+}
+if (roomSettingsPassword) {
+roomSettingsPassword.value = customRoomState.roomPassword || '';
+}
+}
+}
+function positionCustomRoomGearAndPopover() {
+if (!customRoomGearBtn || !customRoomSettingsPopover) return;
+const showGear = !inMenu && !isGameOver && isCustomRoomMode() && Boolean(customRoomState.isRoomOwner);
+if (!showGear) {
+customRoomGearBtn.style.display = 'none';
+closeRoomSettingsPopover();
+return;
+}
+const tankBtnSize = width < 820 ? 44 : 50;
+const tankBtnX = 16;
+const tankBtnY = 16;
+const gearSize = width < 820 ? 40 : 44;
+const gearX = tankBtnX + tankBtnSize + 10;
+const gearY = tankBtnY + Math.round((tankBtnSize - gearSize) / 2);
+customRoomGearBtn.style.display = 'inline-flex';
+customRoomGearBtn.style.left = `${gearX}px`;
+customRoomGearBtn.style.top = `${gearY}px`;
+if (customRoomState.settingsOpen) {
+const popW = 248;
+const popX = Math.max(12, Math.min(width - popW - 12, gearX));
+const popY = Math.min(height - 230, gearY + gearSize + 8);
+customRoomSettingsPopover.style.left = `${popX}px`;
+customRoomSettingsPopover.style.top = `${popY}px`;
+}
+}
+function updateCustomGamesButtonVisibility() {
+const hideInBattle = !inMenu && !isGameOver && player.alive === true;
+if (customGamesBtn) {
+if (hideInBattle) customGamesBtn.classList.add('hidden-in-battle');
+else customGamesBtn.classList.remove('hidden-in-battle');
+}
+if (topLeftBar) {
+if (hideInBattle) topLeftBar.classList.add('hidden-in-battle');
+else topLeftBar.classList.remove('hidden-in-battle');
+}
+updateMobileChatButtonVisibility();
+updateDevHudPanelVisibility();
+}
+function enterCustomRoomSession() {
+exitLocalSandboxState();
+setRespawnHintLevel(null);
+closeCustomGamesModal();
+closePasswordPromptModal();
+closeRoomSettingsPopover();
+customRoomState.active = true;
+resetPlayer();
+player.alive = true;
+player.hp = player.maxHp || 100;
+inMenu = false;
+menuOverlay.classList.add('hidden');
+updateCustomGamesButtonVisibility();
+onlineWaitingState = false;
+setConnectingOverlay(false);
+refreshHudOnJoin();
+pushTopNotification('Press N to level up.');
+}
+function leaveCustomRoomToMenu(sendLeave = true) {
+if (sendLeave && onlineSocket && onlineSocket.readyState === WebSocket.OPEN && isCustomRoomMode()) {
+onlineSocket.send(JSON.stringify({ type: 'leave_room' }));
+}
+exitLocalSandboxState();
+customRoomState.active = false;
+customRoomState.roomId = null;
+customRoomState.isRoomOwner = false;
+customRoomState.roomPassword = '';
+closeRoomSettingsPopover();
+positionCustomRoomGearAndPopover();
+openMainMenu();
+}
+if (customGamesBtn) {
+customGamesBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+openCustomGamesModal();
+});
+}
+if (closeCustomGamesBtn) {
+closeCustomGamesBtn.addEventListener('click', closeCustomGamesModal);
+}
+if (customGamesModal) {
+customGamesModal.addEventListener('click', (e) => {
+if (e.target === customGamesModal) closeCustomGamesModal();
+});
+}
+if (refreshRoomsBtn) {
+refreshRoomsBtn.addEventListener('click', () => {
+if (roomsListError) roomsListError.textContent = '';
+sendWsMessage({ type: 'get_rooms' });
+});
+}
+if (toggleCreateRoomBtn) {
+toggleCreateRoomBtn.addEventListener('click', () => {
+if (!createRoomForm) return;
+createRoomForm.classList.toggle('open');
+if (createRoomError) createRoomError.textContent = '';
+if (createRoomForm.classList.contains('open') && newRoomNameInput) {
+setTimeout(() => newRoomNameInput.focus(), 0);
+}
+});
+}
+if (cancelCreateRoomBtn) {
+cancelCreateRoomBtn.addEventListener('click', () => {
+if (createRoomForm) createRoomForm.classList.remove('open');
+if (createRoomError) createRoomError.textContent = '';
+});
+}
+if (createRoomForm) {
+createRoomForm.addEventListener('submit', (e) => {
+e.preventDefault();
+const rName = (newRoomNameInput ? newRoomNameInput.value.trim() : '') || 'Custom Room';
+const maxP = Math.max(1, Math.min(5, parseInt(newRoomMaxPlayersSelect ? newRoomMaxPlayersSelect.value : '5', 10) || 5));
+const pwd = newRoomPasswordInput ? newRoomPasswordInput.value : '';
+const nick = ((nickInput && nickInput.value.trim()) || playerNickname || 'Tank').slice(0, 18);
+playerNickname = nick;
+localStorage.setItem('tflanks_nick', playerNickname);
+if (createRoomError) createRoomError.textContent = '';
+exitLocalSandboxState();
+sendWsMessage({
+type: 'create_custom_room',
+name: rName.slice(0, 24),
+maxPlayers: maxP,
+password: pwd,
+nick
+});
+});
+}
+if (closePasswordModalBtn) {
+closePasswordModalBtn.addEventListener('click', closePasswordPromptModal);
+}
+if (cancelPasswordModalBtn) {
+cancelPasswordModalBtn.addEventListener('click', closePasswordPromptModal);
+}
+if (passwordPromptModal) {
+passwordPromptModal.addEventListener('click', (e) => {
+if (e.target === passwordPromptModal) closePasswordPromptModal();
+});
+}
+if (passwordPromptForm) {
+passwordPromptForm.addEventListener('submit', (e) => {
+e.preventDefault();
+if (!customRoomState.pendingJoinRoomId) return;
+const pwd = joinRoomPasswordInput ? joinRoomPasswordInput.value : '';
+const nick = ((nickInput && nickInput.value.trim()) || playerNickname || 'Tank').slice(0, 18);
+playerNickname = nick;
+localStorage.setItem('tflanks_nick', playerNickname);
+if (passwordPromptError) passwordPromptError.textContent = '';
+exitLocalSandboxState();
+sendWsMessage({
+type: 'join_custom_room',
+roomId: customRoomState.pendingJoinRoomId,
+password: pwd,
+nick
+});
+});
+}
+if (customRoomGearBtn) {
+customRoomGearBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+if (!isCustomRoomMode() || !customRoomState.isRoomOwner) return;
+customRoomState.settingsOpen = !customRoomState.settingsOpen;
+if (customRoomState.settingsOpen) {
+customRoomState.settingsDirty = false;
+syncRoomSettingsInputsFromState();
+if (roomSettingsError) roomSettingsError.textContent = '';
+customRoomGearBtn.classList.add('active');
+customRoomSettingsPopover.classList.add('open');
+positionCustomRoomGearAndPopover();
+} else {
+closeRoomSettingsPopover();
+}
+});
+}
+if (closeRoomSettingsBtn) {
+closeRoomSettingsBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+closeRoomSettingsPopover();
+});
+}
+if (roomSettingsMaxPlayers) {
+roomSettingsMaxPlayers.addEventListener('change', () => {
+customRoomState.settingsDirty = true;
+});
+}
+if (roomSettingsPassword) {
+roomSettingsPassword.addEventListener('input', () => {
+customRoomState.settingsDirty = true;
+});
+}
+if (saveRoomSettingsBtn) {
+saveRoomSettingsBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+const maxP = Math.max(1, Math.min(5, parseInt(roomSettingsMaxPlayers ? roomSettingsMaxPlayers.value : '5', 10) || 5));
+const pwd = roomSettingsPassword ? roomSettingsPassword.value : '';
+if (roomSettingsError) roomSettingsError.textContent = '';
+sendWsMessage({
+type: 'update_room_settings',
+maxPlayers: maxP,
+password: pwd
+});
+customRoomState.settingsDirty = false;
+closeRoomSettingsPopover();
+});
+}
+document.addEventListener('pointerdown', (e) => {
+if (customRoomState.settingsOpen && customRoomSettingsPopover && customRoomGearBtn) {
+if (!customRoomSettingsPopover.contains(e.target) && !customRoomGearBtn.contains(e.target)) {
+closeRoomSettingsPopover();
+}
+}
+});
+// --- CHAT SYSTEM (PC + MOBILE + BUBBLE STACK + SLOW DOWN BANNER) ---
+const CHAT_LIFETIME_MS = 8000;
+const CHAT_MAX_BUBBLES = 4;
+const DIEP_CHAT_BUBBLE_FONT = 'bold 14px sans-serif';
+const mobileChatBtn = document.getElementById('mobileChatBtn');
+const chatInputWrapper = document.getElementById('chatInputWrapper');
+const chatInput = document.getElementById('chatInput');
+const chatSeenMessageTimes = new Map();
+const chatVisualSlots = new Map();
+function triggerChatWarnBanner(message) {
+const text = (typeof message === 'string' && message.trim()) ? message.trim() : 'Please slow down!';
+pushTopNotification(text);
+}
+function trackEntityChatMessages(entityKey, rawMessages, nowMs = performance.now()) {
+if (!entityKey) return [];
+const list = Array.isArray(rawMessages) ? rawMessages.slice(-CHAT_MAX_BUBBLES) : [];
+const activeIds = new Set();
+for (const item of list) {
+if (!item || typeof item.text !== 'string') continue;
+const msgId = item.id !== undefined && item.id !== null ? String(item.id) : `${entityKey}_${item.text}`;
+const compositeKey = `${entityKey}::${msgId}`;
+activeIds.add(compositeKey);
+if (!chatSeenMessageTimes.has(compositeKey)) {
+chatSeenMessageTimes.set(compositeKey, nowMs);
+}
+}
+for (const [k, createdAt] of chatSeenMessageTimes.entries()) {
+if (k.startsWith(`${entityKey}::`) && !activeIds.has(k) && nowMs - createdAt > CHAT_LIFETIME_MS + 1200) {
+chatSeenMessageTimes.delete(k);
+}
+}
+return list.map((item) => {
+const msgId = item.id !== undefined && item.id !== null ? String(item.id) : `${entityKey}_${item.text}`;
+const compositeKey = `${entityKey}::${msgId}`;
+const createdAt = chatSeenMessageTimes.get(compositeKey) || nowMs;
+const ageMs = Math.max(0, nowMs - createdAt);
+const remainingMs = Math.max(0, CHAT_LIFETIME_MS - ageMs);
+const fadeAlpha = remainingMs < 1000 ? Math.max(0, remainingMs / 1000) : 1;
+return {
+key: compositeKey,
+text: item.text.slice(0, 60),
+ageMs,
+fadeAlpha
+};
+}).filter(m => m.fadeAlpha > 0.01);
+}
+function drawPlayerChatBubbles(ctx, entityKey, wx, wy, radius, hasNickAbove, rawMessages, isSelf, nowMs = performance.now(), dtSec = 1 / 60) {
+const msgs = trackEntityChatMessages(entityKey, rawMessages, nowMs);
+if (!msgs || msgs.length === 0) return;
+const bubbleH = 21;
+const gapY = 6;
+const stepY = bubbleH + gapY;
+const cornerRadius = 10.5;
+const tankBaseOffsetY = hasNickAbove ? (radius + 26 + 26) : (radius + 26);
+let minAllowedOffsetY = tankBaseOffsetY;
+if (isSelf && isChatInputFocused() && chatInputWrapper && chatInput) {
+const inputRect = chatInput.getBoundingClientRect();
+const zoomVal = getAntiCheatCamZoom();
+const screenX = width / 2 + (wx - spectatorCam.x) * zoomVal;
+const screenY = height / 2 + (wy - spectatorCam.y) * zoomVal;
+const padX = 12;
+const padY = 8;
+const overlapsInputX =
+screenX >= inputRect.left - padX &&
+screenX <= inputRect.right + padX &&
+screenY >= inputRect.top - padY &&
+screenY <= inputRect.bottom + padY + 90;
+if (overlapsInputX) {
+const worldInputTop = spectatorCam.y + (inputRect.top - height / 2) / zoomVal;
+const clearAboveInputWorld = (wy - worldInputTop) + 8 / zoomVal;
+minAllowedOffsetY = Math.max(tankBaseOffsetY, clearAboveInputWorld);
+}
+}
+const fillColor = isSelf ? 'rgba(45, 148, 172, 0.56)' : 'rgba(195, 85, 88, 0.56)';
+const smoothRate = 1 - Math.exp(-16 * Math.max(0.001, Math.min(0.05, dtSec)));
+ctx.save();
+ctx.font = DIEP_CHAT_BUBBLE_FONT;
+ctx.textAlign = 'center';
+ctx.textBaseline = 'middle';
+const count = msgs.length;
+for (let i = 0; i < count; i++) {
+const m = msgs[i];
+const stackSlot = (count - 1) - i;
+const targetOffsetY = minAllowedOffsetY + stackSlot * stepY + bubbleH / 2;
+let slotState = chatVisualSlots.get(m.key);
+if (!slotState) {
+slotState = {
+offsetY: targetOffsetY + 10,
+alpha: 0
+};
+chatVisualSlots.set(m.key, slotState);
+}
+slotState.offsetY += (targetOffsetY - slotState.offsetY) * smoothRate;
+slotState.alpha += (m.fadeAlpha - slotState.alpha) * smoothRate;
+const finalAlpha = Math.max(0, Math.min(1, m.fadeAlpha * Math.min(1, slotState.alpha * 1.35)));
+if (finalAlpha <= 0.01) continue;
+const textW = ctx.measureText(m.text).width;
+const boxW = Math.max(32, Math.ceil(textW + 20));
+const boxX = wx - boxW / 2;
+const boxY = wy - slotState.offsetY - bubbleH / 2;
+ctx.save();
+ctx.globalAlpha = finalAlpha;
+ctx.beginPath();
+ctx.roundRect(boxX, boxY, boxW, bubbleH, cornerRadius);
+ctx.fillStyle = fillColor;
+ctx.fill();
+ctx.lineWidth = 3.2;
+ctx.strokeStyle = '#222222';
+ctx.strokeText(m.text, wx, boxY + bubbleH / 2 + 0.5);
+ctx.fillStyle = '#ffffff';
+ctx.fillText(m.text, wx, boxY + bubbleH / 2 + 0.5);
+ctx.restore();
+}
 for (const [k, st] of chatVisualSlots.entries()) {
 if (!chatSeenMessageTimes.has(k) && st.alpha < 0.02) {
 chatVisualSlots.delete(k);
 }
 }
 ctx.restore();
+}
 function isChatInputFocused() {
 return Boolean(chatInput && document.activeElement === chatInput);
 }
@@ -138,6 +1060,316 @@ closeChatInput(true);
 }
 });
 }
+// --- ПОДКЛЮЧЕНИЕ К ОНЛАЙН-СЕРВЕРУ FFA (WebSocket) + ИНТЕРПОЛЯЦИЯ ДО 60 FPS ---
+const connectingOverlayEl = document.getElementById('connectingOverlay');
+const SERVERS = [
+{
+id: 'eu1',
+name: 'Europe #1',
+defaultMax: 10,
+httpUrl: 'https://tflanks-io-production.up.railway.app',
+wsUrl: 'wss://tflanks-io-production.up.railway.app'
+},
+{
+id: 'eu2',
+name: 'Europe #2',
+defaultMax: 5,
+httpUrl: 'https://tflanks-io' + '.fly.dev',
+wsUrl: 'wss://tflanks-io' + '.fly.dev'
+}
+];
+const serverStatuses = new Map();
+SERVERS.forEach((srv, idx) => {
+serverStatuses.set(srv.id, {
+...srv,
+orderIndex: idx,
+online: null,
+players: 0,
+maxPlayers: srv.defaultMax,
+customRooms: 0,
+pingMs: null
+});
+});
+function detectInitialServer() {
+const host = (location.hostname || '').toLowerCase();
+const isGithubPages = host.endsWith('github.io');
+if (!isGithubPages && host) {
+const directMatch = SERVERS.find(s => {
+try {
+return new URL(s.httpUrl).hostname.toLowerCase() === host;
+} catch {
+return false;
+}
+});
+if (directMatch) return directMatch;
+if (host === 'localhost' || host === '127.0.0.1') {
+return {
+id: 'local',
+name: 'Localhost',
+defaultMax: 10,
+httpUrl: `${location.protocol}//${location.host}`,
+wsUrl: `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`
+};
+}
+}
+return SERVERS[0];
+}
+let selectedServer = detectInitialServer();
+let ONLINE_SERVER_URL = window.TFLANKS_WS_URL || selectedServer.wsUrl;
+let hasAutoPickedSortedServer = false;
+let serverPollTimer = null;
+function getSortedServers() {
+const list = SERVERS.map(srv => serverStatuses.get(srv.id));
+list.sort((a, b) => {
+const aOnline = a.online === true ? 1 : 0;
+const bOnline = b.online === true ? 1 : 0;
+if (aOnline !== bOnline) return bOnline - aOnline;
+if (a.players !== b.players) return b.players - a.players;
+return a.orderIndex - b.orderIndex;
+});
+return list;
+}
+const menuRegionDropdown = document.getElementById('menuRegionDropdown');
+const menuRegionToggle = document.getElementById('menuRegionToggle');
+const menuRegionName = document.getElementById('menuRegionName');
+const menuRegionCount = document.getElementById('menuRegionCount');
+const menuRegionMenu = document.getElementById('menuRegionMenu');
+const cgServerSelect = document.getElementById('cgServerSelect');
+const newRoomServerSelect = document.getElementById('newRoomServerSelect');
+function formatServerOptionText(st) {
+if (st.online === false) return `${st.name} (OFFLINE)`;
+const countStr = `${st.players}/${st.maxPlayers}`;
+const pingStr = typeof st.pingMs === 'number' ? ` · ${st.pingMs}ms` : '';
+return `${st.name} (${countStr}${pingStr})`;
+}
+function renderServerSelectors() {
+const sorted = getSortedServers();
+const currentStatus = serverStatuses.get(selectedServer.id) || {
+name: selectedServer.name,
+online: null,
+players: 0,
+maxPlayers: selectedServer.defaultMax || 10,
+pingMs: null
+};
+if (menuRegionName) menuRegionName.textContent = currentStatus.name;
+if (menuRegionCount) {
+if (currentStatus.online === false) {
+menuRegionCount.textContent = 'OFFLINE';
+menuRegionCount.className = 'region-status-offline';
+} else {
+menuRegionCount.textContent = `${currentStatus.players}/${currentStatus.maxPlayers}`;
+menuRegionCount.className = '';
+}
+}
+if (menuRegionMenu) {
+menuRegionMenu.innerHTML = '';
+for (const st of sorted) {
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'region-option' + (st.id === selectedServer.id ? ' selected' : '');
+btn.setAttribute('role', 'option');
+btn.setAttribute('aria-selected', st.id === selectedServer.id ? 'true' : 'false');
+const nameSpan = document.createElement('span');
+nameSpan.textContent = st.name;
+const metaSpan = document.createElement('span');
+metaSpan.className = 'region-option-meta';
+const countSpan = document.createElement('span');
+if (st.online === false) {
+countSpan.textContent = 'OFFLINE';
+countSpan.className = 'region-status-offline';
+} else {
+countSpan.textContent = `${st.players}/${st.maxPlayers}`;
+}
+metaSpan.appendChild(countSpan);
+if (st.online !== false && typeof st.pingMs === 'number') {
+const pingSpan = document.createElement('span');
+pingSpan.className = 'region-ping';
+pingSpan.textContent = `${st.pingMs}ms`;
+metaSpan.appendChild(pingSpan);
+}
+btn.appendChild(nameSpan);
+btn.appendChild(metaSpan);
+btn.addEventListener('click', (e) => {
+e.stopPropagation();
+closeMenuRegionDropdown();
+switchSelectedServer(st.id, true);
+});
+menuRegionMenu.appendChild(btn);
+}
+}
+[cgServerSelect, newRoomServerSelect].forEach(sel => {
+if (!sel) return;
+sel.innerHTML = '';
+for (const st of sorted) {
+const opt = document.createElement('option');
+opt.value = st.id;
+opt.textContent = formatServerOptionText(st);
+if (st.id === selectedServer.id) opt.selected = true;
+sel.appendChild(opt);
+}
+});
+}
+function closeMenuRegionDropdown() {
+if (menuRegionMenu) menuRegionMenu.classList.remove('open');
+if (menuRegionToggle) menuRegionToggle.setAttribute('aria-expanded', 'false');
+}
+function switchSelectedServer(serverId, reconnectNow = true) {
+const target = SERVERS.find(s => s.id === serverId);
+if (!target) return;
+if (selectedServer.id === target.id && onlineSocket && onlineSocket.readyState === WebSocket.OPEN) {
+renderServerSelectors();
+return;
+}
+selectedServer = target;
+ONLINE_SERVER_URL = target.wsUrl;
+renderServerSelectors();
+if (reconnectNow) {
+if (spectatorReconnectTimer) {
+clearTimeout(spectatorReconnectTimer);
+spectatorReconnectTimer = null;
+}
+const oldWs = onlineSocket;
+onlineSocket = null;
+onlineConnected = false;
+onlinePlayers = [];
+onlineBots = [];
+onlineShapes = [];
+onlineBullets = [];
+clearInterpolationBuffers();
+if (oldWs && (oldWs.readyState === WebSocket.OPEN || oldWs.readyState === WebSocket.CONNECTING)) {
+try { oldWs.close(); } catch {}
+}
+connectSpectatorSocket();
+if (customGamesModal && customGamesModal.classList.contains('open')) {
+if (roomsListError) roomsListError.textContent = '';
+customRoomState.rooms = [];
+renderCustomRoomsList();
+if (onlineSocket) {
+onlineSocket.addEventListener('open', () => {
+if (customGamesModal.classList.contains('open')) {
+onlineSocket.send(JSON.stringify({ type: 'get_rooms' }));
+}
+}, { once: true });
+}
+}
+}
+}
+async function fetchServerInfo(srv) {
+const controller = new AbortController();
+const timer = setTimeout(() => controller.abort(), 1200);
+const startMs = performance.now();
+try {
+const res = await fetch(`${srv.httpUrl}/info`, {
+method: 'GET',
+cache: 'no-store',
+signal: controller.signal
+});
+clearTimeout(timer);
+if (!res.ok) throw new Error('HTTP ' + res.status);
+const data = await res.json();
+const pingMs = Math.max(1, Math.round(performance.now() - startMs));
+const cur = serverStatuses.get(srv.id);
+serverStatuses.set(srv.id, {
+...cur,
+online: true,
+players: Number(data.players) || 0,
+maxPlayers: Math.max(1, Number(data.maxPlayers) || srv.defaultMax),
+customRooms: Number(data.customRooms) || 0,
+pingMs
+});
+} catch {
+clearTimeout(timer);
+const cur = serverStatuses.get(srv.id);
+serverStatuses.set(srv.id, {
+...cur,
+online: false,
+players: 0,
+maxPlayers: srv.defaultMax,
+customRooms: 0,
+pingMs: null
+});
+}
+}
+let isFetchingOnline = false;
+let totalOnlinePlayers = 0;
+function recalculateTotalOnlinePlayers() {
+totalOnlinePlayers = getTotalServersOnlineCount();
+renderServerSelectors();
+return totalOnlinePlayers;
+}
+async function pollAllServers(autoPickOnFirst = false) {
+if (isFetchingOnline) return;
+isFetchingOnline = true;
+try {
+await Promise.all(SERVERS.map(srv => fetchServerInfo(srv)));
+const sorted = getSortedServers();
+totalOnlinePlayers = getTotalServersOnlineCount();
+if (autoPickOnFirst && !hasAutoPickedSortedServer) {
+hasAutoPickedSortedServer = true;
+const firstAvailable = sorted.find(st => st.online === true && st.players < st.maxPlayers) || sorted[0];
+if (firstAvailable && firstAvailable.id !== selectedServer.id) {
+switchSelectedServer(firstAvailable.id, inMenu);
+return;
+}
+}
+renderServerSelectors();
+} finally {
+isFetchingOnline = false;
+}
+}
+if (menuRegionToggle) {
+menuRegionToggle.addEventListener('click', (e) => {
+e.stopPropagation();
+const willOpen = !menuRegionMenu.classList.contains('open');
+if (willOpen) {
+renderServerSelectors();
+menuRegionMenu.classList.add('open');
+menuRegionToggle.setAttribute('aria-expanded', 'true');
+pollAllServers(false);
+} else {
+closeMenuRegionDropdown();
+}
+});
+}
+document.addEventListener('pointerdown', (e) => {
+if (menuRegionDropdown && !menuRegionDropdown.contains(e.target)) {
+closeMenuRegionDropdown();
+}
+});
+if (cgServerSelect) {
+cgServerSelect.addEventListener('change', () => {
+switchSelectedServer(cgServerSelect.value, true);
+});
+}
+if (newRoomServerSelect) {
+newRoomServerSelect.addEventListener('change', () => {
+switchSelectedServer(newRoomServerSelect.value, true);
+});
+}
+let lastMatchInfoPollMs = 0;
+function getTotalServersOnlineCount() {
+let total = 0;
+for (const srv of SERVERS) {
+const st = serverStatuses.get(srv.id);
+if (st && st.online === true) {
+total += Math.max(0, Number(st.players) || 0);
+}
+}
+const isPlayingOnline = !inMenu && !isGameOver && player.alive !== false && isOnlineMatchActive() && onlineConnected;
+if (isPlayingOnline && total < 1) {
+total = 1;
+}
+return total;
+}
+function startServerPolling() {
+if (serverPollTimer) clearInterval(serverPollTimer);
+serverPollTimer = setInterval(() => {
+lastMatchInfoPollMs = performance.now();
+pollAllServers(false);
+}, 500);
+}
+renderServerSelectors();
+let onlineSocket = null;
 let onlineConnected = false;
 let onlineWaitingState = false;
 let onlineSelfId = null;
@@ -1096,15 +2328,126 @@ repel,
 autoPassive: autoPassiveMode
 }));
 }
-function parseHex(hex) {
-if (typeof hex !== 'string') return { r: 0, g: 0, b: 0 };
-const clean = hex.replace('#', '').trim();
-if (clean.length === 3) {
-const r = parseInt(clean[0] + clean[0], 16);
-const g = parseInt(clean[1] + clean[1], 16);
-const b = parseInt(clean[2] + clean[2], 16);
-return { r, g, b };
+function startGameFromMenu(skipDevModal = false) {
+const rawNick = (nickInput ? nickInput.value : playerNickname) || '';
+if (!skipDevModal && /\[dev\]/i.test(rawNick) && !devModalConfirmedForThisLaunch) {
+if (devAuthModal) {
+devAuthModal.classList.add('open');
+devAuthModal.style.display = 'flex';
 }
+if (devCodeInput) {
+setTimeout(() => devCodeInput.focus(), 10);
+}
+return;
+}
+setRespawnHintLevel(null);
+const prevCamX = spectatorCam.x;
+const prevCamY = spectatorCam.y;
+const prevCamZoom = spectatorCam.zoom;
+playerNickname = nickInput.value.trim().slice(0, 18);
+localStorage.setItem('tflanks_nick', playerNickname);
+autofireEnabled = false;
+autospinEnabled = false;
+autoPassiveMode = false;
+toasts.length = 0;
+selfTargetPos = { x: null, y: null, hp: null, maxHp: null };
+const isLocalSandboxStart = !isOnlineMatchActive() && !isCustomRoomMode() && GAME_MODES[currentModeIndex]?.id === 'sandbox';
+if (isLocalSandboxStart) {
+localSandboxActive = true;
+customRoomState.active = false;
+customRoomState.roomId = null;
+customRoomState.isRoomOwner = false;
+onlineWorldSize = 1350;
+targetOnlineWorldSize = 1350;
+clearInterpolationBuffers();
+shapes.length = 0;
+for (let i = 0; i < 12; i++) spawnShape();
+bullets.length = 0;
+botBullets.length = 0;
+delayedTankShots.length = 0;
+resetPlayer();
+const safeCenter = 1350 / 2;
+const offsetX = (Math.random() * 2 - 1) * 80;
+const offsetY = (Math.random() * 2 - 1) * 80;
+player.x = Math.max(200, Math.min(1350 - 200, safeCenter + offsetX));
+player.y = Math.max(200, Math.min(1350 - 200, safeCenter + offsetY));
+player.vx = 0;
+player.vy = 0;
+player.recoilVx = 0;
+player.recoilVy = 0;
+spectatorCam.x = player.x;
+spectatorCam.y = player.y;
+} else if (!isOnlineMatchActive()) {
+localSandboxActive = false;
+clearInterpolationBuffers();
+rebuildWorldShapes();
+resetLeaderboardBots();
+resetPlayer();
+} else {
+exitLocalSandboxState();
+resetPlayer();
+}
+// Плавный переход камеры из режима наблюдателя на танк игрока
+spectatorCam.targetId = null;
+spectatorCam.transitionTimer = 0;
+spectatorCam.arcInitialized = false;
+if (!isLocalSandboxStart) {
+spectatorCam.x = prevCamX;
+spectatorCam.y = prevCamY;
+}
+spectatorCam.zoom = prevCamZoom;
+spectatorCam.handoverBlend = 0;
+inMenu = false;
+isGameOver = false;
+player.alive = true;
+player.hp = player.maxHp || 100;
+if (menuOverlay) menuOverlay.classList.add('hidden');
+if (isOnlineMatchActive()) {
+connectOnlineFfa(playerNickname);
+} else {
+updateCustomGamesButtonVisibility();
+onlineWaitingState = false;
+setConnectingOverlay(false);
+refreshHudOnJoin();
+if (isSandboxOrCustomRoom()) {
+pushTopNotification('Press N to level up.');
+}
+}
+devModalConfirmedForThisLaunch = false;
+}
+function openMainMenu() {
+if (inMenu) return;
+exitLocalSandboxState();
+inMenu = true;
+onlineWaitingState = false;
+setConnectingOverlay(false);
+autofireEnabled = false;
+autospinEnabled = false;
+autoPassiveMode = false;
+joysticks.move.active = false;
+joysticks.aim.active = false;
+mouseDown = false;
+spectatorCam.handoverBlend = 0;
+spectatorCam.targetId = null;
+spectatorCam.transitionTimer = 0;
+spectatorCam.arcInitialized = false;
+sandboxPickerOpen = false;
+menuOverlay.classList.remove('hidden');
+updateCustomGamesButtonVisibility();
+syncClassPickerDom(performance.now());
+connectSpectatorSocket();
+}
+bindReliableTap(playBtn, startGameFromMenu);
+bindReliableTap(changelogTabBtn, () => switchRightTab('changelog'));
+bindReliableTap(keybindsTabBtn, () => switchRightTab('keybinds'));
+nickInput.addEventListener('keydown', (e) => {
+if (e.key === 'Enter') {
+startGameFromMenu();
+}
+});
+// --- УТИЛИТЫ ДЛЯ ЦВЕТА И ГЕОМЕТРИИ ---
+function parseHex(hex) {
+const clean = hex.replace('#', '');
 const num = parseInt(clean, 16);
 return {
 r: (num >> 16) & 0xff,
@@ -2133,6 +3476,721 @@ function updateLeaderboardBots() {
 if (isOnlineMatchActive()) return;
 updateWorldBotsAndBullets();
 }
+function formatCompactScore(val) {
+const n = Math.floor(val);
+if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+return String(n);
+}
+function drawLeaderRowBar(ctx, barX, y, barW, barH, ratio, fillColor, label) {
+ctx.beginPath();
+ctx.roundRect(barX, y, barW, barH, barH / 2);
+ctx.fillStyle = 'rgba(48, 48, 48, 0.72)';
+ctx.fill();
+if (ratio > 0.005) {
+const fillW = Math.max(barH - 4, (barW - 4) * ratio);
+ctx.beginPath();
+ctx.roundRect(barX + 2, y + 2, fillW, barH - 4, (barH - 4) / 2);
+ctx.fillStyle = fillColor;
+ctx.fill();
+}
+ctx.beginPath();
+ctx.roundRect(barX, y, barW, barH, barH / 2);
+ctx.lineWidth = 2.2;
+ctx.strokeStyle = 'rgba(34, 34, 34, 0.82)';
+ctx.stroke();
+ctx.font = DIEP_LEADER_FONT;
+ctx.textAlign = 'center';
+ctx.textBaseline = 'middle';
+ctx.lineWidth = 2.6;
+ctx.strokeStyle = 'rgba(30, 30, 30, 0.88)';
+ctx.strokeText(label, barX + barW / 2, y + barH / 2 + 0.5);
+const isDevLabel = Boolean(arguments[8]);
+ctx.fillStyle = isDevLabel
+? getDevPurpleGradient(ctx, label, barX + barW / 2, y + barH / 2 + 0.5)
+: ((typeof label === 'string' && label.toLowerCase().startsWith('tflanks.io —'))
+? getRainbowGradient(ctx, label, barX + barW / 2, y + barH / 2 + 0.5)
+: '#ffffff');
+ctx.fillText(label, barX + barW / 2, y + barH / 2 + 0.5);
+}
+const leaderSmoothRatios = new Map();
+function getSmoothLeaderRatio(id, targetRatio) {
+const prev = leaderSmoothRatios.has(id) ? leaderSmoothRatios.get(id) : targetRatio;
+const next = prev + (targetRatio - prev) * 0.1;
+const snapped = Math.abs(targetRatio - next) < 0.0008 ? targetRatio : next;
+leaderSmoothRatios.set(id, snapped);
+return snapped;
+}
+function drawLeaderboard(ctx) {
+if (inMenu) return;
+const is2TdmMode = GAME_MODES[currentModeIndex]?.id === '2tdm';
+const playerEntry = {
+id: 'player',
+name: playerNickname || 'Tank',
+score: Math.max(0, Math.floor(score)),
+color: is2TdmMode ? (player.color || '#00b2e1') : '#00b2e1',
+tankClass: selectedTankClass,
+isPlayer: true,
+isDev: Boolean(isDevAuthenticated),
+angle: 0
+};
+const isSandbox = GAME_MODES[currentModeIndex]?.id === 'sandbox';
+const sourceBots = (isOnlineMatchActive() && onlineConnected) ? onlineBots : worldBots;
+const sourceOtherPlayers = (isOnlineMatchActive() && onlineConnected)
+? onlinePlayers.filter(p => p.id !== onlineSelfId && p.hp > 0).map(p => ({
+id: p.id,
+name: p.name || 'Tank',
+score: Math.max(0, Math.floor(p.score || 0)),
+color: is2TdmMode ? (p.team === 'blue' ? '#00b2e1' : '#fc7677') : '#fc7677',
+tankClass: p.tankClass || 'tank',
+isPlayer: false,
+isDev: Boolean(p.isDev),
+angle: 0
+}))
+: [];
+const entries = isSandbox
+? [playerEntry]
+: [
+playerEntry,
+...sourceOtherPlayers,
+...sourceBots.filter(b => b && !b.isDefender && b.tankClass !== 'defender').map(b => ({
+id: b.id,
+name: b.name,
+score: Math.max(0, Math.floor(b.score || 0)),
+color: is2TdmMode ? (b.team === 'blue' ? '#00b2e1' : '#fc7677') : '#fc7677',
+tankClass: b.tankClass || 'tank',
+isPlayer: false,
+angle: 0
+}))
+];
+entries.sort((a, b) => b.score - a.score);
+const topLimit = 7;
+const topEntries = entries.slice(0, topLimit);
+const topScore = Math.max(1, topEntries[0] ? topEntries[0].score : 1);
+const playerInTop = topEntries.some(e => e.isPlayer);
+const isCompactScreen = width < 820;
+const barW = isCompactScreen
+? Math.min(144, Math.max(114, width * 0.19))
+: Math.min(182, Math.max(138, width * 0.22));
+const barH = isCompactScreen ? 15.5 : 19;
+const rowGap = isCompactScreen ? 3.5 : 5;
+const iconRadius = isCompactScreen ? 6.0 : 7.5;
+const iconSlotW = iconRadius * 3.0;
+const rightMargin = isCompactScreen ? 10 : 14;
+const topMargin = isCompactScreen ? 10 : 14;
+ctx.save();
+topEntries.forEach((entry, idx) => {
+const y = topMargin + idx * (barH + rowGap);
+const barX = width - rightMargin - barW;
+const iconX = barX - iconSlotW / 2 - 12;
+const iconY = y + barH / 2;
+drawMiniTankIcon(ctx, iconX, iconY, 0, entry.color, iconRadius, entry.tankClass);
+const targetRatio = idx === 0 ? 1 : Math.max(0, Math.min(1, entry.score / topScore));
+const ratio = getSmoothLeaderRatio(entry.id, targetRatio);
+const label = `${entry.name} — ${formatCompactScore(entry.score)}`;
+drawLeaderRowBar(ctx, barX, y, barW, barH, ratio, entry.color, label, Boolean(entry.isDev));
+});
+if (!playerInTop && !isGameOver) {
+const selfY = topMargin + topEntries.length * (barH + rowGap) + 7;
+const barX = width - rightMargin - barW;
+const iconX = barX - iconSlotW / 2 - 12;
+const iconY = selfY + barH / 2;
+drawMiniTankIcon(ctx, iconX, iconY, 0, playerEntry.color, iconRadius, playerEntry.tankClass);
+const targetSelfRatio = Math.max(0, Math.min(1, playerEntry.score / topScore));
+const selfRatio = getSmoothLeaderRatio(playerEntry.id, targetSelfRatio);
+const selfLabel = `${playerEntry.name} — ${formatCompactScore(playerEntry.score)}`;
+drawLeaderRowBar(ctx, barX, selfY, barW, barH, selfRatio, playerEntry.color, selfLabel, Boolean(playerEntry.isDev));
+}
+ctx.restore();
+}
+const DIEP_UPGRADE_FONT = '700 13.5px "Ubuntu", sans-serif';
+const DIEP_UPGRADE_HEADER_FONT = '700 14px "Ubuntu", sans-serif';
+const STAT_ORDER_1_TO_8 = [
+'movementSpeed',
+'reload',
+'bulletDamage',
+'bulletPenetration',
+'bulletSpeed',
+'bodyDamage',
+'maxHealth',
+'healthRegen'
+];
+const STAT_HOTKEY_NUMBER = {
+movementSpeed: 1,
+reload: 2,
+bulletDamage: 3,
+bulletPenetration: 4,
+bulletSpeed: 5,
+bodyDamage: 6,
+maxHealth: 7,
+healthRegen: 8
+};
+function getUpgradeBarLayout() {
+const isCompact = width < 820;
+const barW = isCompact
+? Math.min(200, Math.max(162, width * 0.28))
+: 225;
+const barH = isCompact ? 24 : 25;
+const rowGap = isCompact ? 3.5 : 4;
+const colHeight = 8 * barH + 7 * rowGap;
+const bottomMargin = 10;
+const leftX = isCompact ? 12 : 16;
+return { isCompact, barW, barH, rowGap, colHeight, bottomMargin, leftX };
+}
+function canSpendStatPointNow(statId) {
+if (inMenu || isGameOver || player.alive !== true) return false;
+if (!Object.prototype.hasOwnProperty.call(statLevels, statId)) return false;
+if ((statLevels[statId] || 0) >= MAX_STAT_LEVEL) return false;
+const isOnlineSandbox = GAME_MODES[currentModeIndex]?.id === 'sandbox' && onlineConnected;
+if (isCustomRoomMode() || isLocalSandboxActive() || isOnlineSandbox) return true;
+return upgradePoints > 0;
+}
+const statHotkeyHoldTimers = {};
+function stopStatHotkeyHold(code) {
+if (code) {
+if (statHotkeyHoldTimers[code] !== undefined && statHotkeyHoldTimers[code] !== null) {
+clearInterval(statHotkeyHoldTimers[code]);
+statHotkeyHoldTimers[code] = null;
+}
+return;
+}
+for (const k of Object.keys(statHotkeyHoldTimers)) {
+if (statHotkeyHoldTimers[k] !== undefined && statHotkeyHoldTimers[k] !== null) {
+clearInterval(statHotkeyHoldTimers[k]);
+statHotkeyHoldTimers[k] = null;
+}
+}
+}
+function startStatHotkeyHold(code, statId) {
+stopStatHotkeyHold(code);
+statHotkeyHoldTimers[code] = setInterval(() => {
+if (!keys[code] || !canSpendStatPointNow(statId)) {
+stopStatHotkeyHold(code);
+return;
+}
+spendUpgradePoint(statId);
+}, 85);
+}
+function getStatIdFromDigitEvent(e) {
+const code = e.code || '';
+if (code.startsWith('Digit') && code.length === 6) {
+const idx = parseInt(code.slice(5), 10) - 1;
+if (idx >= 0 && idx < STAT_ORDER_1_TO_8.length) return STAT_ORDER_1_TO_8[idx];
+}
+if (code.startsWith('Numpad') && code.length === 7) {
+const idx = parseInt(code.slice(6), 10) - 1;
+if (idx >= 0 && idx < STAT_ORDER_1_TO_8.length) return STAT_ORDER_1_TO_8[idx];
+}
+const keyNum = parseInt(e.key, 10) - 1;
+if (!Number.isNaN(keyNum) && keyNum >= 0 && keyNum < STAT_ORDER_1_TO_8.length) {
+return STAT_ORDER_1_TO_8[keyNum];
+}
+return null;
+}
+function getSplitUpgradeColumnLayout() {
+const isCompact = width < 820;
+const barW = isCompact
+? Math.min(210, Math.max(165, width * 0.44))
+: 245;
+const barH = 19;
+const rowGap = 3;
+const rowsPerCol = 8;
+const colHeight = rowsPerCol * barH + (rowsPerCol - 1) * rowGap;
+const bottomMargin = 16;
+const leftX = 16;
+const rightX = width - 16 - barW;
+return { isCompact, barW, barH, rowGap, rowsPerCol, colHeight, bottomMargin, leftX, rightX };
+}
+function drawUpgradeColumn(ctx, statsList, colX, baseY, showAlwaysInSandbox, alpha) {
+const { barW, barH, rowGap } = getSplitUpgradeColumnLayout();
+const radius = 2;
+ctx.save();
+ctx.globalAlpha = alpha;
+statsList.forEach((st, idx) => {
+const y = baseY + idx * (barH + rowGap);
+const curLvl = statLevels[st.id] || 0;
+const targetFill = curLvl / MAX_STAT_LEVEL;
+statSmoothFill[st.id] += (targetFill - statSmoothFill[st.id]) * 0.14;
+if (Math.abs(targetFill - statSmoothFill[st.id]) < 0.001) {
+statSmoothFill[st.id] = targetFill;
+}
+const innerPad = 2;
+const innerH = barH - innerPad * 2;
+const innerMaxW = barW - innerPad * 2;
+ctx.beginPath();
+ctx.roundRect(colX, y, barW, barH, radius);
+ctx.fillStyle = '#3a3a3a';
+ctx.fill();
+if (statSmoothFill[st.id] > 0.004) {
+const fillW = Math.max(2, innerMaxW * statSmoothFill[st.id]);
+ctx.beginPath();
+ctx.roundRect(colX + innerPad, y + innerPad, fillW, innerH, 1.5);
+ctx.fillStyle = st.color;
+ctx.fill();
+}
+ctx.beginPath();
+ctx.roundRect(colX, y, barW, barH, radius);
+ctx.lineWidth = 1.5;
+ctx.strokeStyle = '#222222';
+ctx.stroke();
+const hkNum = STAT_HOTKEY_NUMBER[st.id] || (idx + 1);
+const keyBadgeText = `[${hkNum}]`;
+ctx.font = '700 12.5px "Ubuntu", sans-serif';
+ctx.textAlign = 'left';
+ctx.textBaseline = 'middle';
+ctx.lineWidth = 2.8;
+ctx.strokeStyle = '#222222';
+const textX = colX + 8;
+ctx.strokeText(st.label, textX, y + barH / 2 + 0.5);
+ctx.fillStyle = '#ffffff';
+ctx.fillText(st.label, textX, y + barH / 2 + 0.5);
+ctx.textAlign = 'right';
+const rightX = colX + barW - 8;
+ctx.strokeText(keyBadgeText, rightX, y + barH / 2 + 0.5);
+ctx.fillStyle = curLvl < MAX_STAT_LEVEL ? '#ffffff' : '#b8b8b8';
+ctx.fillText(keyBadgeText, rightX, y + barH / 2 + 0.5);
+const canClick = curLvl < MAX_STAT_LEVEL && (showAlwaysInSandbox || upgradePoints > 0);
+if (canClick) {
+upgradeHitboxes.push({
+statId: st.id,
+x: colX,
+y,
+w: barW,
+h: barH
+});
+}
+});
+ctx.restore();
+}
+function drawUpgradeBars(ctx) {
+upgradeHitboxes.length = 0;
+if (inMenu || isGameOver) return;
+const showAlwaysInSandbox = GAME_MODES[currentModeIndex]?.id === 'sandbox' || isLocalSandboxActive() || isCustomRoomMode();
+if (!showAlwaysInSandbox && upgradeSlideProgress <= 0.005) return;
+const allStats = STAT_ORDER_1_TO_8
+.map(id => STAT_DEFS.find(s => s.id === id))
+.filter(Boolean);
+const { colHeight, bottomMargin, leftX } = getSplitUpgradeColumnLayout();
+const effectiveSlide = showAlwaysInSandbox ? 1 : upgradeSlideProgress;
+const targetBaseY = height - bottomMargin - colHeight;
+const slideOffsetY = (1 - effectiveSlide) * (colHeight + 48);
+const baseY = targetBaseY + slideOffsetY;
+const colAlpha = showAlwaysInSandbox ? 1 : Math.max(0, Math.min(1, upgradeSlideProgress * 1.15));
+ctx.save();
+ctx.globalAlpha = colAlpha;
+ctx.font = DIEP_UPGRADE_HEADER_FONT;
+ctx.textAlign = 'left';
+ctx.textBaseline = 'bottom';
+ctx.lineWidth = 3;
+ctx.strokeStyle = '#222222';
+const ptsText = `Points: ${upgradePoints}`;
+ctx.strokeText(ptsText, leftX + 2, baseY - 5);
+ctx.fillStyle = '#ffffff';
+ctx.fillText(ptsText, leftX + 2, baseY - 5);
+ctx.restore();
+drawUpgradeColumn(ctx, allStats, leftX, baseY, showAlwaysInSandbox, colAlpha);
+}
+function handleUpgradeTapOrClick(clientX, clientY, isTouch = false) {
+if (inMenu || isGameOver || !(GAME_MODES[currentModeIndex]?.id === 'sandbox' || isCustomRoomMode() || isLocalSandboxActive() || upgradePoints > 0)) return false;
+const padX = isTouch ? 6 : 0;
+const padY = isTouch ? 4 : 0;
+for (let i = upgradeHitboxes.length - 1; i >= 0; i--) {
+const hb = upgradeHitboxes[i];
+if (clientX >= hb.x - padX && clientX <= hb.x + hb.w + padX && clientY >= hb.y - padY && clientY <= hb.y + hb.h + padY) {
+return spendUpgradePoint(hb.statId);
+}
+}
+return false;
+}
+function getRadarWorldSize() {
+if (inMenu) {
+if (onlineConnected && typeof onlineWorldSize === 'number' && Number.isFinite(onlineWorldSize) && onlineWorldSize > 0) {
+return onlineWorldSize;
+}
+return DEFAULT_WORLD_SIZE;
+}
+return getWorldSize();
+}
+function drawRadar(ctx) {
+const size = width < 820
+? Math.min(108, Math.max(88, Math.min(width, height) * 0.21))
+: Math.min(138, Math.max(114, Math.min(width, height) * 0.22));
+const margin = 16;
+const x = width - margin - size;
+const y = height - margin - size;
+const cornerRadius = 1.5;
+ctx.save();
+ctx.beginPath();
+ctx.roundRect(x, y, size, size, cornerRadius);
+ctx.fillStyle = 'rgba(232, 232, 232, 0.56)';
+ctx.fill();
+const innerPad = 8;
+const innerSize = size - innerPad * 2;
+const radarWorldSize = Math.max(1, getRadarWorldSize());
+function toRadarCoords(wx, wy) {
+const normX = Math.max(0, Math.min(1, wx / radarWorldSize));
+const normY = Math.max(0, Math.min(1, wy / radarWorldSize));
+return {
+rx: x + innerPad + normX * innerSize,
+ry: y + innerPad + normY * innerSize
+};
+}
+const is2TdmRadar = GAME_MODES[currentModeIndex]?.id === '2tdm';
+if (is2TdmRadar) {
+const TDM_BASE_WIDTH = 680;
+const baseRatio = Math.min(0.2, TDM_BASE_WIDTH / radarWorldSize);
+const basePx = innerSize * baseRatio;
+ctx.fillStyle = 'rgba(0, 178, 225, 0.28)';
+ctx.fillRect(x + innerPad, y + innerPad, basePx, innerSize);
+ctx.fillStyle = 'rgba(252, 118, 119, 0.28)';
+ctx.fillRect(x + innerPad + innerSize - basePx, y + innerPad, basePx, innerSize);
+}
+function drawEnemyRadarDot(wx, wy, ent = null) {
+const { rx, ry } = toRadarCoords(wx, wy);
+ctx.beginPath();
+ctx.arc(rx, ry, 2.25, 0, Math.PI * 2);
+if (is2TdmRadar) {
+const isBlue = ent && (ent.team === 'blue' || ent.color === '#00b2e1' || ent === 'blue');
+const isRed = ent && (ent.team === 'red' || ent.color === '#fc7677' || ent === 'red');
+const dotColor = isBlue ? '#00b2e1' : (isRed ? '#fc7677' : '#fc7677');
+ctx.fillStyle = dotColor;
+} else {
+ctx.fillStyle = '#111111';
+}
+ctx.fill();
+}
+function drawSelfRadarArrow(wx, wy, angle) {
+const { rx, ry } = toRadarCoords(wx, wy);
+const len = 7.5;
+const halfWidth = 4.2;
+ctx.save();
+ctx.translate(rx, ry);
+ctx.rotate(angle);
+ctx.beginPath();
+ctx.moveTo(len, 0);
+ctx.lineTo(-len * 0.65, -halfWidth);
+ctx.lineTo(-len * 0.35, 0);
+ctx.lineTo(-len * 0.65, halfWidth);
+ctx.closePath();
+ctx.fillStyle = '#222222';
+ctx.fill();
+ctx.restore();
+}
+const useOnlineRender = (inMenu || isOnlineMatchActive()) && onlineConnected;
+if (GAME_MODES[currentModeIndex]?.id === 'ffa' || GAME_MODES[currentModeIndex]?.id === '2tdm' || isCustomRoomMode()) {
+const radarBots = (isOnlineMatchActive() && onlineConnected) ? onlineBots : worldBots;
+for (const bot of radarBots) {
+if (!bot || bot.respawnTimer > 0 || (typeof bot.hp === 'number' && bot.hp <= 0)) continue;
+drawEnemyRadarDot(bot.x, bot.y, bot);
+}
+if (useOnlineRender) {
+for (const op of onlinePlayers) {
+if (!op || op.id === onlineSelfId || op.hp <= 0 || op.alive === false) continue;
+drawEnemyRadarDot(op.x, op.y, op);
+}
+}
+} else if (isLocalSandboxActive()) {
+for (const bot of worldBots) {
+if (!bot || bot.respawnTimer > 0 || (typeof bot.hp === 'number' && bot.hp <= 0)) continue;
+drawEnemyRadarDot(bot.x, bot.y, bot);
+}
+}
+if (!isGameOver && !inMenu && player.alive !== false) {
+drawSelfRadarArrow(player.x, player.y, player.angle || 0);
+}
+ctx.beginPath();
+ctx.roundRect(x, y, size, size, cornerRadius);
+ctx.lineWidth = 2;
+ctx.strokeStyle = '#222222';
+ctx.stroke();
+const totalPlayers = typeof totalOnlinePlayers === 'number' ? totalOnlinePlayers : getTotalServersOnlineCount();
+const playersText = `${totalPlayers} ${totalPlayers === 1 ? 'player' : 'players'}`;
+const rightEdge = x + size;
+ctx.textAlign = 'right';
+ctx.textBaseline = 'alphabetic';
+ctx.lineJoin = 'round';
+
+let playersBaselineY = y - 6;
+let brandBaselineY = playersBaselineY - 19;
+
+if (showDebugStats) {
+    const activeShapesArr = useOnlineRender ? onlineShapes : shapes;
+    const activeBulletsArr = useOnlineRender ? onlineBullets : bullets;
+    const activeBotsArr = useOnlineRender ? onlineBots : worldBots;
+    const activePlayersArr = useOnlineRender ? onlinePlayers : [player];
+    const objectCount = (activeShapesArr?.length || 0) + (activeBulletsArr?.length || 0) + (activeBotsArr?.length || 0) + (activePlayersArr?.length || 0);
+    const curSrvStatus = (typeof selectedServer !== 'undefined' && selectedServer) ? serverStatuses.get(selectedServer.id) : null;
+    const isSandboxLocal = typeof isLocalSandboxActive === 'function' && isLocalSandboxActive();
+    const serverObjCountVal = (!isSandboxLocal && typeof lastServerObjCount === 'number' && Number.isFinite(lastServerObjCount))
+        ? lastServerObjCount
+        : objectCount;
+    const serverTickText = (!isSandboxLocal && typeof lastServerTickMs === 'number' && Number.isFinite(lastServerTickMs))
+        ? `${Math.round(lastServerTickMs)}ms`
+        : '1ms';
+    const pingText = isSandboxLocal
+        ? 'Sandbox'
+        : (curSrvStatus && typeof curSrvStatus.pingMs === 'number' ? `${curSrvStatus.pingMs} ms` : (onlineConnected ? 'local' : '--'));
+    const aliveSec = Math.max(0, (performance.now() - spawnTimestampMs) / 1000);
+    const aliveMins = Math.floor(aliveSec / 60);
+    const aliveRemSec = aliveSec - aliveMins * 60;
+    const timeAliveText = aliveMins > 0
+        ? `${aliveMins}m ${aliveRemSec.toFixed(2)}s`
+        : `${aliveRemSec.toFixed(2)}s`;
+    const netText = `${lastNetKbPerSec.toFixed(2)}kb/s`;
+
+    const debugLines = [
+        `FPS: ${Math.round(smoothFps)}`,
+        `Object Count: ${objectCount}`,
+        `Server Object Count: ${serverObjCountVal}`,
+        `Server Tick Time: ${serverTickText}`,
+        `Network Usage: ${netText}`,
+        `Ping: ${pingText}`,
+        `Time Alive: ${timeAliveText}`
+    ];
+
+    ctx.font = '700 12.5px "Ubuntu", sans-serif';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#2a2a2a';
+    ctx.fillStyle = '#ffffff';
+    const lineStep = 15.5;
+    let curY = y - 6;
+    for (let i = debugLines.length - 1; i >= 0; i--) {
+        ctx.strokeText(debugLines[i], rightEdge, curY);
+        ctx.fillText(debugLines[i], rightEdge, curY);
+        curY -= lineStep;
+    }
+    playersBaselineY = curY - 4;
+    brandBaselineY = playersBaselineY - 19;
+}
+
+ctx.font = '700 18px "Ubuntu", sans-serif';
+ctx.lineWidth = 3.5;
+ctx.strokeStyle = '#2a2a2a';
+ctx.strokeText('tflanks.io', rightEdge, brandBaselineY);
+ctx.fillStyle = '#ffffff';
+ctx.fillText('tflanks.io', rightEdge, brandBaselineY);
+
+ctx.font = '700 13.5px "Ubuntu", sans-serif';
+ctx.lineWidth = 3;
+ctx.strokeStyle = '#2a2a2a';
+ctx.strokeText(playersText, rightEdge, playersBaselineY);
+ctx.fillStyle = '#ffffff';
+ctx.fillText(playersText, rightEdge, playersBaselineY);
+
+const headerTopY = brandBaselineY - 22;
+radarHeaderHitbox = {
+    x: x - 20,
+    y: headerTopY,
+    w: size + 24,
+    h: y - headerTopY
+};
+ctx.restore();
+}
+function updateAndDrawToasts(ctx, dtSec = 1 / 60) {
+if (toasts.length === 0) return;
+const clampedDt = Math.max(0.001, Math.min(0.05, dtSec));
+const smoothRate = 1 - Math.exp(-18 * clampedDt);
+const stepY = TOP_STACK_PILL_H + TOP_STACK_GAP;
+let visibleIdx = 0;
+for (let i = 0; i < toasts.length; i++) {
+const t = toasts[i];
+t.age += clampedDt;
+if (visibleIdx >= TOP_STACK_MAX || t.age >= t.maxAge - 0.35) {
+if (!t.exiting) {
+t.exiting = true;
+t.exitY = t.y;
+}
+}
+if (!t.exiting) {
+t.targetY = TOP_STACK_TOP_Y + visibleIdx * stepY;
+t.y += (t.targetY - t.y) * smoothRate;
+visibleIdx++;
+} else {
+if (typeof t.exitY === 'number') {
+t.y = t.exitY;
+}
+}
+const fadeIn = Math.min(1, t.age / 0.14);
+const fadeOut = t.exiting
+? Math.max(0, Math.min(1, (t.maxAge - t.age) / 0.35))
+: 1;
+const desiredAlpha = Math.max(0, Math.min(1, fadeIn * fadeOut));
+if (t.exiting) {
+t.alpha = desiredAlpha;
+} else {
+t.alpha += (desiredAlpha - t.alpha) * smoothRate;
+}
+if (t.exiting && (t.age >= t.maxAge || t.alpha <= 0.01)) {
+toasts.splice(i, 1);
+i--;
+}
+}
+ctx.save();
+ctx.font = TOP_STACK_FONT;
+ctx.textAlign = 'center';
+ctx.textBaseline = 'middle';
+for (let i = toasts.length - 1; i >= 0; i--) {
+const t = toasts[i];
+if (t.alpha <= 0.01) continue;
+const textW = ctx.measureText(t.text).width;
+const pillW = Math.ceil(textW + 24);
+const pillH = TOP_STACK_PILL_H;
+const pillX = width / 2 - pillW / 2;
+const pillY = t.y;
+ctx.save();
+ctx.globalAlpha = t.alpha;
+ctx.beginPath();
+ctx.roundRect(pillX, pillY, pillW, pillH, 999);
+ctx.fillStyle = 'rgba(105, 105, 105, 0.72)';
+ctx.fill();
+ctx.lineWidth = 2.5;
+ctx.strokeStyle = 'rgba(20, 20, 20, 0.9)';
+ctx.strokeText(t.text, width / 2, pillY + pillH / 2 + 0.5);
+ctx.fillStyle = '#ffffff';
+ctx.fillText(t.text, width / 2, pillY + pillH / 2 + 0.5);
+ctx.restore();
+}
+ctx.restore();
+}
+const BASE_LEVEL_THRESHOLDS = [
+0, 500, 550, 625, 700, 825, 950, 1150,
+1375, 1625, 1900, 2200, 2550, 2950, 3400, 3900,
+4450, 5050, 5700, 6400, 7200, 8100, 9100, 10200,
+11400, 12700, 14100, 15600, 17200, 19000, 21000
+];
+const levelThresholds = [...BASE_LEVEL_THRESHOLDS];
+let smoothProgress = 0;
+function ensureLevelThresholds(targetIndex) {
+while (levelThresholds.length <= targetIndex + 2) {
+const idx = levelThresholds.length;
+const prev = levelThresholds[idx - 1];
+const prevStep = idx >= 2 ? (levelThresholds[idx - 1] - levelThresholds[idx - 2]) : 500;
+const step = Math.round(prevStep * 1.24 + 140 + idx * 28);
+levelThresholds.push(prev + step);
+}
+}
+function getLevelState(currentScore) {
+let level = 1;
+ensureLevelThresholds(level);
+while (currentScore >= levelThresholds[level]) {
+level++;
+ensureLevelThresholds(level);
+}
+const prevBound = levelThresholds[level - 1];
+const nextBound = levelThresholds[level];
+const span = Math.max(1, nextBound - prevBound);
+const targetProgress = Math.max(0, Math.min(1, (currentScore - prevBound) / span));
+return {
+level,
+prevBound,
+nextBound,
+targetProgress
+};
+}
+function drawBottomHud(ctx, dtSec = 1 / 60) {
+if (inMenu) return;
+const { level, targetProgress } = getLevelState(score);
+const hudTimeScale = Math.max(0.25, Math.min(2.5, dtSec * 60));
+const progAlpha = 1 - Math.pow(1 - 0.24, hudTimeScale);
+if (targetProgress + 0.08 < smoothProgress && level > 1) {
+smoothProgress += (1.02 - smoothProgress) * Math.min(1, progAlpha * 1.45);
+if (smoothProgress >= 0.995) {
+smoothProgress = targetProgress * 0.35;
+}
+} else {
+smoothProgress += (targetProgress - smoothProgress) * progAlpha;
+}
+if (Math.abs(targetProgress - smoothProgress) < 0.0015) {
+smoothProgress = targetProgress;
+}
+const barW = Math.min(320, Math.max(220, width * 0.35));
+const centerX = width / 2;
+const scoreBarH = 19;
+const levelBarH = 22;
+const gap = 5;
+const bottomMargin = 14;
+const levelBarY = height - bottomMargin - levelBarH;
+const scoreBarY = levelBarY - gap - scoreBarH;
+ctx.save();
+const displayNick = playerNickname || 'Tank';
+ctx.font = DIEP_BIG_NICK_FONT;
+ctx.textAlign = 'center';
+ctx.textBaseline = 'bottom';
+ctx.lineWidth = 4.5;
+ctx.strokeStyle = 'rgba(38, 38, 38, 0.85)';
+ctx.strokeText(displayNick, centerX, scoreBarY - 8);
+ctx.fillStyle = isDevAuthenticated ? getDevPurpleGradient(ctx, displayNick, centerX, scoreBarY - 20) : (isRainbowNick(displayNick) ? getRainbowGradient(ctx, displayNick, centerX, scoreBarY - 20) : '#ffffff');
+ctx.fillText(displayNick, centerX, scoreBarY - 8);
+const scoreX = centerX - barW / 2;
+ctx.beginPath();
+ctx.roundRect(scoreX, scoreBarY, barW, scoreBarH, scoreBarH / 2);
+ctx.fillStyle = 'rgba(56, 56, 56, 0.68)';
+ctx.fill();
+ctx.lineWidth = 2.5;
+ctx.strokeStyle = 'rgba(38, 38, 38, 0.78)';
+ctx.stroke();
+ctx.font = DIEP_SCORE_FONT;
+ctx.textAlign = 'center';
+ctx.textBaseline = 'middle';
+ctx.lineWidth = 2.8;
+ctx.strokeStyle = 'rgba(34, 34, 34, 0.82)';
+const scoreLabel = `Score: ${formatNumber(score)}`;
+ctx.strokeText(scoreLabel, centerX, scoreBarY + scoreBarH / 2 + 0.5);
+ctx.fillStyle = '#ffffff';
+ctx.fillText(scoreLabel, centerX, scoreBarY + scoreBarH / 2 + 0.5);
+const lvlX = centerX - barW / 2;
+ctx.beginPath();
+ctx.roundRect(lvlX, levelBarY, barW, levelBarH, levelBarH / 2);
+ctx.fillStyle = 'rgba(56, 56, 56, 0.72)';
+ctx.fill();
+if (smoothProgress > 0.004) {
+const fillW = Math.max(levelBarH - 4, (barW - 4) * smoothProgress);
+ctx.beginPath();
+ctx.roundRect(lvlX + 2, levelBarY + 2, fillW, levelBarH - 4, (levelBarH - 4) / 2);
+ctx.fillStyle = '#f5c842';
+ctx.fill();
+}
+ctx.beginPath();
+ctx.roundRect(lvlX, levelBarY, barW, levelBarH, levelBarH / 2);
+ctx.lineWidth = 2.5;
+ctx.strokeStyle = 'rgba(38, 38, 38, 0.78)';
+ctx.stroke();
+ctx.font = DIEP_LEVEL_FONT;
+ctx.textAlign = 'center';
+ctx.textBaseline = 'middle';
+ctx.lineWidth = 3.2;
+ctx.strokeStyle = 'rgba(42, 42, 42, 0.82)';
+const lvlLabel = `Lvl ${level} ${getCurrentTankLabel()}`;
+ctx.strokeText(lvlLabel, centerX, levelBarY + levelBarH / 2 + 0.5);
+ctx.fillStyle = '#ffffff';
+ctx.fillText(lvlLabel, centerX, levelBarY + levelBarH / 2 + 0.5);
+ctx.restore();
+}
+function getWorldSize() {
+if (isOnlineMatchActive() && typeof onlineWorldSize === 'number' && Number.isFinite(onlineWorldSize) && onlineWorldSize > 0) {
+return onlineWorldSize;
+}
+if (isCustomRoomMode()) {
+return 600;
+}
+return (GAME_MODES[currentModeIndex] && GAME_MODES[currentModeIndex].worldSize) || DEFAULT_WORLD_SIZE;
+}
+let score = 0;
+let isGameOver = false;
+let menuTriggeredOnDeath = false;
+let upgradePoints = 0;
+let lastEarnedLevel = 1;
+const MAX_STAT_LEVEL = 10;
+const STAT_DEFS = [
+{ id: 'movementSpeed',   side: 'left', label: 'Movement Speed',   color: '#7ec868' },
+{ id: 'reload',          side: 'left', label: 'Reload',           color: '#55b2d6' },
+{ id: 'bulletDamage',    side: 'left', label: 'Bullet Damage',    color: '#e06c6c' },
+{ id: 'bulletPenetration', side: 'left', label: 'Bullet Penetration', color: '#e3c059' },
+{ id: 'bulletSpeed',     side: 'left', label: 'Bullet Speed',     color: '#58c2a8' },
+{ id: 'bodyDamage',      side: 'left', label: 'Body Damage',      color: '#9e7ad1' },
+{ id: 'maxHealth',       side: 'left', label: 'Max Health',       color: '#e69156' },
+{ id: 'healthRegen',     side: 'left', label: 'Health Regen',     color: '#6989d6' }
+];
 const statLevels = {
 reload: 0,
 bulletSpeed: 0,
