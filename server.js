@@ -11,8 +11,6 @@ const STATIC_FILES = {
   '/index.html': { file: 'index.html', contentType: 'text/html; charset=utf-8' },
   '/style.css': { file: 'style.css', contentType: 'text/css; charset=utf-8' },
   '/tanks.js': { file: 'tanks.js', contentType: 'application/javascript; charset=utf-8' },
-  '/hud.js': { file: 'hud.js', contentType: 'application/javascript; charset=utf-8' },
-  '/menu.js': { file: 'menu.js', contentType: 'application/javascript; charset=utf-8' },
   '/game.js': { file: 'game.js', contentType: 'application/javascript; charset=utf-8' }
 };
 const BASE_WORLD_SIZE = 4800;
