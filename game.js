@@ -47,11 +47,11 @@ ctx.fillStyle = '#ffffff';
 ctx.fillText(name, x, y);
 ctx.restore();
 }
-const DIEP_CANVAS_FONT = '700 14px "Ubuntu", sans-serif';
-const DIEP_TOAST_FONT = '700 15px "Ubuntu", sans-serif';
-const DIEP_BIG_NICK_FONT = '700 24px "Ubuntu", sans-serif';
-const DIEP_SCORE_FONT = '700 13px "Ubuntu", sans-serif';
-const DIEP_LEVEL_FONT = '700 15px "Ubuntu", sans-serif';
+const DIEP_CANVAS_FONT = '700 14px "UbuntuSans", sans-serif';
+const DIEP_TOAST_FONT = '700 15px "UbuntuSans", sans-serif';
+const DIEP_BIG_NICK_FONT = '700 24px "UbuntuSans", sans-serif';
+const DIEP_SCORE_FONT = '700 13px "UbuntuSans", sans-serif';
+const DIEP_LEVEL_FONT = '700 15px "UbuntuSans", sans-serif';
 let width = window.innerWidth;
 let height = window.innerHeight;
 let dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -2904,7 +2904,7 @@ function getWingRearBarrelWorldAngles(baseFacingAngle) {
 return WING_BACK_SPREAD_ANGLES.map(offset => baseFacingAngle + Math.PI + offset);
 }
 const TRIAD_BRANCH_ANGLES = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
-const DIEP_LEADER_FONT = '700 12px "Ubuntu", sans-serif';
+const DIEP_LEADER_FONT = '700 12px "UbuntuSans", sans-serif';
 const BOT_ROSTER_CONFIG = [
 { id: 'bot_0', name: '[bot] iajaj', style: 'strafer', preferredClass: 'twin',        baseSpeed: 1.62, aimJitter: 0.06, skill: 1.25 },
 { id: 'bot_1', name: '[bot] Vexor', style: 'rammer',  preferredClass: 'flank_guard', baseSpeed: 1.78, aimJitter: 0.12, skill: 1.20 },
@@ -3603,8 +3603,8 @@ drawLeaderRowBar(ctx, barX, selfY, barW, barH, selfRatio, playerEntry.color, sel
 }
 ctx.restore();
 }
-const DIEP_UPGRADE_FONT = '700 13.5px "Ubuntu", sans-serif';
-const DIEP_UPGRADE_HEADER_FONT = '700 14px "Ubuntu", sans-serif';
+const DIEP_UPGRADE_FONT = '700 13.5px "UbuntuSans", sans-serif';
+const DIEP_UPGRADE_HEADER_FONT = '700 14px "UbuntuSans", sans-serif';
 const STAT_ORDER_1_TO_8 = [
 'movementSpeed',
 'reload',
@@ -3735,7 +3735,7 @@ ctx.strokeStyle = '#222222';
 ctx.stroke();
 const hkNum = STAT_HOTKEY_NUMBER[st.id] || (idx + 1);
 const keyBadgeText = `[${hkNum}]`;
-ctx.font = '700 12.5px "Ubuntu", sans-serif';
+ctx.font = '700 12.5px "UbuntuSans", sans-serif';
 ctx.textAlign = 'left';
 ctx.textBaseline = 'middle';
 ctx.lineWidth = 2.8;
@@ -3948,7 +3948,7 @@ if (showDebugStats) {
         `Time Alive: ${timeAliveText}`
     ];
 
-    ctx.font = '700 12.5px "Ubuntu", sans-serif';
+    ctx.font = '700 12.5px "UbuntuSans", sans-serif';
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#2a2a2a';
     ctx.fillStyle = '#ffffff';
@@ -3963,14 +3963,14 @@ if (showDebugStats) {
     brandBaselineY = playersBaselineY - 19;
 }
 
-ctx.font = '700 18px "Ubuntu", sans-serif';
+ctx.font = '700 18px "UbuntuSans", sans-serif';
 ctx.lineWidth = 3.5;
 ctx.strokeStyle = '#2a2a2a';
 ctx.strokeText('tflanks.io', rightEdge, brandBaselineY);
 ctx.fillStyle = '#ffffff';
 ctx.fillText('tflanks.io', rightEdge, brandBaselineY);
 
-ctx.font = '700 13.5px "Ubuntu", sans-serif';
+ctx.font = '700 13.5px "UbuntuSans", sans-serif';
 ctx.lineWidth = 3;
 ctx.strokeStyle = '#2a2a2a';
 ctx.strokeText(playersText, rightEdge, playersBaselineY);
