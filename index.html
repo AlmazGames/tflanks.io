@@ -34,6 +34,21 @@
 body, html {
   touch-action: manipulation;
 }
+.menu-footer-credit {
+  position: fixed;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'UbuntuSans', sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 20;
+}
 </style>
 </head>
 <body>
@@ -130,6 +145,7 @@ body, html {
 <button id="playBtn" type="button">PLAY</button>
 <div id="respawnHint" aria-live="polite"></div>
 </div>
+<div class="menu-footer-credit">Almazi4ik's Games</div>
 </div>
 <div id="devAuthModal" class="dev-auth-backdrop" role="dialog" aria-modal="true" aria-labelledby="devAuthTitle">
 <div class="dev-auth-card">
